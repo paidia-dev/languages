@@ -549,6 +549,17 @@ for (const [variant, worker] of ["clangd", "clang"].entries()) {
     ]);
   }
   if (worker === "clangd") {
+    // Before a rename all changed texts are checked: here clangd ends on the first of them.
+    const third = lsp.open("int third;\n", { uri: "playground:///check/third" });
+    await lsp.diagnostics(third, TIMEOUT);
+    lsp.open(TOO_DEEP.both, { uri: deep });
+    lsp.open("int third = lost;\n", { uri: third });
+    await ask("rename", { position: at(1, 22), newName: "sum" });
+    expect(
+      "clangd: a text that waited for its check when clangd ended gets it",
+      await messages(third),
+      ["0:12", "lost"],
+    );
     expect(
       "clangd: a function is renamed where it is defined and called",
       await ask("rename", { position: at(1, 22), newName: "sum" }),
@@ -590,6 +601,63 @@ for (const [variant, worker] of ["clangd", "clang"].entries()) {
     if (help.includes("_Nonnull")) {
       failed++;
       console.log(`FAIL clangd: clang's _Nonnull is shown in\n${help}`);
+    }
+  }
+  if (worker === "clangd") {
+    // clangd has one index for all documents, and each is a program of its own.
+    const declared = "int square(int a);\nint main() { return square(0); }\n";
+    const defined = "int square(int a) { return a * a; }\nint main() { return square(3); }\n";
+    const asked = "playground:///check/asked";
+    const other = "playground:///check/other";
+    const tell = (method: string, more: object, textDocument = {}) =>
+      lsp.notify(`textDocument/${method}`, {
+        textDocument: { uri: other, ...textDocument },
+        ...more,
+      });
+    const files = [{ name: "square.h", text: "int square(int a) { return a * a; }\n" }];
+    const context = { firstLine: 0, codeStart: 0, afterLength: 0, files };
+    const included = '#include "square.h"\nint main() { return square(3); }\n';
+    const states: [string, () => unknown][] = [
+      ["defines it", () => lsp.diagnostics(lsp.open(defined, { uri: other }), TIMEOUT)],
+      [
+        "has another text",
+        () => tell("didChange", { contentChanges: [{ text: "int x;\n" }] }, { version: 2 }),
+      ],
+      [
+        "defines it again",
+        () => tell("didChange", { contentChanges: [{ text: defined }] }, { version: 3 }),
+      ],
+      ["is closed", () => tell("didClose", {})],
+      [
+        "has it from a header",
+        () => lsp.diagnostics(lsp.open(included, { uri: other, context }), TIMEOUT),
+      ],
+      ["is closed, with its header", () => tell("didClose", {})],
+    ];
+    for (const [what, text, position] of [
+      ["declared", declared, at(1, 22)],
+      ["defined", defined, at(0, 6)],
+    ] as const) {
+      const of = { textDocument: { uri: lsp.open(text, { uri: asked }) }, position };
+      await lsp.diagnostics(asked, TIMEOUT);
+      const answers = async () => [
+        await ask("rename", { ...of, newName: "sq" }),
+        await ask("definition", of),
+        await ask("references", { ...of, context: { includeDeclaration: true } }),
+      ];
+      const alone = await answers();
+      expect(`clangd: a function that is ${what} here is renamed`, alone.join("\n"), [
+        '"newText":"sq"',
+      ]);
+      for (const [state, reach] of states) {
+        await reach();
+        expect(
+          `clangd: a function that is ${what} here, while another document ${state}`,
+          (await answers()).join("\n"),
+          [alone.join("\n")],
+        );
+      }
+      lsp.notify("textDocument/didClose", { textDocument: { uri: asked } });
     }
   }
   if (id === "cpp") {

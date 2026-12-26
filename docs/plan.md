@@ -1492,6 +1492,8 @@ lld in one WebAssembly module compile the program to WebAssembly and the run wor
   program: it completes the names of what a text includes. A text that is too much for it ends it, a
   sum of some thousand terms, say: another clangd starts in the same worker, with one diagnostic on
   that text until it changes. The page's other editors and runs go on.
+  **Amended 2026-12-27.** A rename, a definition and the references are about one playground and the files beside its
+  code. clangd has one index for the page's documents, so the adapter leaves the others out of the answers.
 - **Without JSPI, clang.** The second variant is the compiler itself: diagnostics and quick fixes;
   hover, completion and signature help from its code completion (`-code-completion-at`). It
   `lacks` the rest, and is no faster.

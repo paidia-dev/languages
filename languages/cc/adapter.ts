@@ -12,6 +12,13 @@
  *   §4.2); an error in one is at the `#include`, with the file's name and line. A source beside the code is
  *   compiled at a run only. clangd renames in the document alone: where a header beside the code has the
  *   name, the answer gets the edit there too, and the host, which changes the document only, refuses it whole.
+ * - **No other document.** clangd has one index of the names in all documents, and takes a function of
+ *   another playground with the same name for the same one. What an answer says of other documents is left
+ *   out (`isForeign`). Where that was all, a definition is the declaration, or the name asked about. The
+ *   index is as old as the last check, and clangd refuses a rename that it no longer fits: before one the
+ *   changed documents are checked, and a document is emptied before it closes. The index keeps one place for
+ *   a name: while another playground has the same classes, the references and the definitions of a virtual
+ *   method leave out some of the document's own. A rename has them all.
  * - **One thing at a time.** clangd runs without threads and does each message to its end before
  *   it asks for the next (`next`), so the messages wait here, where those that came meanwhile can
  *   still be spared: of several changes to a document with nothing between them only the last
@@ -52,9 +59,20 @@ const CANCELLED = -32800;
 /** The id of the `initialize` that a new clangd gets: the host has its answer already. */
 const AGAIN = "again";
 const RENAME = "textDocument/rename";
-/** What clangd is asked before a rename, under ids of the adapter's own: where the name is from. */
-const ORIGINS = ["textDocument/definition", "textDocument/declaration"];
-const isOwn = (id: unknown) => typeof id === "string" && ORIGINS.includes(id);
+const DEFINITION = "textDocument/definition";
+const DECLARATION = "textDocument/declaration";
+/** Gives the range of the name itself. */
+const NAME = "textDocument/prepareRename";
+/**
+ * What clangd is asked before a request, under ids of the adapter's own: where the name is from. For a
+ * definition, what to answer instead if it is in another document, the best first.
+ */
+const ORIGINS: Record<string, string[]> = {
+  [RENAME]: [DEFINITION, DECLARATION],
+  [DEFINITION]: [DECLARATION, NAME],
+};
+const OWN = new Set(Object.values(ORIGINS).flat());
+const isOwn = (id: unknown) => typeof id === "string" && OWN.has(id);
 
 type Json = Record<string, unknown>;
 
@@ -83,9 +101,9 @@ interface Place {
   range: Range;
 }
 
+/** What clangd answers a rename with, whatever the client can take. */
 interface WorkspaceEdit {
   changes?: Record<string, object[]>;
-  documentChanges?: object[];
 }
 
 interface Item {
@@ -175,7 +193,9 @@ export function adapt(
   const beside = new Map<string, BesideFiles>();
   const told = new Map<string, BesideFiles>();
   const filesWith = new WeakMap<Json, BesideFiles>();
-  /** Where the name is from that is about to change, as clangd answered `ORIGINS`. */
+  /** The directories of all documents there were, by clangd's URI: its index may still name a file of one. */
+  const homes = new Set<string>();
+  /** Where the name is from that the next request is about, as clangd answered `ORIGINS`. */
   let origins: Place[] = [];
   /** The changed documents whose diagnostics are not asked for yet. */
   const unchecked = new Set<string>();
@@ -191,6 +211,11 @@ export function adapt(
         if (uri === `${directoryOf(server)}/${encoded(name)}`)
           return `${directoryOf(document.uri)}/${encoded(name)}`;
     return OUTSIDE;
+  };
+  /** Whether clangd's URI `uri` is of another document than `own`, or of a file beside another. */
+  const isForeign = (uri: string, own: string) => {
+    if (uri.startsWith(`${directoryOf(own)}/`)) return false;
+    return [...homes].some((home) => uri.startsWith(`${home}/`));
   };
   const documentOf = (message: Json) =>
     (message["params"] as { textDocument?: { uri: string } & Partial<Document> } | undefined)
@@ -227,6 +252,17 @@ export function adapt(
       if (ms !== undefined) setTimeout(resolve, ms);
     });
 
+  /** A message for clangd that has it check a document: with a new text, or the one it has. */
+  const check = (uri: string, contentChanges: { text: string }[] = []): Json => {
+    unchecked.delete(uri);
+    const version = documents.get(uri)?.version;
+    return {
+      jsonrpc: "2.0",
+      method: "textDocument/didChange",
+      params: { textDocument: { uri, version }, contentChanges, wantDiagnostics: true },
+    };
+  };
+
   /** The next message as it came, or the question for diagnostics. */
   const take = async (): Promise<Json> => {
     // What the host sent while clangd was at work arrives first.
@@ -235,13 +271,7 @@ export function adapt(
       const [uri] = unchecked;
       await wait(uri === undefined ? undefined : PAUSE_MS);
       if (queue.length > 0 || uri === undefined) continue;
-      unchecked.delete(uri);
-      const version = documents.get(uri)?.version;
-      return {
-        jsonrpc: "2.0",
-        method: "textDocument/didChange",
-        params: { textDocument: { uri, version }, contentChanges: [], wantDiagnostics: true },
-      };
+      return check(uri);
     }
     const message = queue.shift() as Json;
     if (message["method"] !== "textDocument/didChange") return message;
@@ -293,11 +323,11 @@ export function adapt(
     const uri = about && toServer(about.uri);
     const before = uri === undefined ? undefined : documents.get(uri);
     if (method === "textDocument/didClose" && uri !== undefined) {
+      const emptied = check(uri, [{ text: "" }]);
       documents.delete(uri);
-      unchecked.delete(uri);
       beside.delete(about?.uri ?? "");
       place(directoryOf(path(about?.uri ?? "")), []);
-      if (before?.open) ready.push(changed);
+      if (before?.open) ready.push(emptied, changed);
       return;
     }
     const params = changed["params"] as Json;
@@ -312,10 +342,14 @@ export function adapt(
       }
       const isNew = before && !before.open;
       if (isNew) open(before);
-      if (method === RENAME) {
+      const asked = ORIGINS[String(method)];
+      if (asked) {
         origins = [];
+        // One that a new clangd has not got yet is not in its index.
+        const due = [...unchecked].filter((uri) => documents.get(uri)?.open);
+        if (method === RENAME) ready.push(...due.map((uri) => check(uri)));
         const { textDocument, position } = changed["params"] as Json;
-        for (const method of ORIGINS)
+        for (const method of asked)
           ready.push({ jsonrpc: "2.0", id: method, method, params: { textDocument, position } });
       }
       // Opening a document checks it.
@@ -339,6 +373,7 @@ export function adapt(
       checked: before?.checked,
     };
     documents.set(uri, document);
+    homes.add(directoryOf(uri));
     const files = filesWith.get(message) ?? [];
     beside.set(about.uri, files);
     const moved = place(directoryOf(path(about.uri)), files);
@@ -371,16 +406,22 @@ export function adapt(
     });
   };
 
-  /** Adds to the edits of a rename those in the files beside the code that the name is from. */
-  const renamed = (rename: Json, edit: WorkspaceEdit | null | undefined) => {
+  /** Leaves the edits of a rename in other documents out, and adds those in the files beside the code that the name is from. */
+  const renamed = (rename: Json, edit: WorkspaceEdit) => {
     const { textDocument, newName: newText } = rename["params"] as Json & { textDocument: Place };
-    for (const { uri, range } of origins) {
-      if (!edit || uri === textDocument.uri || toHost(uri) === OUTSIDE) continue;
-      const edits = [{ range, newText }];
-      if (edit.documentChanges)
-        edit.documentChanges.push({ textDocument: { uri, version: null }, edits });
-      else edit.changes = { ...edit.changes, [uri]: edits };
-    }
+    const { uri: own } = textDocument;
+    const changes = Object.entries(edit.changes ?? {}).filter(([uri]) => !isForeign(uri, own));
+    for (const { uri, range } of origins)
+      if (uri !== own && toHost(uri) !== OUTSIDE) changes.push([uri, [{ range, newText }]]);
+    edit.changes = Object.fromEntries(changes);
+  };
+
+  /** The places that clangd answered `asked` with, but those in other documents. */
+  const placed = (asked: Json, places: Partial<Place>[]) => {
+    const own = documentOf(asked)?.uri ?? "";
+    const kept = places.filter(({ uri }) => uri === undefined || !isForeign(uri, own));
+    const isGone = kept.length === 0 && places.length > 0 && asked["method"] === DEFINITION;
+    return isGone ? origins.slice(0, 1) : kept;
   };
 
   /** clangd has done its last message to the end. */
@@ -409,6 +450,11 @@ export function adapt(
         if (id !== undefined && method && !isOwn(id)) post({ id, result: null });
       for (const each of documents.values()) each.open = false;
       document.refused = true;
+      // The checks of the others that were to come are lost with it.
+      for (const message of lost) {
+        const due = documentOf(message)?.uri;
+        if (due !== undefined && message["method"] === "textDocument/didChange") unchecked.add(due);
+      }
       unchecked.delete(uri);
       const { version, text, checked } = document;
       post({
@@ -424,11 +470,19 @@ export function adapt(
       const message = JSON.parse(sent.replace(NONNULL, "$1")) as Json;
       if (message["id"] === AGAIN) return;
       if (isOwn(message["id"])) {
-        if (Array.isArray(message["result"])) origins.push(...(message["result"] as Place[]));
+        const own = (current && documentOf(current)?.uri) ?? "";
+        const result = message["result"] as Place[] | { range: Range } | null | undefined;
+        if (Array.isArray(result))
+          origins.push(...result.filter(({ uri }) => !isForeign(uri, own)));
+        else if (result) origins.push({ range: result.range, uri: own });
         return;
       }
-      if (current?.["method"] === RENAME && message["id"] === current["id"])
-        renamed(current, message["result"] as WorkspaceEdit | null | undefined);
+      if (current && message["id"] !== undefined && message["id"] === current["id"]) {
+        const { method } = current;
+        const { result } = message;
+        if (Array.isArray(result)) message["result"] = placed(current, result as Partial<Place>[]);
+        else if (method === RENAME && result) renamed(current, result as WorkspaceEdit);
+      }
       const result = message["result"] as
         | { capabilities?: Json; serverInfo?: Json; items?: Item[] }
         | undefined;
