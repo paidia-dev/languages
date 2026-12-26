@@ -155,16 +155,16 @@ export interface Refused {
   disabled?: string;
 }
 
-/** The text of a `@Disabled` in what stands before a brace, or an empty one. */
-const disabledIn = (head: string): string | undefined => {
-  const found = /@(?:\w+\.)*Disabled\b(?:\s*\(\s*"((?:\\.|[^"\\])*)")?/.exec(head);
-  return found ? (found[1] ?? "") : undefined;
+/** The text of an annotation in what stands before a brace, or an empty one. `code` is `head` without `NO_CODE`. */
+const annotation = (name: string, head: string, code: string): string | undefined => {
+  const at = code.search(new RegExp(`@(?:\\w+\\.)*${name}\\b`));
+  if (at < 0) return undefined;
+  return /^@[\w.]+\s*\(\s*"((?:\\.|[^"\\])*)"/.exec(head.slice(at))?.[1] ?? "";
 };
 
 /** A method that is a test, as the text has it. */
 interface Written {
-  /** What stands before its brace. */
-  head: string;
+  /** As the verdict calls it: by its `@DisplayName`, if it has one. */
   name: string;
   start: number;
   /** The reason of its `@Disabled`, or of that of a class around it, the nearest first. */
@@ -189,11 +189,14 @@ function testMethods(text: string): (Written & { end: number })[] {
       const name = /(\w+)\s*\([^()]*\)\s*(?:throws[^{]*)?$/.exec(said)?.[1];
       const isTest = /@(?:\w+\.)*(?:\w*Test|TestFactory|TestTemplate)\b/.test(said);
       const inTest = open.some((outer) => outer.test !== undefined);
-      const head = text.slice(start, index);
-      const disabled = disabledIn(head) ?? open.at(-1)?.disabled;
+      const head = [text.slice(start, index), code.slice(start, index)] as const;
+      const disabled = annotation("Disabled", ...head) ?? open.at(-1)?.disabled;
       open.push({
         disabled,
-        test: name && isTest && !inTest ? { head, name, start, disabled } : undefined,
+        test:
+          name && isTest && !inTest
+            ? { name: annotation("DisplayName", ...head) || name, start, disabled }
+            : undefined,
       });
     } else if (token === "}") {
       const test = open.pop()?.test;
@@ -221,7 +224,7 @@ export function withoutRefused(
     ...testMethods(text).filter(({ start }) => start >= first),
     ...declarations(text)
       .filter(({ said }) => /^import\s/.test(said))
-      .map(({ start, end }) => ({ start, end, name: undefined, head: "", disabled: undefined })),
+      .map(({ start, end }) => ({ start, end, name: undefined, disabled: undefined })),
   ].map((part) => ({
     ...part,
     errors: errors.filter(
@@ -232,13 +235,13 @@ export function withoutRefused(
     return undefined;
   let rest = text;
   const refused: Refused[] = [];
-  for (const { start, end, name, head, disabled, errors } of parts) {
+  for (const { start, end, name, disabled, errors } of parts) {
     if (errors.length === 0) continue;
     rest = rest.slice(0, start) + rest.slice(start, end).replace(/[^\n]/g, " ") + rest.slice(end);
     if (name === undefined) continue;
     refused.push({
       ...(disabled !== undefined && { disabled }),
-      name: /@DisplayName\s*\(\s*"((?:\\.|[^"\\])*)"/.exec(head)?.[1] ?? name,
+      name,
       line: lineOf(start),
       why: mistakes(errors, files, composed),
     });
