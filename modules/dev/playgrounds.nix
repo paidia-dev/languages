@@ -230,6 +230,7 @@ in
               "npm"
               "npm-packages"
               "npm-tarballs"
+              "long-print"
               "no-input"
             ];
           systems = lib.attrNames self.packages;

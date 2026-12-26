@@ -20,6 +20,8 @@
 #               the framework cannot compile ships its source alone, and says so in the log only
 #   no-input    a run says once that it has no input, in the languages that cannot ask for a line
 #               (languages/no-input.check.ts, docs/plan.md L90)
+#   long-print  a print longer than one message arrives whole, in each language that runs programs
+#               (languages/long-print.check.ts, docs/plan.md L31)
 #   language-inputs   no language package depends on a file of the framework
 #               outside its protocol layer, worker library and builder (its
 #               D77), so that a framework change to the UI rebuilds no
@@ -176,6 +178,67 @@
                 "prolog"
                 "r"
                 "typescript"
+              ]
+            )
+          }";
+        };
+
+        long-print = config.npmTask {
+          name = "long-print";
+          full = true;
+          files = [ ../../languages/long-print.check.ts ];
+          script = "node languages/long-print.check.ts ${
+            toString (
+              map (id: config.packages.${id}) [
+                "arm64"
+                "bqn"
+                "c"
+                "clingo"
+                "clojurescript"
+                "common-lisp"
+                "cpp"
+                "csharp"
+                "dart"
+                "effekt"
+                "egglog"
+                "elixir"
+                "elpi"
+                "erlang"
+                "forth"
+                "fortran"
+                "fsharp"
+                "gleam"
+                "go"
+                "haskell"
+                "idris2"
+                "java"
+                "javascript"
+                "jq"
+                "koka"
+                "llvm-ir"
+                "logo"
+                "lua"
+                "minizinc"
+                "mips"
+                "nix"
+                "ocaml"
+                "oxcaml"
+                "php"
+                "prolog"
+                "python"
+                "r"
+                "riscv"
+                "ruby"
+                "scala"
+                "scheme"
+                "shell"
+                "sml"
+                "smtlib"
+                "typescript"
+                "uiua"
+                "wat"
+                "x86-64"
+                "zig"
               ]
             )
           }";
