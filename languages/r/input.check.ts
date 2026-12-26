@@ -57,7 +57,7 @@ await expect(
 await expect(
   "with no input the program sees none, and no arguments",
   () => printed('readLines(file("stdin"))\ncommandArgs(TRUE)\ninteractive()\n', {}),
-  "ok character(0)\ncharacter(0)\n[1] FALSE\n",
+  "ok The program runs without input.\ncharacter(0)\ncharacter(0)\n[1] FALSE\n",
 );
 for (const stdin of [undefined, ""])
   await expect(
@@ -67,7 +67,7 @@ for (const stdin of [undefined, ""])
         'name <- readline("Name? ")\ncat("[", name, "]\\n", sep = "")\nf <- function() { n <- readline(); nchar(n) }\nf()\ncat("after\\n")\n',
         stdin === undefined ? {} : { stdin },
       ),
-    "ok Name? \n[]\n\n[1] 0\nafter\n",
+    "ok The program runs without input.\nName? \n[]\n\n[1] 0\nafter\n",
   );
 await expect(
   "the next run does not see the last run's input, files, options or packages",
@@ -81,7 +81,7 @@ await expect(
       {},
     );
   },
-  'ok character(0)\n[1] "main.R"\n[1] 3.141593\n[1] FALSE\n[1] FALSE\n[1] FALSE\n',
+  'ok The program runs without input.\ncharacter(0)\n[1] "main.R"\n[1] 3.141593\n[1] FALSE\n[1] FALSE\n[1] FALSE\n',
 );
 
 await pkg.close();

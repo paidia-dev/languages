@@ -12,6 +12,7 @@
 import type { Item } from "@paidia/protocol";
 import { serve, type Server } from "@paidia/worker";
 import { FILE, loadEngine, type Problem } from "./engine.ts";
+import { withoutInput } from "../ended.ts";
 import { loadExecute } from "./execute.ts";
 import { diagnostic, ownLines, report, told } from "./places.ts";
 
@@ -24,7 +25,8 @@ async function start(): Promise<Server> {
     version: __CLOJURESCRIPT_VERSION__,
     sideBySide: ["run"],
     produce: {
-      run: async ({ document, print, emit, stdin, argv, signal }) => {
+      run: async (context) => {
+        const { document, print, emit, stdin, argv, signal } = context;
         const { firstLine } = document;
         const failed = (text: string, problems: Problem[]) => {
           const marks = problems.flatMap((p) => diagnostic(p, document.text, firstLine) ?? []);
@@ -59,6 +61,7 @@ async function start(): Promise<Server> {
             print,
             table: (data) => emit([{ kind: "application/vnd.playground.table+json", data }]),
           },
+          atEnd: withoutInput(context),
           signal,
         }).finally(renew);
         if (error)

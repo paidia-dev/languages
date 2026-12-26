@@ -66,7 +66,7 @@ expect(
 expect(
   "with neither there are none, whatever the run before had",
   await produce("•Show •GetLine@\n•Show •args\n"),
-  "ok: @\n⟨⟩\n",
+  "ok: The program runs without input.\n@\n⟨⟩\n",
 );
 expect(
   "•Exit keeps what was printed",

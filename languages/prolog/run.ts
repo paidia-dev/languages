@@ -16,6 +16,7 @@
 import type { Item } from "@paidia/protocol";
 import { type Server, serve } from "@paidia/worker";
 import { Checks, Report } from "../checks.ts";
+import { withoutInput } from "../ended.ts";
 import { fromNote, type Note } from "./notes.ts";
 import { between, fromOffset, type Range, splitLines } from "./positions.ts";
 import RUNNER from "./runner.pl?raw";
@@ -177,11 +178,20 @@ function start(): Server {
         }
         return checks.close(TESTS);
       },
-      run: async ({ document, emit, print, stdin, argv }) => {
+      run: async (context) => {
+        const { document, emit, print, stdin, argv } = context;
         let failed = false;
 
         try {
-          const prolog = await fresh({ [MAIN]: document.text }, { write: print }, { stdin, argv });
+          const prolog = await fresh(
+            { [MAIN]: document.text },
+            { write: print },
+            {
+              stdin,
+              argv,
+              atEnd: withoutInput(context),
+            },
+          );
           const loaded = prolog.call("load", "run", [MAIN]) as Loaded;
           if (loaded.errors > 0) failed = true;
           prolog.flush();

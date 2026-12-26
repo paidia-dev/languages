@@ -34,6 +34,8 @@ export interface Given {
   argv: string[];
   input: string;
   out: Out;
+  /** Hears of a `prompt` that has no line left. */
+  atEnd?(): void;
   signal: AbortSignal;
 }
 
@@ -47,37 +49,38 @@ export async function loadExecute(): Promise<Execute> {
   const start = await nested(new Blob(await Promise.all(files), { type: "text/javascript" }));
   let spare: ReturnType<typeof start> | undefined = start();
 
-  return async (program, { argv, input, out, signal }) => {
+  return async (program, { argv, input, out, atEnd, signal }) => {
     const worker = spare ?? start();
     spare = undefined;
     // What the compiler knows of the places stays here.
     const units = program.units.map((unit): Unit => ({ ...unit, places: undefined }));
     try {
-      const said = await new Promise<Exclude<Said, { printed: unknown } | { table: unknown }>>(
-        (resolve, reject) => {
-          const stop = () => reject(new Error("The run was stopped"));
-          if (signal.aborted) stop();
-          signal.addEventListener("abort", stop, { once: true });
-          worker.listen(
-            (said: Said) => {
-              if ("printed" in said)
-                for (const { stream, text } of said.printed) out.print(stream, text);
-              else if ("table" in said) out.table(said.table);
-              else resolve(said);
-            },
-            (message) =>
-              resolve({
-                stop: {
-                  message: message
-                    ? `The program's worker failed: ${message}`
-                    : "The browser started no worker for the program",
-                  calls: [],
-                },
-              }),
-          );
-          worker.send({ units, argv, input } satisfies Job);
-        },
-      );
+      const said = await new Promise<
+        Exclude<Said, { printed: unknown } | { table: unknown } | "at end">
+      >((resolve, reject) => {
+        const stop = () => reject(new Error("The run was stopped"));
+        if (signal.aborted) stop();
+        signal.addEventListener("abort", stop, { once: true });
+        worker.listen(
+          (said: Said) => {
+            if (said === "at end") atEnd?.();
+            else if ("printed" in said)
+              for (const { stream, text } of said.printed) out.print(stream, text);
+            else if ("table" in said) out.table(said.table);
+            else resolve(said);
+          },
+          (message) =>
+            resolve({
+              stop: {
+                message: message
+                  ? `The program's worker failed: ${message}`
+                  : "The browser started no worker for the program",
+                calls: [],
+              },
+            }),
+        );
+        worker.send({ units, argv, input } satisfies Job);
+      });
       return "stop" in said ? { error: failure(program, said.stop) } : said;
     } finally {
       worker.end();

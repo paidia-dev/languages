@@ -25,6 +25,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include <Defn.h>
 #include <Internal.h>
@@ -49,7 +50,13 @@ static int first_line, last_line;
 static int syntax_error;
 /* Whether the reader's input holds anything. */
 static int has_input;
-int pg_has_input(void) { return has_input; }
+/* What `readline()' asks (r-page.patch). A read tells the page of a program that would have a line. */
+int pg_has_input(void)
+{
+    char none;
+    if (!has_input) (void) !read(STDIN_FILENO, &none, 1);
+    return has_input;
+}
 
 /* A line of the report: `error 12 5 The message' with the message's line ends as \n. */
 static void report(const char *kind, int line, int column, const char *text)

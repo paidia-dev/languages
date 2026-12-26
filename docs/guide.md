@@ -188,6 +188,8 @@ takes `argv` alone, a call of an exported function, and `forth` `stdin` alone, w
 prove.) A program that reads while it runs gets each line from `ctx.input()`, on a variant with the
 feature `input`, as in `go` and `java`: the lines of the page's input field, or, where that is
 empty, the reader's, asked for as the program needs them. `arm64`'s `check.ts` proves both.
+Where a program cannot wait, the worker calls `withoutInput` of `languages/ended.ts` at a read that finds nothing,
+and the language joins the list of `checks.no-input`.
 
 **Sessions** (the framework's D98). An interpreter or a toplevel can keep an environment for the
 playgrounds of a page that name one session. It declares `session: true` on the output, and its worker

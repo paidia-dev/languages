@@ -59,7 +59,7 @@ export interface Engine {
    */
   run(
     text: string,
-    given: { argv: string[]; stdin: string; show: boolean },
+    given: { argv: string[]; stdin: string; atEnd?(): void; show: boolean },
     write: (stream: "stdout" | "stderr", text: string) => void,
   ): Promise<Outcome>;
   /** Compiles the text and runs nothing of it. */
@@ -83,6 +83,8 @@ export async function loadEngine(): Promise<Engine> {
   interface Streams {
     input: Uint8Array;
     write(stream: 1 | 2, text: string): void;
+    /** Hears of a read that finds the input at its end. */
+    atEnd?(): void;
   }
   const start = async (streams: Streams): Promise<Module> => {
     let read = 0;
@@ -96,7 +98,10 @@ export async function loadEngine(): Promise<Engine> {
           WebAssembly.instantiate(module, imports).then(success).catch(reject);
           return {};
         },
-        stdin: () => streams.input[read++] ?? null,
+        stdin: () => {
+          if (read === streams.input.length) streams.atEnd?.();
+          return streams.input[read++] ?? null;
+        },
         // No terminals, and two devices whose writes come here whole (below).
         stdout: () => {},
         stderr: () => {},
@@ -175,7 +180,7 @@ export async function loadEngine(): Promise<Engine> {
   };
 
   return {
-    async run(text, { argv, stdin, show }, write) {
+    async run(text, { argv, stdin, atEnd, show }, write) {
       // CBQN's report of an error is the last that it writes, and starts with `ERROR` as a write of
       // its own (entries.patch). The program may write the same: then all of stderr from there on
       // waits until its next write to stdout or the end, and an endless loop never shows it.
@@ -186,6 +191,7 @@ export async function loadEngine(): Promise<Engine> {
       };
       const cbqn = await start({
         input: encoder.encode(stdin),
+        ...(atEnd ? { atEnd } : {}),
         write(stream, written) {
           const starts = stream === 2 && written === ERROR;
           if (stream === 2 && report !== undefined && !starts) report += written;

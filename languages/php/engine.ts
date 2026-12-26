@@ -9,6 +9,7 @@
  * to `write` as they are written, and its standard input is a file that holds
  * the reader's text whole.
  */
+import { watchInput } from "../ended.ts";
 import { parseReports, type Report } from "./messages.ts";
 
 interface Stream {
@@ -72,6 +73,8 @@ export interface RunOptions {
   /** Code that runs before the program, as the file `SETUP`. */
   setup?: string;
   stdin?: string;
+  /** Hears of a read that finds the input at its end. */
+  atEnd?(): void;
   argv?: string[];
   write: Write;
 }
@@ -81,6 +84,7 @@ export interface ExecuteOptions {
   settings: string[];
   argv?: string[];
   stdin?: string | Uint8Array;
+  atEnd?(): void;
   /** What the program writes, each piece only valid during the call. */
   write(stream: "stdout" | "stderr", bytes: Uint8Array): void;
 }
@@ -153,12 +157,16 @@ export function instances(
       );
     const reports = () => parseReports(php.ccall("pg_reports", "string", [], []));
 
-    const execute: Php["execute"] = (program, { settings, argv = [], stdin = "", write }) => {
+    const execute: Php["execute"] = (
+      program,
+      { settings, argv = [], stdin = "", atEnd, write },
+    ) => {
       // Emscripten's own are the browser's console, and here is no terminal.
       for (const fd of [0, 1, 2]) fs.close(fs.getStream(fd));
       for (const name of ["stdin", "stdout", "stderr", "tty", "tty1"]) fs.unlink(`/dev/${name}`);
       // The three streams in their order: each `open` takes the lowest number that is free.
       fs.writeFile("/dev/stdin", stdin);
+      if (atEnd) watchInput(fs, "/dev/stdin", atEnd);
       fs.open("/dev/stdin", "r");
       openSink(fs, "/dev/stdout", 1, (bytes) => write("stdout", bytes));
       openSink(fs, "/dev/stderr", 2, (bytes) => write("stderr", bytes));
@@ -199,6 +207,7 @@ export function instances(
             settings,
             ...(options.argv === undefined ? {} : { argv: options.argv }),
             ...(options.stdin === undefined ? {} : { stdin: options.stdin }),
+            ...(options.atEnd ? { atEnd: options.atEnd } : {}),
             write: (stream, bytes) =>
               tell(stream, decoders[stream].decode(bytes, { stream: true })),
           });

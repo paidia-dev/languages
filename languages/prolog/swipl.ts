@@ -14,6 +14,8 @@
  * output and error, and the report of a page's tests, are devices of the
  * instance's file system, read by the worker as they are written.
  */
+import { watchInput } from "../ended.ts";
+
 /** Emscripten's module, as much of it as is used. */
 interface SwiplModule {
   FS: {
@@ -111,12 +113,12 @@ export function boot(
 /**
  * A fresh Prolog with `files` (path to text, or to bytes) in its file system. `input` is what the
  * reader gave a run: `stdin` is the text `user_input` reads, `argv` the arguments after
- * `swipl` in the flag `argv`.
+ * `swipl` in the flag `argv`; `atEnd` hears of a read that finds the text at its end.
  */
 export async function fresh(
   files: Record<string, string | Uint8Array>,
   sink: Sink,
-  input: { stdin?: string | undefined; argv?: string[] | undefined } = {},
+  input: { stdin?: string | undefined; argv?: string[] | undefined; atEnd?(): void } = {},
 ): Promise<Instance> {
   const { factory, module, image, runner, site } = await compiled;
   const module_ = await factory({
@@ -162,6 +164,11 @@ export async function fresh(
   };
   for (const [path, bytes] of site.files) place(`${SITE}/${path}`, bytes);
   FS.writeFile("/work/stdin", input.stdin ?? "");
+  // `open` reads it too, for a byte order mark.
+  let isOpen = false;
+  watchInput(FS, "/work/stdin", () => {
+    if (isOpen) input.atEnd?.();
+  });
   // Line ends are `\n`, as `splitLines` and the offsets of `runner.pl` count them.
   for (const [path, data] of Object.entries(files))
     place(path, typeof data === "string" ? data.replace(/\r\n?/g, "\n") : data);
@@ -178,6 +185,7 @@ export async function fresh(
   };
   run("consult('/runner.pl')");
   run("pg_playground:setup");
+  isOpen = true;
   if (site.available !== "") run(`pg_playground:site('${SITE}', ${atom(site.available)})`);
   run(`set_prolog_flag(argv, [swipl${(input.argv ?? []).map((a) => `, ${atom(a)}`).join("")}])`);
 

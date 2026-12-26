@@ -9,6 +9,7 @@
  * A browser's stack is small, and R calls itself through C for most of what nests (`sapply`, a method, a
  * promise). Such calls go on in further stacks (`deeper`), so that they nest as deep as natively.
  */
+import { watchInput } from "../ended.ts";
 import { Bundles, type Listing, Missing, type NodeSystem } from "./files.ts";
 import { parseReports, type Report } from "./messages.ts";
 import { pictures, savedPicture } from "./plots.ts";
@@ -114,6 +115,8 @@ export interface RunOptions {
   /** Files beside the program, by name. */
   files?: Record<string, string>;
   stdin?: string;
+  /** Hears of a read that finds the input at its end. */
+  atEnd?(): void;
   argv?: string[];
   write: Write;
   plot: Plot;
@@ -259,6 +262,8 @@ export function instances(
     for (const name of ["stdin", "stdout", "stderr", "tty", "tty1"]) fs.unlink(`/dev/${name}`);
     // In their order: each `open` takes the lowest number that is free. The fourth is playground.c's.
     fs.writeFile("/dev/stdin", "");
+    let atEnd: (() => void) | undefined;
+    watchInput(fs, "/dev/stdin", () => atEnd?.());
     fs.open("/dev/stdin", "r");
     openSink(fs, "/dev/stdout", 1, (bytes) => write("stdout", bytes));
     openSink(fs, "/dev/stderr", 2, (bytes) => write("stderr", bytes));
@@ -326,6 +331,7 @@ export function instances(
       };
       write = (stream, bytes) => tell(stream, decoders[stream].decode(bytes, { stream: true }));
       plot = options.plot;
+      atEnd = options.atEnd;
       delete bundles.missing;
 
       // What `commandArgs()` gives under Rscript.

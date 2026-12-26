@@ -21,6 +21,7 @@ import {
   type Server,
   type TextDocument,
 } from "@paidia/worker";
+import { withoutInput } from "../ended.ts";
 import { ending } from "../show.ts";
 import { Compiler, type Hole } from "./compiler.ts";
 import {
@@ -140,7 +141,8 @@ function start(compiler: Compiler, runner: Runner): Server {
     version: config.version,
     sideBySide: ["run", "holes", "type", "value", "javascript"],
     produce: {
-      run: async ({ document, stdin = "", argv = [], emit, print, signal }) => {
+      run: async (context) => {
+        const { document, stdin = "", argv = [], emit, print, signal } = context;
         const { firstLine } = document;
         const checked = await check(document);
         if (checked.failed) return refused(checked);
@@ -165,6 +167,7 @@ function start(compiler: Compiler, runner: Runner): Server {
             if (!signal.aborted) print(stream, text);
           },
           signal,
+          withoutInput(context),
         );
         return {
           status,

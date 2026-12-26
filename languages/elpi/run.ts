@@ -11,6 +11,7 @@
  */
 import type { Item, KnownKind, Range } from "@paidia/protocol";
 import { type ProduceContext, serve, type Server } from "@paidia/worker";
+import { withoutInput } from "../ended.ts";
 import { Text } from "../text.ts";
 import {
   type Elpi,
@@ -114,6 +115,7 @@ function running(ctx: ProduceContext, elpi: Elpi) {
   elpi.open({
     files: new Map(ctx.document.files.map(({ name, text }) => [name, text])),
     stdin: ctx.stdin ?? "",
+    atEnd: withoutInput(ctx),
     print: ctx.print,
   });
   const problems = (data: Problem[]) => [{ kind: DIAGNOSTICS_KIND, data }];

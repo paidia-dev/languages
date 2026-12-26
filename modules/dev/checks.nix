@@ -18,6 +18,8 @@
 #   compiled-grammars   the grammars with rules written another way (languages/grammar-rules.ts,
 #               docs/plan.md L73) are compiled in their packages: a package whose grammar
 #               the framework cannot compile ships its source alone, and says so in the log only
+#   no-input    a run says once that it has no input, in the languages that cannot ask for a line
+#               (languages/no-input.check.ts, docs/plan.md L90)
 #   language-inputs   no language package depends on a file of the framework
 #               outside its protocol layer, worker library and builder (its
 #               D77), so that a framework change to the UI rebuilds no
@@ -148,6 +150,29 @@
             { echo "README.md, \"A page's tests\": < has tests and no row, > has a row and no tests"; cat differences; fail=1; }
           [ $fail = 0 ] && touch $out
         '';
+
+        no-input = config.npmTask {
+          name = "no-input";
+          full = true;
+          files = [ ../../languages/no-input.check.ts ];
+          script = "node languages/no-input.check.ts ${
+            toString (
+              map (id: config.packages.${id}) [
+                "bqn"
+                "clojurescript"
+                "dart"
+                "elpi"
+                "forth"
+                "idris2"
+                "logo"
+                "lua"
+                "php"
+                "prolog"
+                "r"
+              ]
+            )
+          }";
+        };
 
         compiled-grammars =
           pkgs.runCommand "check-compiled-grammars" { nativeBuildInputs = [ pkgs.jq ]; }

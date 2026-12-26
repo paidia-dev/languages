@@ -113,7 +113,10 @@ const checks: [name: string, check: () => Promise<void>][] = [
         await run(text, { stdin: "eins ü\n\nzwei", argv: ["a b", "ç"] }),
         ok('["program", "a b", "\\231"]\n("eins \\252", ("", "zwei"))\n'),
       );
-      assert.deepEqual(await run(text), ok('["program"]\n("", ("", ""))\n'));
+      assert.deepEqual(await run(text), {
+        ...ok('["program"]\n("", ("", ""))\n'),
+        err: "The program runs without input.\n",
+      });
     },
   ],
   [

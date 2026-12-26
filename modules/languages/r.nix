@@ -265,6 +265,11 @@ let
             name = "Input and arguments";
             path = "examples/input.R";
             expected = "examples/input.expected";
+            stdin = "examples/input.stdin";
+            argv = [
+              "one"
+              "two"
+            ];
           }
         ];
         license = lib.concatStringsSep " AND " (
@@ -450,6 +455,7 @@ in
             (root + "/native.check.ts")
             (root + "/native.known")
             (root + "/cases.R")
+            (root + "/../ended.ts")
           ];
           script = ''
             export LOCALE_ARCHIVE=${pkgs.glibcLocales}/lib/locale/locale-archive

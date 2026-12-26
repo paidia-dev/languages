@@ -11,6 +11,7 @@
  */
 import type { Item } from "@paidia/protocol";
 import { serve, type Server } from "@paidia/worker";
+import { withoutInput } from "../ended.ts";
 import { Drawing } from "./drawing.ts";
 import {
   type Failure,
@@ -56,12 +57,15 @@ async function start({ limitMs }: Config): Promise<Server> {
     version: __LOGO_VERSION__,
     sideBySide: ["run"],
     produce: {
-      run: async ({ document, print, stdin, signal }) => {
+      run: async (context) => {
+        const { document, print, stdin, signal } = context;
+        const noInput = withoutInput(context);
         const { firstLine } = document;
         const lines = (stdin ?? "").replace(/\r?\n$/, "").split(/\r?\n/);
         const stream: Stream = {
           read: async (prompt) => {
             if (prompt) stream.write(prompt, " ");
+            noInput();
             return lines.shift() ?? "";
           },
           write: (...texts) => {

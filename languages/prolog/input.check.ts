@@ -71,7 +71,7 @@ await expect(
 await expect(
   "with no input the program reads the end of the input",
   () => stdout(":- read(T), write(T), nl.\n", {}),
-  "end_of_file\n",
+  "The program runs without input.\nend_of_file\n",
 );
 
 /** All that an output shows of `text`, as text. */

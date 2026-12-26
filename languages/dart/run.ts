@@ -4,7 +4,7 @@
  *
  * - What the program prints streams as `text/x-ansi`, standard error apart. It reads the reader's
  *   input text and arguments. It asks for no line: a read of Dart's waits for nothing but the line,
- *   which a worker cannot.
+ *   which a worker cannot. So a read without an input text is told once.
  * - An error of the compiler ends the run with its diagnostics. An error that nothing in the program
  *   caught ends it as `dart run` does, with the error and its trace on standard error, and a mark at
  *   the line.
@@ -13,7 +13,7 @@
  */
 import type { Item } from "@paidia/protocol";
 import { type Diagnostic, serve, type Server } from "@paidia/worker";
-import { endedWith } from "../ended.ts";
+import { endedWith, withoutInput } from "../ended.ts";
 import { type Compile, loadCompiler } from "./compiler.ts";
 import { type Ended, type Execute, loadExecute } from "./execute.ts";
 import { hint } from "./hints.ts";
@@ -55,7 +55,9 @@ function start([compile, execute, site, support]: [Compile, Execute, Packages, S
     version: __DART_VERSION__,
     sideBySide: ["run"],
     produce: {
-      run: async ({ document: { text, firstLine }, print, stdin, argv, signal }) => {
+      run: async (context) => {
+        const { document, print, stdin, argv, signal } = context;
+        const { text, firstLine } = document;
         const listed = (data: Diagnostic[]): Item[] =>
           data.length === 0 ? [] : [{ kind: DIAGNOSTICS, data }];
 
@@ -86,6 +88,7 @@ function start([compile, execute, site, support]: [Compile, Execute, Packages, S
           { wasm, js, map, hidden: firstLine, argv: argv ?? [], input: stdin ?? "" },
           print,
           signal,
+          withoutInput(context),
         );
         const end = ending(said);
         const failed = !("exit" in said) || said.exit !== 0;

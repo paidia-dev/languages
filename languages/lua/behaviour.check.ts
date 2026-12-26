@@ -76,7 +76,7 @@ await expect(
 await expect(
   "with no input the program sees an empty stdin and no arguments",
   () => outcome("print(io.read(), io.read('a'), #arg, arg[0])\n", {}),
-  "nil\t\t0\tmain.lua\n",
+  "!The program runs without input.\nnil\t\t0\tmain.lua\n",
 );
 await expect(
   "the next run does not see the last run's input",
@@ -84,7 +84,7 @@ await expect(
     await outcome("print(io.read())\n", { stdin: "left over\n", argv: ["left"] });
     return outcome("print(io.read(), arg[1])\n", {});
   },
-  "nil\tnil\n",
+  "!The program runs without input.\nnil\tnil\n",
 );
 await expect(
   "warn writes to stderr after @on, in its order with stdout",

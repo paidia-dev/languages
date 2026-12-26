@@ -92,6 +92,8 @@ export type Stream = "stdout" | "stderr";
 export interface Surroundings {
   files: ReadonlyMap<string, string>;
   stdin: string;
+  /** Hears of a read that finds the input at its end. */
+  atEnd?(): void;
   print(stream: Stream, text: string): void;
 }
 
@@ -157,7 +159,7 @@ export class Elpi {
   }
 
   /** Gives the program its files, its input, and where it prints. */
-  open({ files, stdin, print }: Surroundings): void {
+  open({ files, stdin, atEnd, print }: Surroundings): void {
     this.#files = files;
     for (const [name, text] of files) this.#api.Setup.addFile(name, bytes(text));
     let input = bytes(stdin);
@@ -171,6 +173,7 @@ export class Elpi {
       {
         stdin: () => {
           const rest = input;
+          if (rest === "") atEnd?.();
           input = "";
           return rest;
         },

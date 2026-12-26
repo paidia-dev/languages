@@ -47,6 +47,8 @@ export interface Stop extends Told {
 /** What it sends: what the program prints, and the tables of `console.table`, then how it ended. */
 export type Said =
   | { printed: Printed[] }
+  /** It asked for a line, and there is none left. */
+  | "at end"
   | { table: Table }
   | { value: string | null }
   | { stop: Stop };
@@ -172,6 +174,7 @@ async function run({ units, argv, input }: Job): Promise<Said> {
 (Error as { stackTraceLimit?: number }).stackTraceLimit = 200;
 // Ready before the program comes: the worker is started ahead of it.
 const lines: string[] = [];
+let told = false;
 const table = (table: Table) => {
   flush();
   scope.postMessage({ table });
@@ -179,6 +182,12 @@ const table = (table: Table) => {
 const world = newWorld({
   out: { print, table },
   lines,
+  atEnd: () => {
+    if (told) return;
+    told = true;
+    flush();
+    scope.postMessage("at end");
+  },
   // Nothing prints before the instance is there.
   printed: (value) => runtime.printed(value),
   failed,

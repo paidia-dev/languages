@@ -141,6 +141,11 @@ let
             name = "Input and arguments";
             path = "examples/input.cljs";
             expected = "examples/input.expected";
+            stdin = "examples/input.stdin";
+            argv = [
+              "one"
+              "two"
+            ];
           }
           {
             name = "An error with its calls";
@@ -217,7 +222,8 @@ in
             (lib.fileset.fileFilter (
               f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name && !lib.hasSuffix ".check.ts" f.name
             ) root)
-            # Its worker, how a program becomes a module, and what its console prints.
+            # What a run says at its end, its worker, how a program becomes a module, and what its console prints.
+            (root + "/../ended.ts")
             (root + "/../gather.ts")
             (root + "/../nested.ts")
             (root + "/../javascript/module.ts")

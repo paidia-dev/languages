@@ -16,12 +16,14 @@ export type Execute = (
   program: Program,
   print: (stream: Stream, text: string) => void,
   signal: AbortSignal,
+  /** Hears of a read that finds the input at its end. */
+  atEnd: () => void,
 ) => Promise<End>;
 
 /** `scripts` are the worker's: `chez.js` and `program.js`. */
 export async function loadExecute(scripts: string[]): Promise<Execute> {
   const start = await nested(new Blob(scripts, { type: "text/javascript" }));
-  return async (program, print, signal) => {
+  return async (program, print, signal, atEnd) => {
     const worker = start();
     try {
       return await new Promise<End>((resolve) => {
@@ -30,7 +32,8 @@ export async function loadExecute(scripts: string[]): Promise<Execute> {
         signal.addEventListener("abort", stop, { once: true });
         worker.listen(
           (report: Report) => {
-            if ("stream" in report) print(report.stream, report.text);
+            if (report === "at end") atEnd();
+            else if ("stream" in report) print(report.stream, report.text);
             else resolve({ status: report.end, ...(report.crash && { crash: report.crash }) });
           },
           (why) =>

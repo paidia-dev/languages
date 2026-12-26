@@ -13,7 +13,7 @@
  */
 import type { Item } from "@paidia/protocol";
 import { serve, type Server } from "@paidia/worker";
-import { endedWith } from "../ended.ts";
+import { endedWith, withoutInput } from "../ended.ts";
 import { FILE, loadEngine } from "./engine.ts";
 import { diagnostic } from "./places.ts";
 import { plain, statements } from "./tokens.ts";
@@ -42,7 +42,8 @@ async function start(): Promise<Server> {
     name: "bqn",
     version: __CBQN_VERSION__,
     produce: {
-      run: async ({ document, print, stdin, argv }) => {
+      run: async (context) => {
+        const { document, print, stdin, argv } = context;
         const { firstLine } = document;
         const seen = document.text.split("\n").slice(firstLine).join("\n");
         /** CBQN counts lines from the first hidden one, the reader from the first they see. */
@@ -53,7 +54,7 @@ async function start(): Promise<Server> {
 
         const outcome = await engine.run(
           document.text,
-          { argv: argv ?? [], stdin: stdin ?? "", show: shows(seen) },
+          { argv: argv ?? [], stdin: stdin ?? "", atEnd: withoutInput(context), show: shows(seen) },
           print,
         );
         if (outcome.failure) {

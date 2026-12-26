@@ -189,6 +189,8 @@ let
             name = "Input and arguments";
             path = "examples/input.dart";
             expected = "examples/input.expected";
+            stdin = "examples/input.stdin";
+            argv = [ "total" ];
           }
           {
             name = "An error with its calls";

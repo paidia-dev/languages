@@ -16,7 +16,7 @@
  */
 import type { Item } from "@paidia/protocol";
 import { serve, type Server } from "@paidia/worker";
-import { endedWith } from "../ended.ts";
+import { endedWith, withoutInput } from "../ended.ts";
 import { available, listLibraries, readLibraries } from "../libraries.ts";
 import { loadEngine, preamble } from "./engine.ts";
 import type { LuaLibrary } from "./library.ts";
@@ -46,11 +46,13 @@ async function start(): Promise<Server> {
     name: "lua",
     version: engine.version,
     produce: {
-      run: ({ document, print, stdin, argv }) => {
+      run: (context) => {
+        const { document, print, stdin, argv } = context;
         const before = preamble({ argv, available: modules }) + PRELUDE;
         const outcome = engine.run(before, document.text, {
           write: (stream, text) => print(stream === 2 ? "stderr" : "stdout", text),
           stdin,
+          atEnd: withoutInput(context),
           library: files,
         });
         if (outcome.exit) {

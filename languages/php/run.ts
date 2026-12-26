@@ -15,7 +15,7 @@
  */
 import type { Item } from "@paidia/protocol";
 import { serve, type Server } from "@paidia/worker";
-import { endedWith } from "../ended.ts";
+import { endedWith, withoutInput } from "../ended.ts";
 import { ahead, loadPhp, MAIN, type Outcome, SETUP } from "./engine.ts";
 import { runFiles } from "./files.ts";
 import { diagnostics, isError, stopped } from "./messages.ts";
@@ -35,7 +35,8 @@ async function start(): Promise<Server> {
   return {
     name: "php",
     produce: {
-      run: async ({ document, print, stdin, argv, signal }) => {
+      run: async (context) => {
+        const { document, print, stdin, argv, signal } = context;
         // The only wait: from here on a run holds the worker until it ends.
         const php = await instance();
         signal.throwIfAborted();
@@ -48,6 +49,7 @@ async function start(): Promise<Server> {
           outcome = php.run(code.text, {
             ...(hidden === undefined ? {} : { setup: hidden.text }),
             ...(stdin === undefined ? {} : { stdin }),
+            atEnd: withoutInput(context),
             ...(argv === undefined ? {} : { argv }),
             write(stream, text) {
               if (stream === "stdout") page.add(text);

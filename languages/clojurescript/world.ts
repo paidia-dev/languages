@@ -10,12 +10,14 @@ export interface Run {
   out: Out;
   /** The lines of the input that the program has not read. */
   lines: string[];
+  /** Hears of a `prompt` that has no line left. */
+  atEnd?(): void;
   /** The text of one of ClojureScript's own values; any other as it is. */
   printed(value: unknown): unknown;
   failed(error: unknown): void;
 }
 
-export function newWorld({ out, lines, printed, failed }: Run) {
+export function newWorld({ out, lines, atEnd, printed, failed }: Run) {
   const timeouts = new Set<unknown>();
   const intervals = new Set<unknown>();
   const call = (handler: Handler, args: unknown[]) => {
@@ -53,6 +55,7 @@ export function newWorld({ out, lines, printed, failed }: Run) {
       /** The browser's `prompt`: asks, and answers the next line of the input, null after the last. */
       prompt: (message?: unknown) => {
         if (message !== undefined) out.print("stdout", `${message}\n`);
+        if (lines.length === 0) atEnd?.();
         return lines.shift() ?? null;
       },
     },

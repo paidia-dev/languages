@@ -14,6 +14,7 @@
  */
 import type { Item } from "@paidia/protocol";
 import { serve, type Server } from "@paidia/worker";
+import { withoutInput } from "../ended.ts";
 import { type Failure, type Gforth, includes, interpret } from "./engine.ts";
 
 /** The rows of a stack a table shows. */
@@ -69,7 +70,9 @@ async function start(): Promise<Server> {
   return {
     name: "forth",
     produce: {
-      run: async ({ document: { text, firstLine }, stdin, print }) => {
+      run: async (context) => {
+        const { document, stdin, print } = context;
+        const { text, firstLine } = document;
         if (includes(text) && !library) await readLibrary();
         let last = "\n";
         const out = (stream: "stdout" | "stderr", said: string) => {
@@ -92,21 +95,23 @@ async function start(): Promise<Server> {
           notes = notes.slice(length);
           if (said) out("stderr", `${onNewLine()}${said}${said.endsWith("\n") ? "" : "\n"}`);
         };
+        const write = (stream: 1 | 2, said: string) => {
+          if (stream === 2) {
+            notes += said;
+            // Its whole lines at once: the program may never print again.
+            const end = notes.lastIndexOf("\n") + 1;
+            if (end > 1) sayNotes(end);
+            return;
+          }
+          sayNotes();
+          out("stdout", said);
+        };
         const { failure, stack, floats } = interpret(
           { ...gforth, ...(library ? { library } : {}) },
           text,
           stdin ?? "",
-          (stream, said) => {
-            if (stream === 2) {
-              notes += said;
-              // Its whole lines at once: the program may never print again.
-              const end = notes.lastIndexOf("\n") + 1;
-              if (end > 1) sayNotes(end);
-              return;
-            }
-            sayNotes();
-            out("stdout", said);
-          },
+          write,
+          withoutInput(context),
         );
         sayNotes();
         if (failure) {

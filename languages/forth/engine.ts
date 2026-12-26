@@ -87,6 +87,8 @@ export function interpret(
   source: string,
   stdin: string,
   write: (stream: 1 | 2, text: string) => void,
+  /** Hears of a read that finds the input at its end. */
+  atEnd?: () => void,
 ): Outcome {
   const encoder = new TextEncoder();
   const input = encoder.encode(stdin);
@@ -120,7 +122,10 @@ export function interpret(
         const to = view().getUint32(at + i * 8, true);
         const wanted = view().getUint32(at + i * 8 + 4, true);
         const part = input.subarray(read, read + wanted);
-        if (part.length < wanted && part.length === 0) pastEnd = true;
+        if (part.length < wanted && part.length === 0) {
+          pastEnd = true;
+          atEnd?.();
+        }
         new Uint8Array(memory(), to, part.length).set(part);
         read += part.length;
         total += part.length;

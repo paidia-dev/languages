@@ -67,6 +67,8 @@ export interface Start {
   page: Uint8Array;
   environment: Record<string, string | undefined>;
   input: Uint8Array;
+  /** Hears of a read that finds the input at its end. */
+  atEnd?(): void;
   /** Gets what is printed: 1 is the standard output, 2 the standard error. */
   write(stream: 1 | 2, bytes: Uint8Array): void;
   events: Events;
@@ -82,11 +84,12 @@ const READ = 0;
 const WRITE = 1;
 
 /** Streams 0 to 2 as devices that take many bytes at once; Emscripten's own take one. */
-function connect(files: Files, { input, write }: Start): void {
+function connect(files: Files, { input, atEnd, write }: Start): void {
   let at = 0;
   const operations = [
     {
       read(_: unknown, into: Uint8Array, offset: number, length: number) {
+        if (at === input.length) atEnd?.();
         const bytes = input.subarray(at, at + length);
         into.set(bytes, offset);
         at += bytes.length;

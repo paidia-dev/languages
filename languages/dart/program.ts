@@ -30,6 +30,8 @@ export interface Job {
 /** What it sends: what the program prints, in its order, then how it ended. */
 export type Said =
   | Printed[]
+  /** It read its input, and there is none. */
+  | "at end"
   | { exit: number }
   /** An error nothing caught, in Dart's words, and its trace. */
   | { error: string; trace: string };
@@ -173,7 +175,13 @@ const host = {
     print(name, decoders[name].decode(bytes, { stream: true }));
   },
   /** The next byte of the input, or -1 at its end. */
-  readByte: () => input[read++] ?? -1,
+  readByte: () => {
+    if (input.length === 0 && read++ === 0) {
+      prints.flush();
+      scope.postMessage("at end");
+    }
+    return input[read++] ?? -1;
+  },
   /** Nothing can wait here but by counting the time. */
   sleep: (ms: number) => {
     prints.flush();

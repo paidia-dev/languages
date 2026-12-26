@@ -24,6 +24,8 @@ export interface World {
   write(stream: number, text: string): void;
   /** What the standard input holds. */
   stdin?: string | undefined;
+  /** Hears of a read that finds the input at its end. */
+  atEnd?(): void;
   /** The files that `require` finds, by their paths. */
   library?: ReadonlyMap<string, string>;
 }
@@ -121,6 +123,7 @@ function instantiate(module: WebAssembly.Module): Engine {
         piece.set(part);
         input = input.subarray(part.length);
         total += part.length;
+        if (part.length < piece.length && total === 0) world.atEnd?.();
       }
       view().setUint32(read, total, true);
       return 0;

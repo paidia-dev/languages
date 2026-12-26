@@ -9,7 +9,11 @@ import type { Parts } from "./parts.ts";
 export type Stream = "stdout" | "stderr";
 
 /** What a program sends: text it printed, or its end. */
-export type Report = { stream: Stream; text: string } | { end: "ok" | "error"; crash?: string };
+export type Report =
+  | { stream: Stream; text: string }
+  /** It read its input, which is at its end. */
+  | "at end"
+  | { end: "ok" | "error"; crash?: string };
 
 export interface Program extends Parts {
   /** `scheme.boot`, Chez Scheme's compiler. */
@@ -72,6 +76,7 @@ export async function run(program: Program, report: (report: Report) => void): P
   /** The last words on the error output, where Chez Scheme writes why it gives up. */
   let last = "";
   let reason = "";
+  let told = false;
   try {
     const chez = await startChez({
       wasm,
@@ -88,6 +93,10 @@ export async function run(program: Program, report: (report: Report) => void): P
         _: undefined,
       },
       input: new TextEncoder().encode(stdin),
+      atEnd() {
+        if (!told) report("at end");
+        told = true;
+      },
       write(stream, bytes) {
         if (stream === 2) last = (last + new TextDecoder().decode(bytes)).slice(-200);
         print(stream, bytes);

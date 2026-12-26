@@ -18,7 +18,7 @@
  */
 import type { Item } from "@paidia/protocol";
 import { serve, type Server } from "@paidia/worker";
-import { endedWith } from "../ended.ts";
+import { endedWith, withoutInput } from "../ended.ts";
 import { allowance, type Printed } from "../gather.ts";
 import { loadR, Missing, type Outcome, type R, runner } from "./engine.ts";
 import { diagnostics, problems, stopped } from "./messages.ts";
@@ -72,7 +72,9 @@ async function start(): Promise<Server> {
   return {
     name: "r",
     produce: {
-      run: async ({ document, after, emit, stdin, argv, signal, step }) => {
+      run: async (context) => {
+        const { document, after, emit, stdin, argv, signal, step } = context;
+        const noInput = withoutInput(context);
         const { text: program, firstLine, files } = document;
         const first = firstLine + 1;
         const last = lineCount(program) + 1 - (after ? lineCount(after) + 1 : 0);
@@ -111,6 +113,10 @@ async function start(): Promise<Server> {
               last,
               files: Object.fromEntries(files.map((f) => [f.name, f.text])),
               ...(stdin === undefined ? {} : { stdin }),
+              atEnd() {
+                flush();
+                noInput();
+              },
               ...(argv === undefined ? {} : { argv }),
               write(stream, text) {
                 if (pending !== undefined && pending.stream !== stream) flush();

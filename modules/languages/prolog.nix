@@ -216,6 +216,11 @@ let
             name = "Input and arguments";
             path = "examples/input.pl";
             expected = "examples/input.expected";
+            stdin = "examples/input.stdin";
+            argv = [
+              "one"
+              "two"
+            ];
           }
           (tests.example "pl")
         ];
@@ -284,6 +289,7 @@ in
               f: (f.hasExt "ts" || f.hasExt "pl") && !lib.hasSuffix ".test.ts" f.name
             ) root)
             tests.shared
+            ../../languages/ended.ts
             ../../languages/libraries.ts
             ../../languages/pack.ts
           ];

@@ -174,6 +174,11 @@ let
             name = "Arguments and input";
             path = "examples/input.elpi";
             expected.run = "examples/input.expected";
+            stdin = "examples/input.stdin";
+            argv = [
+              "Ada"
+              "Grace"
+            ];
           }
           {
             name = "A type error";
@@ -236,6 +241,7 @@ in
           files = [
             sources
             ../../languages/answers.ts
+            ../../languages/ended.ts
             ../../languages/ocaml-script.ts
             ../../languages/text.ts
           ];

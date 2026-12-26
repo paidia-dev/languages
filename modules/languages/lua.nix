@@ -208,6 +208,11 @@ let
             name = "Input and arguments";
             path = "examples/input.lua";
             expected = "examples/input.expected";
+            stdin = "examples/input.stdin";
+            argv = [
+              "one"
+              "two"
+            ];
           }
         ];
         license = "(MIT OR Apache-2.0) AND MIT AND SunPro";

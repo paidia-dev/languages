@@ -5901,3 +5901,8 @@ after it, the median of 40 answers), `rocq-server-examples` and `rocq-examples` 
     after that answer Agda checks its whole library again. The shim's answer has to be an option first.
 - **Asking.** C, C++, LLVM IR and Ruby ask where the browser has JSPI, as Python does (L73). LLVM IR's interpreter
   cannot wait. Erlang and Elixir ask everywhere: a read is a message to a process, which waits while the others run.
+- **Those that cannot ask say so.** BQN, ClojureScript, Dart, Elpi, Forth, Idris 2, Logo, Lua, PHP, Prolog and R tell
+  at the first read, once, that the program runs without input (`withoutInput` in `languages/ended.ts`): a program
+  that got the end of its input in silence looked wrong. Their examples carry an input text and arguments, as
+  jq's does. `checks.no-input` runs them with and without. Not in C#, F#, Lean, Scheme, Shell and Uiua, whose
+  engines tell no read; for jq, Clingo, MiniZinc and Nix the input is a file, and no program asks for a line.
