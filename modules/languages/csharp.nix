@@ -203,6 +203,15 @@ in
           csharp-conformance = cp.checkLanguage pkgs csharp {
             invalid.text = "int x = \"one\";\n";
             diagnostic.text = "int x = \"one\";\n";
+            definition = {
+              text = "Console.WriteLine(Double(2));\nint Double(int n) => 2 * n;\n";
+              line = 0;
+              character = 20;
+              target = {
+                line = 1;
+                character = 4;
+              };
+            };
             hover = {
               text = "Console.WriteLine(1);\n";
               line = 0;

@@ -68,6 +68,24 @@ public static partial class Server
         return Json.Write(json => json.WriteStringValue(string.Join("\n\n---\n\n", said)));
     }
 
+    /// <summary>The ranges at which the document declares the name at a place.</summary>
+    [JSExport]
+    internal static async Task<string> Definition(string text, int line, int character)
+    {
+        var places = await Compiler.definition(text, line, character);
+        return Json.Write(json =>
+        {
+            json.WriteStartArray();
+            foreach (var place in places)
+            {
+                json.WriteStartObject();
+                json.Range("range", (place.StartLine, place.Start), (place.EndLine, place.End));
+                json.WriteEndObject();
+            }
+            json.WriteEndArray();
+        });
+    }
+
     [JSExport]
     internal static async Task<string> Complete(string text, int line, int character)
     {

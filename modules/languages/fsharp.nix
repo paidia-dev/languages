@@ -179,6 +179,15 @@ in
           fsharp-conformance = cp.checkLanguage pkgs fsharp {
             invalid.text = "let x: int = \"one\"\n";
             diagnostic.text = "let x: int = \"one\"\n";
+            definition = {
+              text = "let square x = x * x\nprintfn \"%d\" (square 3)\n";
+              line = 1;
+              character = 16;
+              target = {
+                line = 0;
+                character = 4;
+              };
+            };
             hover = {
               text = "let square x = x * x\nprintfn \"%d\" (square 3)\n";
               line = 1;

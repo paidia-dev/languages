@@ -5928,7 +5928,8 @@ after it, the median of 40 answers), `rocq-server-examples` and `rocq-examples` 
   the language could not read as a name.
 - **A type that ty does not know** (`Unknown`) is left out of its hints and of a function's result.
 - **The reader's own names have a definition** where the worker knew their place already: Erlang,
-  Elixir, PHP, Lua, Shell, Scheme, SQL, Prolog, Ruby (TypeProf), Standard ML and Effekt. The hover of a
+  Elixir, PHP, Lua, Shell, Scheme, SQL, Prolog, Ruby (TypeProf), Standard ML, Effekt, OCaml and OxCaml
+  (Merlin), Haskell (GHC), C# (Roslyn), F# (its compiler's service) and Typst (its IDE library). The hover of a
   function also shows the comment above it where the text is all that is known of it (Erlang, Elixir,
   PHP, Lua, Shell, Scheme), Elixir's also the `@doc` and the `@spec`. What is ambiguous without scopes has
   no answer: a variable of PHP, a global of Lua that two places set, a parameter of Effekt, a name of

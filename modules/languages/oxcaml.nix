@@ -387,6 +387,15 @@ in
       checks = {
         oxcaml-conformance = cp.checkLanguage pkgs oxcaml {
           diagnostic.text = ''let x : int = "no"'';
+          definition = {
+            text = "let double n = 2 * n\nlet y = double 2\n";
+            line = 1;
+            character = 10;
+            target = {
+              line = 0;
+              character = 4;
+            };
+          };
           hover = {
             text = "let x = 1 + 2\n";
             line = 0;

@@ -22,6 +22,8 @@
    - textDocument/hover: the type of the identifier or expression under the
      position, in an OCaml code block (with its modes on a line below, in
      OxCaml), and its doc comment if it has one;
+   - textDocument/definition: where the document binds the name under the
+     position;
    - textDocument/inlayHint: the type of each top-level [let] binding's value
      after its name;
    - textDocument/completion: the values, constructors, fields, modules,
@@ -499,6 +501,31 @@ let hover offset =
               ]
         | _ -> null)
 
+(* Definitions: where the document itself binds the name at an offset. The
+   package holds no sources of the libraries, so their names have no answer. *)
+
+let definition offset =
+  let s = !text in
+  let n = String.length s in
+  let in_name i = i >= 0 && i < n && is_ident_char s.[i] && s.[i] <> '.' in
+  let at start =
+    let rec stop i = if in_name i then stop (i + 1) else i in
+    obj [ ("uri", str !uri); ("range", range_json start (max (start + 1) (stop start))) ]
+  in
+  with_pipeline (fun pipeline ->
+      match
+        Lsp_toolchain.locate pipeline offset
+      with
+      | `Found (file, (pos : Lexing.position))
+        when Option.fold ~none:true
+               ~some:(fun f -> Filename.basename f = config.query.filename)
+               file ->
+          at pos.pos_cnum
+      | `At_origin ->
+          let rec back i = if in_name (i - 1) then back (i - 1) else i in
+          at (back offset)
+      | _ -> null)
+
 (* Completion. *)
 
 let completion_kind (entry : Query_protocol.Compl.entry) =
@@ -630,6 +657,7 @@ let capabilities =
       ( "textDocumentSync",
         obj [ ("openClose", bool true); ("change", int 1) ] );
       ("hoverProvider", bool true);
+      ("definitionProvider", bool true);
       ("inlayHintProvider", bool true);
       ( "completionProvider",
         obj
@@ -694,6 +722,9 @@ let handle (message : json) =
   | Some "textDocument/hover", Some id ->
       respond id
         (if select_request params then hover (request_offset params) else null)
+  | Some "textDocument/definition", Some id ->
+      respond id
+        (if select_request params then definition (request_offset params) else null)
   | Some "textDocument/completion", Some id ->
       respond id
         (if select_request params then completion (request_offset params)

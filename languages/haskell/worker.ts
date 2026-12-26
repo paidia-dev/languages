@@ -41,12 +41,14 @@ import type { Diagnostic, Item } from "@paidia/protocol";
 import { type CompletionItem, serve } from "@paidia/worker";
 import { Checks, Report, secret } from "../checks.ts";
 import { withoutInput } from "../ended.ts";
+import { placeOf } from "../own-names.ts";
 import { atCursor, header, without, wordAt } from "./completing.ts";
 import {
   diagnosticsOf,
   type GhcDiagnostic,
   lineMessage,
   programError,
+  toCharacter,
   toColumn,
 } from "./messages.ts";
 import { FLAGS as TEST_FLAGS, ofCode, ofTests, TESTS, testFiles, thrown } from "./page-tests.ts";
@@ -113,6 +115,8 @@ interface Driver {
   compile(ghcArgs: string, source: string): Promise<void>;
   /** Markdown: the type at a position, or "". */
   hover(ghcArgs: string, source: string, line: number, column: number): Promise<string>;
+  /** A JSON array of `[name, line, column]`; the column is -1 where only the line is known. */
+  define(ghcArgs: string, source: string, line: number, column: number): Promise<string>;
   /** A JSON array of `{ label, kind, detail?, after }` (`Named` below). */
   complete(ghcArgs: string, source: string, line: number, column: number): Promise<string>;
   /** Ends the `run` or `compile` under way. */
@@ -469,6 +473,34 @@ serve({
         api.hover(flags, text, position.line, ghcColumn(document.text, position)),
     );
     return typeof outcome.value === "string" && outcome.value !== "" ? outcome.value : null;
+  },
+  requests: {
+    // Where the module binds the name; what a library defines has no place here.
+    "textDocument/definition": async ({ position }, _, document) => {
+      const outcome = await ghc(
+        ["-fno-code"],
+        withMain(document.text),
+        () => {},
+        () => {},
+        (api, flags, text) =>
+          api.define(flags, text, position.line, ghcColumn(document.text, position)),
+      );
+      const lines = document.text.split("\n");
+      const found = JSON.parse(String(outcome.value ?? "[]")) as [string, number, number][];
+      return found.flatMap(([name, line, column]) => {
+        const text = lines[line];
+        if (text === undefined) return [];
+        if (column < 0) return [placeOf(document, line, name)];
+        const character = toCharacter(text, column);
+        const start = { line, character };
+        return [
+          {
+            uri: document.uri,
+            range: { start, end: { line, character: character + name.length } },
+          },
+        ];
+      });
+    },
   },
   capabilities: { completionProvider: { triggerCharacters: ["."] } },
   // The names in scope there, each with its type; after `M.`, those of `M`.

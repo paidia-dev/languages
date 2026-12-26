@@ -13,6 +13,8 @@
 --   run(ghcArgs, source, argv)             compile the module and run its `main'
 --   compile(ghcArgs, source)               compile the module, run nothing
 --   hover(ghcArgs, source, line, column)   the type at a position, as markdown
+--   define(ghcArgs, source, line, column)  where the module defines the name at a
+--                                          position, as JSON: [name, line, column]
 --   complete(ghcArgs, source, line, column)
 --                                          the names in scope at a position, as
 --                                          a JSON array of
@@ -50,7 +52,7 @@ import Data.Char (isAscii, isControl, ord)
 import Data.Coerce
 import Data.Foldable (toList)
 import Data.IORef
-import Data.List (nub)
+import Data.List (intercalate, nub)
 import qualified Data.Map.Strict as M
 import Data.Maybe (mapMaybe)
 import qualified Data.Set as S
@@ -93,7 +95,7 @@ type ProgramFunction = JSString -> JSString -> JSString -> IO ()
 
 type QueryFunction = JSString -> JSString -> Int -> Int -> IO JSString
 
--- | The entry point: returns { run, hover, complete, compile, stop, tidy }.
+-- | The entry point: returns { run, hover, define, complete, compile, stop, tidy }.
 myMain :: JSString -> JSString -> IO Api
 myMain js_libdir js_file =
   defaultErrorHandler defaultFatalMessager defaultFlushOut $ do
@@ -126,11 +128,12 @@ myMain js_libdir js_file =
     running <- newIORef Nothing
     run <- toProgram $ runMain running session dflags0 file
     hover <- toQuery $ query session dflags0 file "" hoverAt
+    define <- toQuery $ query session dflags0 file "[]" definedAt
     complete <- toQuery $ query session dflags0 file "[]" completeAt
     compile <- toRun $ compileMain running session dflags0 file
     stop <- toAction $ stopJob running
     tidy <- toAction tidyUp
-    mkApi run hover complete compile stop tidy
+    mkApi run hover define complete compile stop tidy
 
 -- | The thread of the job under way, if one is. Weak: the program must not be
 -- kept alive by it, or it never hears that it waits for ever.
@@ -409,6 +412,28 @@ hoverAt line column ms tm = do
                 then ""
                 else "```haskell\n" ++ unlines shown ++ "```"
 
+-- | Where the module defines the names at a position, as a JSON array of
+-- [name, line, column]. The column is -1 where GHC's place is that of more than
+-- the name (a whole `data' declaration, say).
+definedAt :: Int -> Int -> ModSummary -> TypecheckedModule -> Ghc String
+definedAt line column ms tm = case tm_renamed_source tm of
+  Nothing -> pure "[]"
+  Just rn -> do
+    hf <- mkHieFile ms (fst (tm_internals_ tm)) rn
+    let names ast =
+          [ n
+          | i <- M.elems (getSourcedNodeInfo (sourcedNodeInfo ast)),
+            Right n <- M.keys (nodeIdentifiers i)
+          ]
+        place n s =
+          "[" ++ jsonString name ++ "," ++ show (srcSpanStartLine s - 1) ++ "," ++ show at ++ "]"
+          where
+            name = occNameString (nameOccName n)
+            alone = srcSpanStartLine s == srcSpanEndLine s && srcSpanEndCol s - srcSpanStartCol s == length name
+            at = if alone then srcSpanStartCol s - 1 else -1
+        places = nub [place n s | n <- maybe [] names (selectPoint hf (line + 1, column + 1)), RealSrcSpan s _ <- [nameSrcSpan n]]
+    pure $ "[" ++ intercalate "," places ++ "]"
+
 -- | The names in scope: the module's top level and imports, and the local
 -- binders around the position, as a JSON array.
 completeAt :: Int -> Int -> ModSummary -> TypecheckedModule -> Ghc String
@@ -516,9 +541,10 @@ foreign import javascript "wrapper"
     IO () ->
     IO (JSFunction (IO ()))
 
-foreign import javascript unsafe "({ run: $1, hover: $2, complete: $3, compile: $4, stop: $5, tidy: $6 })"
+foreign import javascript unsafe "({ run: $1, hover: $2, define: $3, complete: $4, compile: $5, stop: $6, tidy: $7 })"
   mkApi ::
     JSFunction ProgramFunction ->
+    JSFunction QueryFunction ->
     JSFunction QueryFunction ->
     JSFunction QueryFunction ->
     JSFunction RunFunction ->

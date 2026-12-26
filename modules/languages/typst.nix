@@ -384,6 +384,15 @@ in
         typst-conformance = cp.checkLanguage pkgs typst {
           diagnostic.text = "= A heading\n#let x = 1 + \"two\"\n";
           invalid.text = "= A heading\n#let x = (1, 2\n";
+          definition = {
+            text = "#let double(n) = 2 * n\n#double(2)\n";
+            line = 1;
+            character = 3;
+            target = {
+              line = 0;
+              character = 5;
+            };
+          };
           hover = {
             text = "#lorem(5)\n";
             line = 0;

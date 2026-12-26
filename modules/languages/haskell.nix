@@ -262,6 +262,7 @@ in
           name = "haskell-workers";
           files = [
             ../../languages/haskell/check
+            ../../languages/own-names.ts
             tests.shared
             ../../languages/ended.ts
             (lib.fileset.fileFilter (
@@ -326,6 +327,15 @@ in
 
         haskell-conformance = cp.checkLanguage pkgs config.packages.haskell {
           diagnostic.text = "main :: IO ()\nmain = putStrLn (1 + \"one\")\n";
+          definition = {
+            text = "main :: IO ()\nmain = print (double 2)\n\ndouble :: Int -> Int\ndouble n = 2 * n\n";
+            line = 1;
+            character = 16;
+            target = {
+              line = 4;
+              character = 0;
+            };
+          };
           hover = {
             text = "main :: IO ()\nmain = putStrLn (show (length \"abc\"))\n";
             line = 1;

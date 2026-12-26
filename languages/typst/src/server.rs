@@ -16,7 +16,7 @@ use typst::syntax::{
 };
 use typst::text::Font;
 use typst::{World, WorldExt};
-use typst_ide::{CompletionKind, Tooltip, autocomplete, tooltip};
+use typst_ide::{CompletionKind, Definition, Tooltip, autocomplete, definition, tooltip};
 
 use crate::words;
 use crate::world::{Now, PlaygroundWorld, Shared, file_id};
@@ -361,6 +361,7 @@ impl Server {
                 "capabilities": {
                     "textDocumentSync": 1,
                     "hoverProvider": true,
+                    "definitionProvider": true,
                     "completionProvider": { "triggerCharacters": ["#", ".", "@", "(", ":", "$"] },
                     "experimental": { "playground": { "version": PROTOCOL_VERSION } },
                 },
@@ -373,6 +374,7 @@ impl Server {
         match method {
             "shutdown" | "playground/reset" => Ok(Value::Null),
             "textDocument/hover" => self.hover(params),
+            "textDocument/definition" => self.definition(params),
             "textDocument/completion" => self.completion(params),
             "playground/produce" => self.produce(params),
             _ => Err((METHOD_NOT_FOUND, format!("unknown method {method}"))),
@@ -406,6 +408,26 @@ impl Server {
             }
             None => Value::Null,
         })
+    }
+
+    /// Where the document binds the name at a position, or has the place that a reference means.
+    fn definition(&mut self, params: &Value) -> Answer {
+        let uri = self.uri(params)?.to_string();
+        let Some(source) = self.documents.get(&uri).map(|d| d.source.clone()) else {
+            return Ok(Value::Null);
+        };
+        let cursor = offset(&source, &params["position"]);
+        let Some(compiled) = self.compiled(&uri) else { return Ok(Value::Null) };
+        let world = &compiled.world;
+        let found = [Side::After, Side::Before]
+            .into_iter()
+            .find_map(|side| definition(world, compiled.document.as_ref(), &source, cursor, side));
+        // A name of Typst's own has no place, and a file beside the code opens nowhere.
+        let Some(Definition::Span(span)) = found else { return Ok(Value::Null) };
+        if span.id() != Some(world.main()) {
+            return Ok(Value::Null);
+        }
+        Ok(world.range(span).map_or(Value::Null, |bytes| json!({ "uri": uri, "range": range(&source, bytes) })))
     }
 
     fn completion(&mut self, params: &Value) -> Answer {

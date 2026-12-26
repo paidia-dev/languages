@@ -81,6 +81,10 @@ async function start(): Promise<Server> {
     completion: async (document, { line, character }) =>
       (await ask<CompletionItem[]>("Complete", document.text, line, character)) ?? [],
     requests: {
+      "textDocument/definition": async ({ position: { line, character } }, _, { uri, text }) =>
+        ((await ask<Pick<Diagnostic, "range">[]>("Definition", text, line, character)) ?? []).map(
+          ({ range }) => ({ uri, range }),
+        ),
       "textDocument/signatureHelp": (params) => ask("Signature", ...about(params)),
       ...(formats
         ? {

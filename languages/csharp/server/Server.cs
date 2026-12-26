@@ -42,6 +42,9 @@ public static partial class Server
     internal static Task<string> Hover(string text, int line, int character) => Work(() => Editor.Hover(text, line, character));
 
     [JSExport]
+    internal static Task<string> Definition(string text, int line, int character) => Work(() => Editor.Definition(text, line, character));
+
+    [JSExport]
     internal static Task<string> Complete(string text, int line, int character) => Work(() => Editor.Complete(text, line, character));
 
     [JSExport]

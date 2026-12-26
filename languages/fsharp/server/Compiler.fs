@@ -242,6 +242,24 @@ let hover text line character =
         }
     )
 
+/// Where the document declares the name at a place.
+let definition text line character =
+    start (
+        async {
+            let at = lineOf text line
+
+            match! check text with
+            | _, Some results ->
+                match QuickParse.GetCompleteIdentifierIsland true at character with
+                | Some(name, last, _) ->
+                    match results.GetDeclarationLocation(line + 1, last, at, List.ofArray (name.Split '.')) with
+                    | FindDeclResult.DeclFound range when range.FileName = file -> return [| place range |]
+                    | _ -> return [||]
+                | None -> return [||]
+            | _ -> return [||]
+        }
+    )
+
 /// LSP's kind of an item.
 let private kind =
     function

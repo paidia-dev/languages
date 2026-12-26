@@ -15,7 +15,7 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace Playground;
 
-/// <summary>Hover, completion, signatures and formatting from Roslyn's own services for editors, which
+/// <summary>Hover, definitions, completion, signatures and formatting from Roslyn's own services for editors, which
 /// work on a project in memory. Of those services the build keeps the ones named in ../trim.xml.</summary>
 static class Editor
 {
@@ -85,6 +85,36 @@ static class Editor
             plain.Append(c);
         }
         return plain.ToString();
+    }
+
+    // --- Definitions ----------------------------------------------------------------------------
+
+    /// <summary>The ranges at which the document declares the name at a place.</summary>
+    public static async Task<string> Definition(string text, int line, int character)
+    {
+        var document = Open(text);
+        var source = await document.GetTextAsync();
+        int position = Offset(source, line, character);
+        var root = (await document.GetSyntaxRootAsync())!;
+        var token = root.FindToken(position);
+        // A cursor behind a name is on it too.
+        if (!token.IsKind(SyntaxKind.IdentifierToken) && position > 0) token = root.FindToken(position - 1);
+        if (!token.IsKind(SyntaxKind.IdentifierToken) || token.Parent == null) return "[]";
+        var model = (await document.GetSemanticModelAsync())!;
+        var info = model.GetSymbolInfo(token.Parent);
+        var symbol = info.Symbol ?? info.CandidateSymbols.FirstOrDefault() ?? model.GetDeclaredSymbol(token.Parent);
+        var places = symbol?.Locations.Where(place => place.SourceTree == root.SyntaxTree) ?? [];
+        return Json.Write(json =>
+        {
+            json.WriteStartArray();
+            foreach (var place in places)
+            {
+                json.WriteStartObject();
+                json.Range("range", Place(source, place.SourceSpan.Start), Place(source, place.SourceSpan.End));
+                json.WriteEndObject();
+            }
+            json.WriteEndArray();
+        });
     }
 
     // --- Completion -----------------------------------------------------------------------------
