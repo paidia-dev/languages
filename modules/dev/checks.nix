@@ -24,6 +24,8 @@
 #               outside its protocol layer, worker library and builder (its
 #               D77), so that a framework change to the UI rebuilds no
 #               package: evaluation and a read of derivation files
+#   lock-sources   every npm and Cargo lock of the repository takes each package from its registry,
+#               under its own name and with a hash (the framework's script, its D102)
 #   remote-sources   no language name in the framework's remote, wire, hosted
 #               world or engine writer (its D1)
 #
@@ -257,6 +259,24 @@
             }
           }
           reuse lint
+          touch $out
+        '';
+
+        # Every lock, found by the end of its name, as the script finds it.
+        lock-sources = pkgs.runCommand "check-lock-sources" { nativeBuildInputs = [ config.nodejs ]; } ''
+          node ${inputs.paidia}/packages/build/lock-sources.ts ${
+            lib.fileset.toSource {
+              root = ../../.;
+              fileset = lib.fileset.fileFilter (
+                f:
+                lib.any (name: lib.hasSuffix name f.name) [
+                  "package-lock.json"
+                  "npm-shrinkwrap.json"
+                  "Cargo.lock"
+                ]
+              ) ../../.;
+            }
+          }
           touch $out
         '';
 

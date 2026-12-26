@@ -5367,6 +5367,12 @@ between `<!-- unpublished -->` and `<!-- /unpublished -->`, as in the framework'
 sentences out with their markers when it writes the rows of a release, and `checks.unit` fails while
 `npm/releases.json` names a release and a marker is left.
 
+**Amended 2026-12-26: where the locks fetch from.** Nix takes a package from the address that its entry in a
+lock names, checked only by the hash beside it. `checks.lock-sources` runs the framework's script (its D102)
+over every npm and Cargo lock of this repository, found by name: an entry is the package that its place
+names, at its address on registry.npmjs.org or crates.io, with its hash, or it is linked from the store or
+the project.
+
 ### L75. The lock moves to framework 41bdb99: how each language is typed (2026-12-25)
 
 - **Lock.** `paidia` moves to the framework's `41bdb99`, and both npm locks are written again: the command
