@@ -10,7 +10,8 @@
 #                             the examples, with their licences
 #   packages.python-workers   lsp.js and run.js, the two workers bundled
 #   packages.python-pyodide   the files of Pyodide's core release the run worker
-#                             needs (pyodide.mjs, pyodide.asm.mjs, ...); its
+#                             needs (pyodide.mjs, pyodide.asm.mjs, ...), the
+#                             library's zip with its files stored (L95); its
 #                             output `lock' is the release's pyodide-lock.json
 #   packages.python-ty-wasm, python-ty-glue
 #                             ty built to WebAssembly (_python/ty.nix)
@@ -561,7 +562,10 @@ in
         python-pyodide =
           pkgs.runCommand "pyodide-core-${pyodideVersion}"
             {
-              nativeBuildInputs = [ pkgs.bzip2 ];
+              nativeBuildInputs = [
+                pkgs.bzip2
+                pkgs.python3
+              ];
               outputs = [
                 "out"
                 "lock"
@@ -576,7 +580,8 @@ in
                 }
               } -C unpacked
               cd unpacked/pyodide
-              cp pyodide.mjs pyodide.asm.mjs pyodide.asm.wasm python_stdlib.zip $out/
+              cp pyodide.mjs pyodide.asm.mjs pyodide.asm.wasm $out/
+              python3 -I ${./_stored-zip.py} python_stdlib.zip $out/python_stdlib.zip
               cp pyodide-lock.json $lock
             '';
 

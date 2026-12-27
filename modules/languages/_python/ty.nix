@@ -63,6 +63,11 @@ let
     inherit src cargoVendorDir;
     cargoArtifacts = null;
     doCheck = false;
+    # Without this feature the build script stores the standard library's stubs in the archive that
+    # the module holds, and the transfer compresses them with the rest (docs/plan.md L95).
+    postPatch = ''
+      substituteInPlace crates/ty_wasm/Cargo.toml --replace-fail '"deflate",' ""
+    '';
     CARGO_BUILD_RUSTFLAGS = cp.rustRemapFlags { inherit toolchain cargoVendorDir; };
     buildPhaseCargoCommand = "cargo build --release --locked --package ty_wasm --target wasm32-unknown-unknown";
     installPhaseCommand = ''

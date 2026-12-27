@@ -1111,9 +1111,9 @@ package has one wheel, `tzdata`.
   library's modules it imported. Before, the check compared with sysconfig's `//lib/python3.14`,
   which no module's path starts with, so every module was forgotten.
 - **Sizes** (compressed, `nix build .#python-packages`, numpy, Pillow and matplotlib): the run's
-  download 18.3 MB (5.5 MB without packages), the editor's 6.4 MB (5.6 MB). Every file loads
-  with its worker, as the framework does not fetch a file on demand yet (`lazy`, not built). In
-  Node, the first `import numpy` takes 0.7 s and the first `import matplotlib.pyplot` with a
+  download 18.3 MB (5.5 MB without packages), the editor's 6.4 MB (5.6 MB). **Amended** by L95: without
+  packages 5.2 and 5.1 MB. Every file loads with its worker, as the framework does not fetch a file
+  on demand yet (`lazy`, not built). In Node, the first `import numpy` takes 0.7 s and the first `import matplotlib.pyplot` with a
   plot 2.3 s.
 - **The browser tests' package.** `packages.e2e-playgrounds` is `packages.playgrounds` with the
   packages of `e2ePackages` (`modules/dev/e2e.nix`); Python adds `python-packages`, which
@@ -1228,7 +1228,8 @@ Nix the way the fork builds it: `sbt scala3-compiler-sjs/packageBrowserBundle`.
   (6.2 MB) and the module (2.6 MB). All of it loads at start, as the framework does not load
   lazy files yet (its D69); the compiler's IR, fetched at the first macro, is the first to
   make lazy then. Each worker holds its own compiler and heap; their memory is not
-  measured.
+  measured. **Amended:** the compiler's IR is lazy (the framework's D189), and both archives of IR are
+  smaller as served (L95).
 
 Checked by `scala-conformance` (a type error at its place, every example with its output, a
 cancelled run), the unit tests of `sources.ts` and `classpath.ts` and the spec
@@ -4820,7 +4821,7 @@ these too (the author's choice of 2026-12-22, for 15 languages and what is small
 - **Pushed:** the parts of Agda, Common Lisp, Dart, Effekt, Gleam, Idris 2, JavaScript, Koka, Lua, Nix,
   OCaml, Prolog, Python, R, Ruby, Scala, Scheme and SQL, with the workers' `node_modules`. They are
   103 paths, 345 MB compressed: R's 174 MB, Scala's 42 MB, `node_modules` 55 MB, all others
-  74 MB. They spare some five hours of building.
+  74 MB. They spare some five hours of building. **Amended** by L95: Scala's are some 30 MB.
 - **No list of paths.** `checks.cache-parts` finds them in the derivation files
   (`modules/dev/cache.nix`, `languages/cache-parts.ts`) and builds nothing. A language's checks name
   two packages or more, each with other libraries (`passthru.sites`). A derivation that only one of
@@ -5100,7 +5101,8 @@ animations, transitions and `:hover` work, and no script, link or form does.
   comments are left out), Scala's compiler IR (20.4 MB), and with a site's packages each of Python's
   wheels and R's packages with its help. C++ (22.6 MB) and LLVM IR (0.5 MB) had marks. The kit's figures
   of the start and the lazy files: Go 31.4 MB and 22.0 MB, Agda 6.5 and 16.2, Scala 20.3 and 20.4, C++
-  21.9 and 22.6 (15.6 for the variant without the modules), LLVM IR 14.8 and 0.5. A pack or the library
+  21.9 and 22.6 (15.6 for the variant without the modules), LLVM IR 14.8 and 0.5. **Amended** by L95:
+  Scala 18.4 and 15.4. A pack or the library
   that did not come is asked for again by the next run (`languages/go/packs.ts`; `languages/agda/load.ts`),
   and unit tests hold it; the framework's page answers a later ask of a failed file afresh. Not proved: a
   program that needs Scala's IR (a library's macro does not run here), and Pyodide's second try at a wheel.
@@ -6254,3 +6256,37 @@ To prove it, the hovers, completions, outputs and failed runs were broken in the
 their texts. Of completions also what a choice puts in (the places to go on at in Rust and Typst, Go's import) and the
 characters of a name (Koka, Common Lisp, egglog). A check failed each time, or got the question that a spec had asked
 alone.
+
+### L95. An archive inside a package stores its files, and the transfer compresses it whole (2026-12-27)
+
+A zip packs its files one by one, and nothing makes it much smaller afterwards. Stored in the zip and compressed
+as a whole, files that resemble each other share what they have in common. Rocq's archive and Scala's class path
+were already built so (L30). Now these are too:
+
+| File | Before | After | Unpacked in memory |
+|---|---|---|---|
+| Python's standard library, `python_stdlib.zip` | 2.55 MB | 2.21 MB | 9.7 MB, 7.1 more |
+| the stubs in ty's module, `ty_wasm_bg.wasm` | 5.54 MB | 5.00 MB | 27.1 MB, 4.1 more |
+| the IR a Scala program is linked with | 6.19 MB | 4.37 MB | 16.7 MB, 9.5 more |
+| the IR of Scala's compiler (lazy) | 23.0 MB | 15.4 MB | 57.2 MB, 34 more |
+
+ty's module is as a host sends it that compresses with brotli; under gzip it goes from 8.1 to 7.8 MB. The others are
+gzip, as the package stores them. A first run of Python downloads 5.2 MB for 5.6, one of Scala 18.4 for 20.2, and
+Python's editor 5.1 for 5.6.
+
+- **How.** Python's library by `zipfile` (`modules/languages/_stored-zip.py`). ty by leaving out the Cargo feature
+  `deflate`: its build script then stores the stubs. Scala's archives by `zip -0`, as its jars.
+- **Time and memory** (Chromium on a desktop, 50 Mbit/s). Python's first run takes 2.1 to 2.2 s, 2.2 to 2.3 before,
+  and the browser holds 566 MB for 533. Scala's takes 10.5 to 10.7 s, 10.9 to 12.4 before, and the browser holds
+  1.01 GB for 1.11. On a processor about four times slower Scala's first run takes 21.0 s for 22.0 and Python's
+  5.0 s as before, and the browser holds up to 40 MB more, in both. A second visit takes as
+  long as before, by the accuracy of these measurements (0.2 s for Python, over 1 s for Scala).
+- **The rule.** A file is stored so where that saves at least 5 % of what the first run or the editor downloads,
+  and the engine does not hold much more for it.
+- **Not R.** Its packages' code lies in databases that compress each object. Unpacked, `base.data` is 10.6 MB for
+  12.7, a ninth of the first run. But it is 65 MB for 19 in each worker, and R keeps a copy of a
+  database under 10 MB in its own memory: the browser held 60 to 270 MB more, of about 0.7 to 1 GB. The first run
+  took about as long as before at 50 Mbit/s, and 86 s for 97 at 1.6 Mbit/s on a slow processor (one run).
+- **Not worth it:** a site's Python wheels (4 % of theirs, and Pyodide's lock names their hashes), Java's class library (1 %),
+  what Typst's module has compressed (1 %), SWI-Prolog's boot file. Agda's library, which is lazy, would be larger:
+  its interfaces are zstd, which finds more than gzip does.

@@ -436,8 +436,8 @@ What holds for the rows down to Lean's:
 site's machine builds it. The binary cache has the compilers and the other parts for it (L65): what is
 left is to compile the libraries and to check the package. That takes under two minutes, for Agda
 about four, and for R some 15 with `ggplot2` and `dplyr`, as each R package is compiled twice. The parts
-are downloaded once: 55 MB that all languages share, and 174 MB for R, 42 MB for Scala, 15 MB or less
-for any other.
+are downloaded once: 55 MB that all languages share, and 174 MB for R, some 30 MB for Scala, 15 MB or
+less for any other.
 
 The cache lacks the parts of these, which the site then builds as well:
 

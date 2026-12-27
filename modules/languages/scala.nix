@@ -15,7 +15,7 @@
 #   packages.scala-workers    lsp.js, run.js, the compiler's module and its
 #                             files with their licences (languages/scala/build.ts),
 #                             the class path repacked and trimmed
-#                             (languages/scala/classpath.ts)
+#                             (languages/scala/classpath.ts), the IR repacked
 #   packages.scala-grammar    Shiki's Scala grammar (vscode-scala-syntax) with
 #                             its licence
 #   checks.scala-conformance  the conformance kit: a type error, every example,
@@ -484,13 +484,12 @@ in
             ../../languages/java/bytecode.ts
             ../../languages/libraries.ts
           ];
-          # The class path's jars repacked without compression (the transfer is
-          # compressed, a deflated jar is not compressed again), and trimmed to
-          # what a program compiles against: rt.jar to `java/', `javax/' and
-          # the classes their signatures name (languages/scala/classpath.ts;
-          # Scala.js links no other package of the JDK); the Scala library
-          # without its Scala.js IR, which a run links from
-          # `scala-runtime-ir.zip'.
+          # The class path's jars and the IR repacked without compression
+          # (docs/plan.md L95), and the jars trimmed to what a program compiles
+          # against: rt.jar to `java/', `javax/' and the classes their signatures
+          # name (languages/scala/classpath.ts; Scala.js links no other package of
+          # the JDK); the Scala library without its Scala.js IR, which a run links
+          # from `scala-runtime-ir.zip'.
           script = ''
             mkdir $TMPDIR/workers
             node languages/scala/build.ts $TMPDIR/workers ${compiler} ${fork.rev}
@@ -513,6 +512,10 @@ in
             pack scala-library.jar
             unpack scalajs-library.jar
             pack scalajs-library.jar
+            unpack scala-runtime-ir.zip
+            pack scala-runtime-ir.zip
+            unpack scala-compiler-ir.zip
+            pack scala-compiler-ir.zip
             (
               cd $TMPDIR/workers
               node $OLDPWD/languages/class-names-gen.ts scala class-names.json \
