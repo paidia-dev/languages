@@ -5390,6 +5390,10 @@ over every npm and Cargo lock of this repository, found by name: an entry is the
 names, at its address on registry.npmjs.org or crates.io, with its hash, or it is linked from the store or
 the project.
 
+**Amended 2026-12-27: a name is made by an empty stand-in.** The archives themselves were to be staged by hand first, and rejected, so
+that the workflow could stage them again with npm's provenance. They are 1.5 GB, and npm's pages do not say whether a version that
+was rejected can be staged again. A stand-in with a version of its own makes the name as well (`docs/npm.md`, "Before the first release").
+
 ### L75. The lock moves to framework 41bdb99: how each language is typed (2026-12-25)
 
 - **Lock.** `paidia` moves to the framework's `41bdb99`, and both npm locks are written again: the command

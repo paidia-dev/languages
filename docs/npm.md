@@ -111,8 +111,7 @@ So a site moves both in one command, which each package's README says.
 
 `npm-staged` reads `npm stage list --json` and what `npm stage download` writes, by the code of npm 11.19,
 and the draft with `gh release view` and `gh release download`. It has run against stand-ins for both only.
-The versions staged by hand before the first release (below) are the first real ones, and the draft of the
-first tag is the first real one: look at its output for them with care.
+The versions and the draft of the first tag are the first real ones: look at its output for them with care.
 
 **If npm refuses a package**, the job stages the others and fails at its end. Its log names the ones left
 out, and there is no draft on GitHub yet. A staged version cannot be staged again, so first approve the ones
@@ -134,16 +133,20 @@ npm lets a workflow publish a package only once its name exists. The names are m
 maintainer's computer, with npm 11.15 or newer:
 
 1. On npmjs.com, the organization `paidia` exists, and the account has two-factor authentication.
-2. Do the first two steps of a release (above): they give the archives their versions. Then stage each
-   archive by hand. That makes the name, with a placeholder version `0.0.0-stage` that anybody can see:
+2. Do the first two steps of a release (above): they name the packages of the tag. Then stage an empty stand-in for each. That
+   makes the name, with a placeholder version `0.0.0-stage` that anybody can see:
 
    ```bash
-   tarballs=$(nix build --no-link --print-out-paths .#npm-tarballs)
-   for file in "$tarballs"/*.tgz; do npm stage publish "$file" --access=public; done
+   names=$(mktemp -d)
+   for id in $(node npm/release.ts list npm-2027-01-31); do
+     mkdir "$names/$id"
+     printf '{ "name": "@paidia/lang-%s", "version": "0.0.0-name" }\n' "$id" > "$names/$id/package.json"
+     npm stage publish "$names/$id" --tag=next --access=public
+   done
    ```
 
-   Run `npm-staged` with the tag here too. It ends with 1, as no workflow has made a draft yet, and the
-   missing draft has to be the only thing it names.
+   Why not the archives themselves: they are 1.5 GB, and npm's pages do not say whether a version that was
+   rejected can be staged again.
 
 3. Trust the workflow for each name. npm asks for the second factor once, and "skip for the next 5 minutes"
    covers the rest:
@@ -156,8 +159,7 @@ maintainer's computer, with npm 11.15 or newer:
    done
    ```
 
-4. Reject the versions staged by hand, on npmjs.com. The workflow stages the same versions again, with npm's
-   provenance.
+4. Reject the stand-ins, on npmjs.com. `npm-staged` names one that is left.
 5. On GitHub, make the environment `npm` with the maintainer as required reviewer and the tags `npm-*`
    alone, and a tag ruleset on `npm-*`. The head of the workflow lists these settings.
 6. Push the tag, compare, approve the versions and publish the draft, the steps 3 to 6 of a release, within
