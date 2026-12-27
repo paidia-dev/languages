@@ -3,17 +3,17 @@
     "atomvm": {
       "flake": false,
       "locked": {
-        "lastModified": 1797859486,
-        "narHash": "sha256-NP+W8uFuzfOnn1xLQHo5DaMUjm22WiqBp/AgTosM5Iw=",
+        "lastModified": 1798119055,
+        "narHash": "sha256-XMJFUZT1e1E9FiMBPcLEvwkbGaes4k7Un5rJxmJ2vSY=",
         "owner": "atomvm",
         "repo": "AtomVM",
-        "rev": "a0bb8cd9f1e308c6a2be39fbd38a2fc42b86321b",
+        "rev": "b77156357967e87576598e10edb8c0d8441ed6a2",
         "type": "github"
       },
       "original": {
         "owner": "atomvm",
         "repo": "AtomVM",
-        "rev": "a0bb8cd9f1e308c6a2be39fbd38a2fc42b86321b",
+        "rev": "b77156357967e87576598e10edb8c0d8441ed6a2",
         "type": "github"
       }
     },

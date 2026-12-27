@@ -158,7 +158,7 @@
     };
 
     atomvm = {
-      url = "github:atomvm/AtomVM/a0bb8cd9f1e308c6a2be39fbd38a2fc42b86321b";
+      url = "github:atomvm/AtomVM/b77156357967e87576598e10edb8c0d8441ed6a2";
       flake = false;
     };
 

@@ -7,7 +7,7 @@
 #            have one (languages/erlang/beam/atomvm/merge.erl), and the playground's
 #            own; the archive is AtomVM's format, made by its packbeam
 #
-# The patch (197 added lines; AtomVM's build for the web needs threads, so shared memory, which
+# The patch (195 added lines; AtomVM's build for the web needs threads, so shared memory, which
 # only an isolated frame has):
 #   - AVM_EMSCRIPTEN_JSPI, a build option: no `-pthread'; where the virtual machine
 #     has nothing to do it suspends (JavaScript Promise Integration) until a message
@@ -25,8 +25,6 @@
 #   - a process made to run a function that is missing (`spawn/3') fails alone, where it ended
 #     the virtual machine; one can run a function built into `erlang', or `fun M:F/0'; for a fun
 #     that takes arguments none is made (`badarity'), where they were `[]'
-#   - `term_to_binary', which the compiler uses for a program's literals, keeps a list of more
-#     than 65535 bytes whole
 #   - a small message is copied into the heap of the process that receives it, if there is room:
 #     beside the heap, as they all were, it had the whole heap copied, so that a program with
 #     much in memory took quadratic time to print, which is a message for each call

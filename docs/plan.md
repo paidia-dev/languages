@@ -3051,6 +3051,11 @@ longer at the end and leave the browser's memory level. The limit of a run is 60
 **Amended 2026-12-26 (L83).** The patch of AtomVM has 197 lines: 53 more, so that a receive and a literal cost
 their own size. `logger` writes to the standard error, as on the BEAM.
 
+**Amended 2026-12-27.** AtomVM is at `b771563` of its branch. It keeps a list of more than 65535 bytes whole by itself
+now, so that part of the patch is gone, and 195 lines are left. `ets:update_counter/3` past 134217727 is an error
+there, where it gave a negative number. OTP stays at 29.0.6, although 29.2.1 is out: the patches of Popcorn's newest
+release, 1.0.2, and those of its branch `main` are both for 29.0.6.
+
 ### L46. The packages on a remote: checked as a page runs them, and Rocq 9.3 with MathComp (2026-12-21)
 
 **The checks.**

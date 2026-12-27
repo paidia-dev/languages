@@ -1,5 +1,5 @@
 A build of AtomVM for the web without threads (AVM_EMSCRIPTEN_JSPI), OTP 29's instruction
-is_any_native_record, five errors of its own mended, and a receive and a literal that cost their
+is_any_native_record, four errors of its own mended, and a receive and a literal that cost their
 own size, not the heap's;
 modules/languages/_erlang/atomvm.nix says why.
 SPDX-License-Identifier: Apache-2.0 OR LGPL-2.1-or-later
@@ -41,18 +41,6 @@ SPDX-License-Identifier: Apache-2.0 OR LGPL-2.1-or-later
   * @brief Compares a term with an AtomString.
   *
   * @details Checks if the given term and the given AtomString refers to the same atom.
---- a/src/libAtomVM/external_term.c
-+++ b/src/libAtomVM/external_term.c
-@@ -619,7 +619,8 @@
-                 serialize_push(&temp_stack, term_get_map_value(cur, i - 1));
-                 serialize_push(&temp_stack, term_get_map_key(cur, i - 1));
-             }
--        } else if (term_is_nonempty_list(cur) && !term_is_string(cur)) {
-+        } else if (term_is_nonempty_list(cur) && !(term_is_string(cur) && term_list_length(cur, &(int) { 0 }) <= UINT16_MAX)) {
-+            // STRING_EXT has 16 bits for the length: a longer string is a list too.
-             // Count elements and write the LIST_EXT header, then resume the cells
-             // in order through a continuation.
-             size_t len = 0;
 --- a/src/libAtomVM/mailbox.h
 +++ b/src/libAtomVM/mailbox.h
 @@ -191,6 +191,8 @@
