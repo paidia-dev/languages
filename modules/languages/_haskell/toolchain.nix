@@ -9,6 +9,8 @@
 rec {
   ghcWasm = pkgs.callPackage "${inputs.ghc-wasm-meta-haskell}/pkgs/wasm32-wasi-ghc.nix" {
     flavour = "9.14";
+    # Its own choice is nixpkgs' newest, an alpha at times, whose npm nixpkgs' hook cannot read.
+    nodejs_latest = pkgs.nodejs_26;
   };
   wasiSdk = pkgs.callPackage "${inputs.ghc-wasm-meta-haskell}/pkgs/wasi-sdk.nix" { };
   cabal = pkgs.callPackage "${inputs.ghc-wasm-meta-haskell}/pkgs/cabal.nix" { };

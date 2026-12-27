@@ -21,7 +21,11 @@
 }:
 let
   inherit (pkgs.nixfmt) version src;
-  ghcWasm = pkgs.callPackage "${inputs.ghc-wasm-meta}/pkgs/wasm32-wasi-ghc.nix" { flavour = "9.12"; };
+  ghcWasm = pkgs.callPackage "${inputs.ghc-wasm-meta}/pkgs/wasm32-wasi-ghc.nix" {
+    flavour = "9.12";
+    # Its own choice is nixpkgs' newest, an alpha at times, whose npm nixpkgs' hook cannot read.
+    nodejs_latest = pkgs.nodejs_26;
+  };
   cabal = pkgs.callPackage "${inputs.ghc-wasm-meta}/pkgs/cabal.nix" { };
   binaryen = pkgs.callPackage "${inputs.ghc-wasm-meta}/pkgs/binaryen.nix" { };
 
