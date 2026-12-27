@@ -11,7 +11,7 @@ import type { Position, Range } from "@paidia/protocol";
 import type { Diagnostic } from "@paidia/worker";
 import { type Chez, empty, type Files, isFull, startChez } from "./chez.ts";
 import { bytesOf, type Parts } from "./parts.ts";
-import { compare, lspPosition, lspRange, moduleName, utf16Range } from "./text.ts";
+import { compare, lspPosition, lspRange, moduleName, utf16Range, withoutComments } from "./text.ts";
 
 /** What `libraries.json` holds: the files of `libraries.bin`, in order, and the packages. */
 interface Libraries {
@@ -352,8 +352,11 @@ export class Compiler {
 
   /** The file a command of the REPL writes for `main`. */
   #made(command: string, path: string): Made {
+    const text = this.#open?.text ?? "";
+    // Idris would look through every name for one like it, which takes seconds.
+    if (!/\bmain\b/.test(withoutComments(text))) return "no main";
     // The module's own first, as a library may have one; then as Idris finds it, in a namespace.
-    for (const main of [`${moduleName(this.#open?.text ?? "")}.main`, "main"]) {
+    for (const main of [`${moduleName(text)}.main`, "main"]) {
       const { text: error } = this.interpret(`${command} ${main}`);
       const files = this.#chez?.files;
       try {
