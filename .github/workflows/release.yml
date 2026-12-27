@@ -69,7 +69,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
@@ -123,7 +123,7 @@ jobs:
         with:
           name: release
           path: release
-      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
 
       - name: The artifact holds archives of languages, SHA512SUMS and release-notes.md, nothing else
         working-directory: release
@@ -156,8 +156,8 @@ jobs:
       - name: Stage each package
         env:
           # The dev shell's Node.js and npm (flake.lock), held equal by release-workflow.test.ts.
-          NODE_STORE: /nix/store/7phivgbpbdd1dd1ckg21gyyxqy6dyjgq-nodejs-slim-24.22.3
-          NPM_STORE: /nix/store/lybwp07z611lcnb9gpbkcswfvb1x7ax7-nodejs-slim-24.22.3-npm
+          NODE_STORE: /nix/store/q2wgv6lhpi150dfx867gvjcb2fzqrmi5-nodejs-slim-26.15.1
+          NPM_STORE: /nix/store/hhzhncar634jfmf4fzc7q3p16mkgjlka-nodejs-slim-26.15.1-npm
         run: |
           /nix/var/nix/profiles/default/bin/nix-store --realise "$NODE_STORE" "$NPM_STORE" > /dev/null
           # No npm_config_* variable reaches npm, in any case and spelling (npm reads them so):
