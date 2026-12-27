@@ -128,7 +128,7 @@ The same compiler as for C: C++26 with LLVM's library libc++, exceptions and `im
 - **Limits:** a program has 32 bits, so a `long` has 4 bytes. What ends a C program with a message does
   so here, and so does an index outside a vector. A use after `delete`, an iterator that is no longer
   valid or an uninitialised variable is not found.
-- **Download:** 21.9 MB, and 22.6 MB more for a program with `import std`.
+- **Download:** 21.3 MB, and 17.1 MB more for a program with `import std`.
 
 <a id="csharp"></a>
 ### C#
@@ -180,7 +180,7 @@ of 2023, with files in memory.
 - **Limits:** an index outside an array, shapes that do not match, an array that is not allocated or a
   pointer without a target ends the program with a message. A variable without a value or an integer that
   overflows does not. Flang does not compile coarrays and derived types with length parameters yet.
-- **Download:** 12.8 MB, nearly all of it the compiler.
+- **Download:** 12.3 MB, nearly all of it the compiler.
 
 <a id="go"></a>
 ### Go
@@ -201,7 +201,7 @@ computes gives way to no other until it waits.
 - **Libraries:** [modules, published ones and your own](nix.md#go).
 - **Limits:** one file, no network and no modules from it. It takes about 1 GB of memory, perhaps too much for
   a phone.
-- **Download:** 31.4 MB, about 16 MB of it for the editor. Up to 22.0 MB more for packages of the standard
+- **Download:** 27.3 MB, about 14 MB of it for the editor. Up to 13.5 MB more for packages of the standard
   library that few programs need. jsDelivr does not serve the npm package, which is too large for it: serve
   it from your own site.
 
@@ -299,7 +299,7 @@ a notebook a value that has HTML of its own (`_repr_html_`) is shown as that.
 - **Libraries:** [numpy, Pillow, matplotlib and sympy](nix.md#python). A program installs one by importing
   it.
 - **Limits:** no threads, processes, network or tkinter.
-- **Download:** 10.3 MB, about half of it for the editor. numpy, Pillow and matplotlib are 13 MB more, each when
+- **Download:** 9.7 MB, about half of it for the editor. numpy, Pillow and matplotlib are 13 MB more, each when
   a program first imports it.
 
 <a id="r"></a>
@@ -317,7 +317,7 @@ R itself, built to WebAssembly with the patches of the project webR, with the pa
 - **Libraries:** [CRAN's packages, such as ggplot2, dplyr and MASS, and your own](nix.md#r).
 - **Limits:** no network, no other programs, and no help pages but in the editor. A plot has boxes in place of
   Chinese, Japanese and Korean text.
-- **Download:** 19 MB. ggplot2 and dplyr are 10 MB more, all of R's recommended packages 13 MB, each when a
+- **Download:** 16.2 MB. ggplot2 and dplyr are 10 MB more, all of R's recommended packages 12 MB, each when a
   program first names it.
 
 <a id="ruby"></a>
@@ -373,7 +373,7 @@ which then runs.
 - **Libraries:** [libraries for Scala.js, and code of your own](nix.md#scala).
 - **Limits:** needs [JSPI](#browsers-and-phones), and is far too slow in Safari. Of Java's library there is what Scala.js has, so no
   `java.time`. It takes about 1.5 GB of memory, too much for most phones.
-- **Download:** 18.4 MB, and 15.4 MB more for a program that uses a quoted macro.
+- **Download:** 13.2 MB, and 10.9 MB more for a program that uses a quoted macro.
 
 <a id="typescript"></a>
 ### TypeScript
@@ -411,7 +411,7 @@ Debug mode: a panic, or an error that leaves `main`, shows the places it came th
 - **Tests:** a `test` block, in the code itself.
 - **Libraries:** [packages with a `build.zig`, and code of your own](nix.md#zig).
 - **Limits:** no threads, no network and no C code.
-- **Download:** 5.4 MB, 3.4 MB of it the library.
+- **Download:** 4.4 MB, 2.4 MB of it the library.
 
 ## Functional languages
 
@@ -482,7 +482,7 @@ Elixir's own compiler and library, with Logger, EEx and ExUnit, on the BEAM, Erl
 - **Limits:** runs in Chrome and Edge. Firefox and Safari run it only on a page that your site
   [isolates](https://github.com/paidia-dev/paidia/blob/main/docs/hosts.md#threads). There is no Mix, so no
   packages and no projects.
-- **Download:** 4.8 MB.
+- **Download:** 3.8 MB.
 
 <a id="erlang"></a>
 ### Erlang
@@ -500,7 +500,7 @@ the BEAM, OTP's own virtual machine. Elsewhere they run on AtomVM, a smaller one
 - **Tests:** EUnit: a function `…_test()` with `?assertEqual(Expected, main:f(…))`, or `…_test_()`.
 - **Limits:** AtomVM lacks regular expressions, integers of more than 256 bits, files and some of `ets`, and
   a program of 100 lines takes several seconds to start there.
-- **Download:** 3.5 MB on the BEAM, 2.6 MB on AtomVM.
+- **Download:** 2.9 MB on the BEAM, 2.0 MB on AtomVM.
 
 <a id="fsharp"></a>
 ### F#
@@ -548,7 +548,7 @@ GHC itself, built to WebAssembly. It runs the program in its bytecode interprete
 - **Tests:** a list `tests`, in HUnit's notation.
 - **Libraries:** [Hackage packages such as lens and optics, and cabal packages of your own](nix.md#haskell).
 - **Limits:** takes about 1 GB of memory, perhaps too much for a phone.
-- **Download:** 53 MB; 64 MB with lens and optics.
+- **Download:** 36 MB; 43 MB with lens and optics.
 
 <a id="idris2"></a>
 ### Idris 2
@@ -564,7 +564,7 @@ compiles `main` to Scheme, as Idris does by default.
   of a selection; JavaScript, the program as Idris makes it.
 - **Input:** `getLine`; arguments by `getArgs`.
 - **Libraries:** [Idris packages and modules of your own](nix.md#idris-2).
-- **Download:** 10.8 MB, 3.7 MB of it the libraries.
+- **Download:** 7.0 MB, 2.3 MB of it the libraries.
 
 <a id="koka"></a>
 ### Koka
@@ -1144,7 +1144,7 @@ a sentence on or back, or to the cursor. The lines that are still being checked 
   `Admitted` or an axiom that the page does not allow. Its statement must compute to the page's.
 - **Libraries:** [libraries without an OCaml plugin, and theories of your own](nix.md#rocq).
 - **Limits:** `Timeout` sets no limit. There is no MathComp: take [the next entry](#rocq-server) for that.
-- **Download:** 14.2 MB, and 24.7 MB more at the first `Require`.
+- **Download:** 10.2 MB, and 17 MB more at the first `Require`.
 
 <a id="rocq-server"></a>
 ### Rocq with MathComp

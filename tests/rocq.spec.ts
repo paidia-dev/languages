@@ -42,10 +42,10 @@ test("Rocq checks a document, and shows a diagnostic", async ({ page }) => {
   const ran = JSON.parse((await editor.getAttribute("data-ran")) ?? "{}") as { status: string };
   expect(ran.status).toBe("ok");
 
-  // None needed the Standard Library (24.7 MB), and all went well.
+  // None needed the Standard Library (17 MB), and all went well.
   const before = bytes;
-  expect(before).toBeGreaterThan(14_000_000);
-  expect(before).toBeLessThan(17_000_000);
+  expect(before).toBeGreaterThan(10_000_000);
+  expect(before).toBeLessThan(13_000_000);
   expect(said).toEqual([]);
   const required = await page.evaluate(async () => {
     const uri = "playground:///rocq/stdlib.v";
@@ -53,7 +53,7 @@ test("Rocq checks a document, and shows a diagnostic", async ({ page }) => {
     return JSON.stringify((await window.harness.run("rocq", uri)).result);
   });
   expect(required).toContain("n + m = m + n");
-  expect(bytes - before).toBeGreaterThan(24_000_000);
+  expect(bytes - before).toBeGreaterThan(16_000_000);
 
   // A type error: the server's diagnostic under the text.
   await page.keyboard.press("ControlOrMeta+End");

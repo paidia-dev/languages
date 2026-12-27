@@ -6336,3 +6336,9 @@ Python's editor 5.1 for 5.6.
 - **Not worth it:** a site's Python wheels (4 % of theirs, and Pyodide's lock names their hashes), Java's class library (1 %),
   what Typst's module has compressed (1 %), SWI-Prolog's boot file. Agda's library, which is lazy, would be larger:
   its interfaces are zstd, which finds more than gzip does.
+
+**Amended 2026-12-27: brotli instead of gzip.** The packages store large files with brotli where every variant is
+WebAssembly (the framework's D19), so the gzip figures above are from before. Python's library is now 1.59 MB, and Scala's
+two archives are 3.14 and 10.84 MB. What a page downloads, with the later part after the plus sign: Haskell 36 MB for 53, Go 27.3 + 13.5 for
+31.4 + 22.0, C++ 21.3 + 17.1 for 21.9 + 22.6, Scala 13.2 + 10.9 for 18.4 + 15.4, Rocq 10.2 + 17.0 for 14.2 + 24.7,
+Idris 2 7.0 for 10.8, Elixir 3.8 for 4.8. The rule stands: brotli too finds more in an archive that stores its files.

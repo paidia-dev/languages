@@ -38,7 +38,7 @@ current Chrome, Edge, Firefox and Safari unless the last column says otherwise.
 | [BQN](docs/languages.md#bqn) | `bqn` | CBQN | 0.4 MB | |
 | [C](docs/languages.md#c) | `c` | clang 23, C23 | 20.2 MB | 32-bit |
 | [C#](docs/languages.md#csharp) | `csharp` | Roslyn and .NET 11 | 15.5 MB | One thread |
-| [C++](docs/languages.md#cpp) | `cpp` | clang 23, C++26 | 21.9 MB | 32-bit; `import std` takes 22.6 MB more |
+| [C++](docs/languages.md#cpp) | `cpp` | clang 23, C++26 | 21.3 MB | 32-bit; `import std` takes 17.1 MB more |
 | [Calculi](docs/languages.md#calculus) | `calculus` | deduxit | 2.1 MB | Natural deduction and sequent calculi as files of rules |
 | [Clingo](docs/languages.md#clingo) | `clingo` | clingo | 0.7 MB | 60 seconds and 1 GB |
 | [ClojureScript](docs/languages.md#clojurescript) | `clojurescript` | ClojureScript's own compiler | 0.5 MB | Not Clojure on the JVM |
@@ -47,17 +47,17 @@ current Chrome, Edge, Firefox and Safari unless the last column says otherwise.
 | [Dart](docs/languages.md#dart) | `dart` | Dart's own compiler | 4.8 MB | No Flutter |
 | [Effekt](docs/languages.md#effekt) | `effekt` | Effekt's own compiler | 0.7 MB | No input |
 | [egglog](docs/languages.md#egglog) | `egglog` | egglog | 0.7 MB | Draws the e-graph |
-| [Elixir](docs/languages.md#elixir) | `elixir` | Elixir on the BEAM | 4.8 MB | Chrome and Edge; elsewhere only on an isolated page |
+| [Elixir](docs/languages.md#elixir) | `elixir` | Elixir on the BEAM | 3.8 MB | Chrome and Edge; elsewhere only on an isolated page |
 | [Elpi](docs/languages.md#elpi) | `elpi` | Elpi, a λProlog | 0.52 MB | |
-| [Erlang](docs/languages.md#erlang) | `erlang` | Erlang on the BEAM or AtomVM | 3.5 MB | AtomVM, outside Chrome and Edge, lacks some features |
+| [Erlang](docs/languages.md#erlang) | `erlang` | Erlang on the BEAM or AtomVM | 2.9 MB | AtomVM, outside Chrome and Edge, lacks some features |
 | [F#](docs/languages.md#fsharp) | `fsharp` | F#'s own compiler and .NET 11 | 15.5 MB | One thread |
 | [Forth](docs/languages.md#forth) | `forth` | Gforth | 0.48 MB | 32-bit cells |
-| [Fortran](docs/languages.md#fortran) | `fortran` | LLVM Flang | 12.8 MB | No coarrays |
+| [Fortran](docs/languages.md#fortran) | `fortran` | LLVM Flang | 12.3 MB | No coarrays |
 | [Gleam](docs/languages.md#gleam) | `gleam` | Gleam's own compiler | 1.4 MB | No input |
-| [Go](docs/languages.md#go) | `go` | Go's own compiler | 31.4 MB | About 1 GB of memory; not on jsDelivr |
-| [Haskell](docs/languages.md#haskell) | `haskell` | GHC's bytecode interpreter | 53 MB | About 1 GB of memory |
+| [Go](docs/languages.md#go) | `go` | Go's own compiler | 27.3 MB | About 1 GB of memory; not on jsDelivr |
+| [Haskell](docs/languages.md#haskell) | `haskell` | GHC's bytecode interpreter | 36 MB | About 1 GB of memory |
 | [HTML](docs/languages.md#html) | `html` | The browser | 0.36 MB | No scripts |
-| [Idris 2](docs/languages.md#idris2) | `idris2` | Idris 2's own compiler | 10.8 MB | |
+| [Idris 2](docs/languages.md#idris2) | `idris2` | Idris 2's own compiler | 7.0 MB | |
 | [Java](docs/languages.md#java) | `java` | javac 25 and TeaVM | 4.3 MB | No thread pools or virtual threads |
 | [JavaScript](docs/languages.md#javascript) | `javascript` | The browser's engine | 1.2 MB | No DOM |
 | [jq](docs/languages.md#jq) | `jq` | jq | 0.3 MB | The code is the filter |
@@ -76,15 +76,15 @@ current Chrome, Edge, Firefox and Safari unless the last column says otherwise.
 | [OxCaml](docs/languages.md#oxcaml) | `oxcaml` | OxCaml's toplevel | 7.4 MB | As OCaml |
 | [PHP](docs/languages.md#php) | `php` | PHP | 3.5 MB | No gd, intl or curl |
 | [Prolog](docs/languages.md#prolog) | `prolog` | SWI-Prolog | 2.1 MB | Draws proof trees |
-| [Python](docs/languages.md#python) | `python` | CPython 3.14 (Pyodide) | 10.3 MB | No threads; numpy and others [with Nix](docs/nix.md#python) |
-| [R](docs/languages.md#r) | `r` | R | 19 MB | Plots as pictures; CRAN's packages [with Nix](docs/nix.md#r) |
+| [Python](docs/languages.md#python) | `python` | CPython 3.14 (Pyodide) | 9.7 MB | No threads; numpy and others [with Nix](docs/nix.md#python) |
+| [R](docs/languages.md#r) | `r` | R | 16.2 MB | Plots as pictures; CRAN's packages [with Nix](docs/nix.md#r) |
 | [RISC-V assembly](docs/languages.md#riscv) | `riscv` | RARS | 0.25 MB | RV32 and RV64; shows registers and memory |
-| [Rocq](docs/languages.md#rocq) | `rocq` | Rocq with its Standard Library | 14.2 MB | Step through a proof; 24.7 MB more at the first `Require` |
+| [Rocq](docs/languages.md#rocq) | `rocq` | Rocq with its Standard Library | 10.2 MB | Step through a proof; 17 MB more at the first `Require` |
 | [Rocq with MathComp](docs/languages.md#rocq-server) | `rocq-server` | Rocq's own server | none | **Needs a server of your site** |
 | [Ruby](docs/languages.md#ruby) | `ruby` | CRuby | 3.1 MB | No threads |
 | [Rust](docs/languages.md#rust) | `rust` | The checker of rust-analyzer | 4.5 MB | **Errors and types only: programs do not run** |
 | [Rzk](docs/languages.md#rzk) | `rzk` | Rzk | 1.9 MB | Check, not stepping |
-| [Scala](docs/languages.md#scala) | `scala` | Scala 3 on Scala.js | 18.4 MB | Far too slow in Safari, too large for most phones |
+| [Scala](docs/languages.md#scala) | `scala` | Scala 3 on Scala.js | 13.2 MB | Far too slow in Safari, too large for most phones |
 | [Scheme](docs/languages.md#scheme) | `scheme` | Chibi, R7RS | 0.6 MB | |
 | [Shell](docs/languages.md#shell) | `shell` | Bashkit, in Bash's language | 3.4 MB | Not GNU Bash itself; no network |
 | [SMT-LIB](docs/languages.md#smtlib) | `smtlib` | Z3 | 3.8 MB | 20 seconds for each `check-sat` |
@@ -97,7 +97,7 @@ current Chrome, Edge, Firefox and Safari unless the last column says otherwise.
 | [WebAssembly](docs/languages.md#wat) | `wat` | The browser's engine | 0.32 MB | |
 | [x86-64 assembly (GNU syntax)](docs/languages.md#x86-64-gas) | `x86-64-gas` | LLVM's assembler, the emulator Blink | 1.1 MB | Linux programs, up to AVX2 |
 | [x86-64 assembly (NASM)](docs/languages.md#x86-64) | `x86-64` | NASM, the emulator Blink | 0.62 MB | Linux programs, up to AVX2 |
-| [Zig](docs/languages.md#zig) | `zig` | Zig's own compiler | 5.4 MB | No C code |
+| [Zig](docs/languages.md#zig) | `zig` | Zig's own compiler | 4.4 MB | No C code |
 | [λ-calculus](docs/languages.md#lambda) | `lambda` | deduxit | 2.1 MB | Untyped, simply typed and System F terms |
 
 Rust is the only one whose programs do not run. Its button says **Activate** in place of Run, and starts the editor's
