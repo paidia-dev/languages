@@ -159,7 +159,8 @@
                 if [ "$isolated" = 1 ]; then jj abandon; fi
                 exit 0
               fi
-              updates=$(awk '/^•/{p=1} p' "$err")
+              # Only the inputs that moved: nix also prints warnings and local paths here.
+              updates=$(grep -E '^(•|  →|    )' "$err" || true)
               if [ -n "$updates" ]; then
                 msg="flake.lock: Update
 
