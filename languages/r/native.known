@@ -65,7 +65,6 @@ tests/arith-true
 tests/reg-tests-1a
 
 # NaN and NA in one computation: R says that either may come out.
-base/complex
 tests/lapack
 
 # Dates are written and read by R's own time zone code, as on macOS and Windows, not by glibc's.

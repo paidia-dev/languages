@@ -46,7 +46,7 @@ let
   '';
 in
 rec {
-  nodejs = pkgs.nodejs-slim_24;
+  nodejs = pkgs.nodejs-slim_26;
 
   # `parts' are packages: the texts come out of their sources, as nixpkgs installs few of them. They
   # lie at a source's top or one directory down, or in the `doc' of an archive, but for one in Node

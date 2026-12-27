@@ -172,7 +172,7 @@ else
       else
         pkgs.runCommand "${language}-libraries"
           {
-            nativeBuildInputs = [ pkgs.nodejs_24 ] ++ nativeBuildInputs;
+            nativeBuildInputs = [ pkgs.nodejs_26 ] ++ nativeBuildInputs;
             given = builtins.toJSON {
               inherit language;
               libraries = given;

@@ -95,7 +95,7 @@ pkgs.stdenvNoCC.mkDerivation {
   dontUnpack = true;
   nativeBuildInputs = toolchain.nativeBuildInputs ++ [
     pkgs.gawk
-    pkgs.nodejs_24
+    pkgs.nodejs_26
     pkgs.perl
   ];
 

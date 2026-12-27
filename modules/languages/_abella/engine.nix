@@ -79,7 +79,7 @@ in
         ocamlPackages.js_of_ocaml-compiler
         ocamlPackages.wasm_of_ocaml-compiler
         pkgs.binaryen # wasm_of_ocaml runs its tools
-        pkgs.nodejs_24 # specifications.ts
+        pkgs.nodejs_26 # specifications.ts
         pkgs.removeReferencesTo
       ];
       buildInputs = common.buildInputs ++ [ ocamlPackages.js_of_ocaml ];

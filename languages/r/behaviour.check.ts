@@ -4,9 +4,7 @@
  * editor's answers. Run by the `r-behaviour` check, under Node.js in the world the sandbox frame gives a
  * worker:
  *
- *   node --experimental-wasm-jspi languages/r/behaviour.check.ts <package-dir>
- *
- * The flag is WebAssembly's stack switching, which the browsers have without one.
+ *   node languages/r/behaviour.check.ts <package-dir>
  */
 import assert from "node:assert/strict";
 import { startPackage } from "@paidia/core/conformance";

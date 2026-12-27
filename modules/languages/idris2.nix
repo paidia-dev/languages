@@ -104,7 +104,7 @@ let
       src =
         pkgs.runCommand "idris2-package-src"
           {
-            nativeBuildInputs = [ pkgs.nodejs_24 ];
+            nativeBuildInputs = [ pkgs.nodejs_26 ];
             packages = lib.concatStringsSep "," (names ++ lib.optional withSources "sources");
           }
           ''

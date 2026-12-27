@@ -116,7 +116,7 @@ let
         cp $TMPDIR/db/package.cache $db/package.cache
       '';
 in
-pkgs.runCommand "haskell-rootfs" { nativeBuildInputs = [ pkgs.nodejs_24 ]; } ''
+pkgs.runCommand "haskell-rootfs" { nativeBuildInputs = [ pkgs.nodejs_26 ]; } ''
   mkdir $out
   node ${split} ${compilerRoot} $out rootfs
   node ${split} ${packagesRoot} $out packages

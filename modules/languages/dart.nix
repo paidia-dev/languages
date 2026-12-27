@@ -92,7 +92,7 @@ let
 
       # The packages of a site, each compiled once so that one that cannot be used stops here.
       packages =
-        pkgs.runCommand "playground-${id}-packages.json" { nativeBuildInputs = [ pkgs.nodejs_24 ]; }
+        pkgs.runCommand "playground-${id}-packages.json" { nativeBuildInputs = [ pkgs.nodejs_26 ]; }
           ''
             node ${pack}/pack.ts $out ${lib.escapeShellArgs given}
             ${lib.optionalString (given != [ ]) ''

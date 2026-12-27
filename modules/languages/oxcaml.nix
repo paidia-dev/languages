@@ -121,7 +121,7 @@ let
           js_of_ocaml-toplevel # jsoo_listunits
           wasm_of_ocaml-compiler
           pkgs.binaryen # wasm_of_ocaml runs its tools
-          pkgs.nodejs_24 # lsp/pack.ts
+          pkgs.nodejs_26 # lsp/pack.ts
           pkgs.removeReferencesTo
         ];
         buildInputs =

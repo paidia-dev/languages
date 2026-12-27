@@ -323,7 +323,7 @@ let
         );
       };
     in
-    pkgs.runCommand "cc-modules-${version}" { nativeBuildInputs = [ pkgs.nodejs_24 ]; } ''
+    pkgs.runCommand "cc-modules-${version}" { nativeBuildInputs = [ pkgs.nodejs_26 ]; } ''
       node ${scripts}/cc/modules.ts $out ${llvm}/bin/llvm.wasm ${files}/{c,cpp,modules}.tar
     '';
 

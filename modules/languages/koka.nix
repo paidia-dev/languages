@@ -140,7 +140,7 @@ let
 
       # The standard library and the modules, as sources and precompiled, by
       # the compiler itself.
-      stdlib = pkgs.runCommand "koka-stdlib" { nativeBuildInputs = [ pkgs.nodejs_24 ]; } ''
+      stdlib = pkgs.runCommand "koka-stdlib" { nativeBuildInputs = [ pkgs.nodejs_26 ]; } ''
         cp -r ${stdlibSources} work
         chmod -R u+w work
         mkdir -p work/languages/koka/node_modules/@bjorn3

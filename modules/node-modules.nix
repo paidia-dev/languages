@@ -222,8 +222,8 @@
       options = {
         nodejs = lib.mkOption {
           type = lib.types.package;
-          default = pkgs.nodejs_24;
-          defaultText = lib.literalExpression "pkgs.nodejs_24";
+          default = pkgs.nodejs_26;
+          defaultText = lib.literalExpression "pkgs.nodejs_26";
           description = "The Node.js that installs node_modules and runs every npm script.";
         };
 

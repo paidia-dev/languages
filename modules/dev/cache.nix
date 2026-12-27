@@ -60,7 +60,7 @@
       checks.cache-parts =
         pkgs.runCommand "cache-parts"
           {
-            nativeBuildInputs = [ pkgs.nodejs_24 ];
+            nativeBuildInputs = [ pkgs.nodejs_26 ];
             given = builtins.toJSON {
               packages = file config.packages.playgrounds;
               sites = lib.mapAttrs (_: map file) sites;

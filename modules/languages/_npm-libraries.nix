@@ -10,7 +10,7 @@
 # languages/javascript/libraries.ts bundles them.
 { lib, pkgs }:
 let
-  nodejs = pkgs.nodejs_24;
+  nodejs = pkgs.nodejs_26;
 in
 {
   # The engine's arguments; `nodeModules' is this repository's, with Vite and TypeScript.

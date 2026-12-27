@@ -419,7 +419,7 @@ in
             nativeBuildInputs = [
               host.clang
               host.llvm
-              pkgs.nodejs_24
+              pkgs.nodejs_26
             ];
             # clang as it is without nixpkgs' options.
             hardeningDisable = [ "all" ];
@@ -468,7 +468,7 @@ in
         llvm-ir-runtime = ir.runtime;
 
         llvm-ir-texts =
-          pkgs.runCommand "llvm-ir-texts-${toolchain.version}" { nativeBuildInputs = [ pkgs.nodejs_24 ]; }
+          pkgs.runCommand "llvm-ir-texts-${toolchain.version}" { nativeBuildInputs = [ pkgs.nodejs_26 ]; }
             ''
               mkdir $out
               node ${root}/reference.ts ${toolchain.src}/llvm/docs/LangRef.md $out/reference.json

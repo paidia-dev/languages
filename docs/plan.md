@@ -461,6 +461,11 @@ none of the old ones is kept. What changed here:
   decision: the toolchain builds again, `nix/inputs/flake.nix`) and `deduxit`, at its release
   tag. Playwright's driver stays 1.64.1 and Node.js 24.22.3.
 
+**Amended 2026-12-27.** Node.js 26 runs the builds, the checks and the release, as in the framework, and `@types/node`
+is 26. nixpkgs is of 2026-12-26 (`dc6ea02`), `crane` of 2026-12-18 and `rust-overlay` of 2026-12-27; the other inputs
+were at their heads. Of those pinned by their URLs, Koka, opam-nix, the opam repository and AtomVM moved, each with
+its language. `ghc-wasm-meta` stays where Koka's own workflow has it, and Popcorn at its newest release.
+
 ### L18. The framework's npm packages are scoped (2026-12-17)
 
 The framework publishes `@paidia/core` and one package per framework beside `@paidia/protocol`

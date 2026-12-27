@@ -127,7 +127,7 @@ let
     lib.throwIf (wrong != [ ])
       "common-lisp: the name of a library is of small letters, digits, dots and hyphens, not ${toString wrong}"
       (
-        pkgs.runCommand "common-lisp-libraries" { nativeBuildInputs = [ pkgs.nodejs_24 ]; } ''
+        pkgs.runCommand "common-lisp-libraries" { nativeBuildInputs = [ pkgs.nodejs_26 ]; } ''
           mkdir $out
           node ${scripts}/library.ts ${common-lisp-ecl} ${scripts}/driver.lisp ${common-lisp-words} \
             ${files} $out

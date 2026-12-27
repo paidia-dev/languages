@@ -68,7 +68,7 @@ let
       pkgs.cmake
       emscripten
       pkgs.python3
-      pkgs.nodejs_24
+      pkgs.nodejs_26
     ];
     postPatch = ''
       patchShebangs src/bin

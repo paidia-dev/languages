@@ -103,7 +103,7 @@ in
         ocamlPackages.js_of_ocaml-compiler
         ocamlPackages.wasm_of_ocaml-compiler
         pkgs.binaryen # wasm_of_ocaml runs its tools
-        pkgs.nodejs_24 # builtins.ts
+        pkgs.nodejs_26 # builtins.ts
         pkgs.removeReferencesTo
       ];
       buildInputs = common.buildInputs ++ [

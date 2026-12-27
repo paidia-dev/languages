@@ -227,7 +227,7 @@ let
           {
             nativeBuildInputs = [
               nix-evaluator.native
-              pkgs.nodejs_24
+              pkgs.nodejs_26
             ];
             passthru = { inherit given; };
           }
@@ -538,7 +538,7 @@ in
             {
               nativeBuildInputs = [
                 native
-                pkgs.nodejs_24
+                pkgs.nodejs_26
               ];
             }
             ''

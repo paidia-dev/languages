@@ -133,7 +133,7 @@ let
         agda-workers
         ;
       withStdlib = libraries != [ ];
-      stdlib = pkgs.runCommand "agda-stdlib-bundle" { nativeBuildInputs = [ pkgs.nodejs_24 ]; } ''
+      stdlib = pkgs.runCommand "agda-stdlib-bundle" { nativeBuildInputs = [ pkgs.nodejs_26 ]; } ''
         cp -r ${stdlibSources} work
         chmod -R u+w work
         mkdir -p work/languages/agda/node_modules/@bjorn3

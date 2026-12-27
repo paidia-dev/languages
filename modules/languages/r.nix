@@ -352,7 +352,6 @@ in
       workers = lib.fileset.fileFilter (
         f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name && !lib.hasSuffix ".check.ts" f.name
       ) root;
-      # The flag is WebAssembly's stack switching, which the browsers have without one (engine.ts).
       check =
         name: arguments:
         config.npmTask {
@@ -363,7 +362,7 @@ in
             (root + "/${name}.check.ts")
             (root + "/../late-lines.check.ts")
           ];
-          script = "node --experimental-wasm-jspi languages/r/${name}.check.ts ${arguments}";
+          script = "node languages/r/${name}.check.ts ${arguments}";
         };
     in
     {
@@ -456,7 +455,7 @@ in
           ];
           script = ''
             export LOCALE_ARCHIVE=${pkgs.glibcLocales}/lib/locale/locale-archive
-            node --experimental-wasm-jspi languages/r/native.check.ts ${package} ${built.native} ${built.source}
+            node languages/r/native.check.ts ${package} ${built.native} ${built.source}
           '';
         };
       };

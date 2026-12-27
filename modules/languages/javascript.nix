@@ -259,7 +259,7 @@ in
       ...
     }:
     let
-      nodejs = pkgs.nodejs_24;
+      nodejs = pkgs.nodejs_26;
 
       # Its package is also the browser tests' (`e2ePackages').
       withLibraries = (import ./_npm-libraries.nix { inherit lib pkgs; }).case id (
