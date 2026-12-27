@@ -64,8 +64,8 @@ languages, because a language server in a worker of its own comes only when they
 Parts that few programs need come later still, when a program first asks for one. An entry names them
 as "more" if they are larger than 0.2 MB.
 
-Sizes are for a host that compresses scripts, WebAssembly and JSON (brotli); data files are gzip,
-stored that way.
+Sizes are for a host that compresses scripts, WebAssembly and JSON (brotli). Data files are stored
+compressed, so they are as small on any host.
 
 ### Browsers and phones
 

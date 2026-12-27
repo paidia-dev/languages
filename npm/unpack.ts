@@ -1,11 +1,11 @@
 /**
  * What is inside a language package's files, for a check that looks for something in them
- * (npm/licences.ts): the parts of a file joined, gzip and zstd streams decoded, and the members of
- * zip and tar archives, also of one inside another.
+ * (npm/licences.ts): the parts of a file joined, brotli, gzip and zstd streams decoded, and the members
+ * of zip and tar archives, also of one inside another.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { gunzipSync, inflateRawSync, zstdDecompressSync } from "node:zlib";
+import { brotliDecompressSync, gunzipSync, inflateRawSync, zstdDecompressSync } from "node:zlib";
 import type { Built } from "./package.ts";
 
 /** A file, or a member of an archive: where it is, and its bytes. */
@@ -76,7 +76,12 @@ export function loaded(directory: string, { manifest }: Built): Map<string, () =
       .flatMap(({ files }) => files)
       .map((file) => [
         file.hash,
-        () => ({ path: file.path, bytes: Buffer.concat((file.parts ?? [file]).map(blob)) }),
+        () => {
+          const stored = Buffer.concat((file.parts ?? [file]).map(blob));
+          // Brotli has no mark by which `unpack` could tell it: the manifest says so.
+          const bytes = file.encoding === "brotli" ? brotliDecompressSync(stored) : stored;
+          return { path: file.path, bytes };
+        },
       ]),
   );
 }

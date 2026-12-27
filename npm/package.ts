@@ -62,7 +62,9 @@ export interface Manifest {
   aliases?: string[];
   outputs: { id: string; options?: { id: string; values: { id: string }[] }[] }[];
   workers: {
-    variants: { files: { path: string; hash: string; parts?: { hash: string }[] }[] }[];
+    variants: {
+      files: { path: string; hash: string; encoding?: string; parts?: { hash: string }[] }[];
+    }[];
   }[];
 }
 
