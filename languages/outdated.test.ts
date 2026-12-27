@@ -7,6 +7,8 @@ test("the newest release is found by number, among the tags of its form", () => 
   expect(newest(["0.2.4+9.1", "0.2.5+9.1", "0.2.6+9.2"], "*+9.1")).toBe("0.2.5");
   expect(newest(["6.0.2", "6.0.3", "7.1.2"], "6.*")).toBe("6.0.3");
   expect(newest(["v23-03-28"], "v*")).toBeUndefined();
+  const sdks = ["wasi-sdk-9", "wasi-sdk-35", "wasi-sdk-36-rc.1"];
+  expect(newest(sdks, "wasi-sdk-*", true)).toBe("35");
 });
 
 test("a version set back is behind, the newest and a later one are not", () => {

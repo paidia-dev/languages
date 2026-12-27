@@ -89,6 +89,12 @@ in
     in
     {
       toolchains.rzk.source = "https://github.com/rzk-lang/rzk";
+      toolchains.rzk-grammar = {
+        source = "https://github.com/rzk-lang/vscode-rzk";
+        languages = [ "rzk" ];
+        version = grammarRev;
+        branch = "main";
+      };
 
       packages = {
         inherit rzk;

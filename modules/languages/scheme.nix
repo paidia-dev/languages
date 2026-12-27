@@ -292,6 +292,12 @@ in
         languages = [ "scheme" ];
         tag = "*";
       };
+      toolchains.faster-minikanren = {
+        source = "https://github.com/michaelballantyne/faster-minikanren";
+        languages = [ "scheme" ];
+        version = chibi.minikanrenSource.rev;
+        branch = "master";
+      };
 
       packages = {
         scheme-chibi-wasm = chibi.wasm;

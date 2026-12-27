@@ -452,9 +452,15 @@ in
       );
     in
     {
-      # The fork has a branch for each release of Scala that it takes, and no tags of its own.
       toolchains.scala = {
+        source = "https://github.com/scala/scala3";
+        tag = "*";
+      };
+      # What of Scala can be taken here: the fork has a branch for each release that it has moved to, and
+      # no tags of its own.
+      toolchains.scala3-on-wasm = {
         source = "https://github.com/univalence-xyz/scala3-on-wasm";
+        languages = [ "scala" ];
         tag = "refs/heads/js-*";
       };
 

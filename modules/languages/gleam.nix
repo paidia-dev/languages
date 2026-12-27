@@ -456,6 +456,11 @@ in
     in
     {
       toolchains.gleam.source = "https://github.com/gleam-lang/gleam";
+      toolchains.gleam-stdlib = {
+        source = "https://github.com/gleam-lang/stdlib";
+        languages = [ "gleam" ];
+        version = stdlibVersion;
+      };
 
       e2ePackages = [ gleam-libraries ];
 

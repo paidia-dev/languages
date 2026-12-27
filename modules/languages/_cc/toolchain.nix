@@ -36,8 +36,9 @@ let
     url = "https://codeberg.org/YoWASP/llvm-project/commit/9d5b70e2ddd086859d350135f7643da3dab5f35f.patch";
     hash = "sha256-Qx1Dyxf+eXi6qpmT1NdWaJvSoacpVBq8MUV/C/XY+Cw=";
   };
-  # The newest WASI SDK whose C++ exceptions are LLVM's released ones: 35 patches the compiler and
-  # the library together.
+  # The newest WASI SDK whose C++ exceptions are LLVM 23's: 35 patches the compiler and the library
+  # together, and its libunwind no longer has the function that LLVM 23 calls to catch one
+  # (`_Unwind_CallPersonality'). LLVM's main branch has the change, so the SDK moves with LLVM 24.
   sdk = "34";
 
   host = pkgs.${"llvmPackages_${major}"};
@@ -363,6 +364,7 @@ in
     options
     patchFlags
     runtime
+    sdk
     src
     sysroot
     tablegen

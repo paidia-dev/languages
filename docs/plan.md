@@ -1492,7 +1492,8 @@ lld in one WebAssembly module compile the program to WebAssembly and the run wor
   and signals.
 - **Sysroot.** wasi-libc, libc++ and compiler-rt from the WASI SDK 34, as released, without
   `crypt` and `fmtmsg`: each has a licence of its own and hardly a use. Not 35: its C++ exceptions
-  need the compiler the SDK patches.
+  need the compiler the SDK patches. **Amended 2026-12-27:** LLVM's main branch has that change, so
+  35 comes with LLVM 24.
 - **A small patch for the C library** (`_cc/libc.patch`, compiled into the SDK's archive). C23's
   `%b` of `printf` and `scanf` and the prefix `0b`, which musl's newest release lacks (it printed
   nothing from there on, without an error); `malloc`'s own checks report a damaged heap; a signal
@@ -5559,6 +5560,9 @@ was rejected can be staged again. A stand-in with a version of its own makes the
   here is behind the release of its number, and no newer candidate is told of. For a
   toolchain at a commit it compares with the branch. GHC is asked at its mirror: its own host answers
   no program.
+  - **Amended 2026-12-27.** The list also has the grammars and libraries that are pinned beside a toolchain, the WASI
+    SDK, TeaVM and rust-analyzer. A release may be one number (`wasi-sdk-35`) where the version here is one. Scala
+    is asked at its own repository, since the fork that is built (L30) has no tags of its own; the fork's branches have a row.
 - **The manifest's `version`** is the language's (Rocq's 9.1.0, not coq-lsp's 0.2.4) or names the tool
   (`Chibi-Scheme 0.12`), since the npm package's README shows it. JavaScript's names
   TypeScript, its editor's tool: the edition is the reader's browser's.

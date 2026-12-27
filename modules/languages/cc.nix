@@ -443,6 +443,16 @@ in
         ];
         tag = "llvmorg-*";
       };
+      # The C library and libc++ that a program is compiled against.
+      toolchains.wasi-sdk = {
+        source = "https://github.com/WebAssembly/wasi-sdk";
+        languages = [
+          "c"
+          "cpp"
+        ];
+        version = toolchain.sdk;
+        tag = "wasi-sdk-*";
+      };
 
       packages = packages // {
         cc-clangd = toolchain.clangd;

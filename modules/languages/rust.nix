@@ -253,11 +253,9 @@ in
       };
       cargoArtifacts = craneLib.buildDepsOnly commonArgs;
 
-      lockedBindgen =
-        let
-          lock = builtins.fromTOML (builtins.readFile (analyzer + "/Cargo.lock"));
-        in
-        (lib.findFirst (p: p.name == "wasm-bindgen") null lock.package).version;
+      lock = builtins.fromTOML (builtins.readFile (analyzer + "/Cargo.lock"));
+      locked = name: (lib.findFirst (p: p.name == name) null lock.package).version;
+      lockedBindgen = locked "wasm-bindgen";
 
       sysrootLibrary = "${toolchain}/lib/rustlib/src/rust/library";
       hashbrown = pkgs.fetchurl {
@@ -268,6 +266,12 @@ in
     {
       toolchains.rust = {
         source = "https://github.com/rust-lang/rust";
+        tag = "*";
+      };
+      toolchains.rust-analyzer = {
+        source = "crate:ra_ap_ide";
+        languages = [ "rust" ];
+        version = locked "ra_ap_ide";
         tag = "*";
       };
 

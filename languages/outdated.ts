@@ -39,15 +39,16 @@ function compare(a: string, b: string): number {
 
 /**
  * The newest version among names of the form `tag`. Only numbers with points between them are one:
- * a candidate, a date and a build's number are no release.
+ * a candidate, a date and a build's number are no release. `whole` is for a project that numbers its
+ * releases 34, 35, …: there only a number without a point is one.
  */
-export function newest(names: string[], tag: string): string | undefined {
+export function newest(names: string[], tag: string, whole = false): string | undefined {
   const [before = "", after = ""] = tag.split("*");
   const line = /[\d.]*$/.exec(before)?.[0] ?? "";
   return names
     .filter((n) => n.startsWith(before) && n.endsWith(after))
     .map((n) => line + n.slice(before.length, n.length - after.length))
-    .filter((version) => /^\d+(\.\d+)+$/.test(version))
+    .filter((version) => (whole ? /^\d+$/ : /^\d+(\.\d+)+$/).test(version))
     .toSorted(compare)
     .at(-1);
 }
@@ -123,10 +124,10 @@ async function releases(source: string, tag: string): Promise<string[]> {
 }
 
 /** The newest version at the toolchain's source. */
-async function latest(source: string, { tag, branch }: Toolchain): Promise<string> {
+async function latest(source: string, { version, tag, branch }: Toolchain): Promise<string> {
   const found =
     branch === null
-      ? newest(await releases(source, tag), tag)
+      ? newest(await releases(source, tag), tag, /^\d+$/.test(version))
       : (await refs(source, `refs/heads/${branch}`)).find(([rest]) => rest === "")?.[1];
   if (found === undefined) throw new Error(`nothing of the form ${branch ?? tag}`);
   return found;

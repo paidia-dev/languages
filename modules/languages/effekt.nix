@@ -191,6 +191,17 @@ in
     in
     {
       toolchains.effekt.source = "https://github.com/effekt-lang/effekt";
+      toolchains.effekt-grammar = {
+        source = "https://github.com/effekt-lang/effekt-vscode";
+        languages = [ "effekt" ];
+        # The commit that the note beside the grammar names.
+        version = lib.head (
+          builtins.match ".* at ([0-9a-f]{40}),.*" (
+            builtins.readFile ../../languages/effekt/effekt.tmLanguage.LICENSE.md
+          )
+        );
+        branch = "main";
+      };
 
       packages = {
         effekt-workers = config.npmTask {

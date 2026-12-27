@@ -222,10 +222,22 @@ in
       # The package without the standard library.
       bare = self.engines.agda pkgs { libraries = [ ]; };
 
+      stdlibVersion = "2.4.1";
       grammarRev = "ba5005841ff9bdc5186af68befd58ed456fc7a8c";
     in
     {
       toolchains.agda.source = "https://github.com/agda/agda";
+      toolchains.agda-stdlib = {
+        source = "https://github.com/agda/agda-stdlib";
+        languages = [ "agda" ];
+        version = stdlibVersion;
+      };
+      toolchains.agda-grammar = {
+        source = "https://github.com/agda/agda-github-syntax-highlighting";
+        languages = [ "agda" ];
+        version = grammarRev;
+        branch = "master";
+      };
 
       packages = {
         inherit agda;
@@ -240,7 +252,7 @@ in
         };
 
         agda-stdlib-source = pkgs.fetchzip {
-          url = "https://github.com/agda/agda-stdlib/archive/refs/tags/v2.4.1.tar.gz";
+          url = "https://github.com/agda/agda-stdlib/archive/refs/tags/v${stdlibVersion}.tar.gz";
           hash = "sha256-7TFjdpqG6tv6qTtWdaGhVXXR7RJYL1R4QlKkYaWdVvI=";
         };
 
