@@ -113,7 +113,7 @@ for (const [name, text] of Object.entries({
   );
 }
 
-// What the description and README say is not checked, among other things: rustc refuses the first ones
+// What the description and docs/languages.md say is not checked, among other things: rustc refuses the first ones
 // and warns of the last. One that gets a diagnostic with newer crates leaves this list, and those texts.
 for (const [name, text] of Object.entries({
   "a use after a move":

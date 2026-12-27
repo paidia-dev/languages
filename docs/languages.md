@@ -1,0 +1,1420 @@
+# The languages
+
+What each language of this repository can do in a playground, and what it cannot. If you know which
+one you want, look for its name below: every language has an entry of the same form. If you look for
+a feature, such as tests or input, [compare them all](#compare-the-languages).
+
+To put one on a page, follow [the README](../README.md#use-them-on-a-site). To give one libraries of
+your own, see [nix.md](nix.md).
+
+- [Languages for general use](#languages-for-general-use):
+  [C](#c), [C++](#cpp), [C#](#csharp), [Dart](#dart), [Fortran](#fortran), [Go](#go), [Java](#java),
+  [JavaScript](#javascript), [Lua](#lua), [PHP](#php), [Python](#python), [R](#r), [Ruby](#ruby),
+  [Rust](#rust), [Scala](#scala), [TypeScript](#typescript), [Zig](#zig)
+- [Functional languages](#functional-languages):
+  [ClojureScript](#clojurescript), [Common Lisp](#common-lisp), [Effekt](#effekt), [Elixir](#elixir),
+  [Erlang](#erlang), [F#](#fsharp), [Gleam](#gleam), [Haskell](#haskell), [Idris 2](#idris2), [Koka](#koka),
+  [OCaml](#ocaml), [OxCaml](#oxcaml), [Scheme](#scheme), [Standard ML](#sml)
+- [Array languages, Forth and Logo](#array-languages-forth-and-logo):
+  [BQN](#bqn), [Uiua](#uiua), [Forth](#forth), [Logo](#logo)
+- [Web pages and documents](#web-pages-and-documents):
+  [HTML](#html), [CSS](#css), [Typst](#typst)
+- [Shell, queries and configuration](#shell-queries-and-configuration):
+  [jq](#jq), [Nix](#nix), [Shell](#shell), [SQL](#sql)
+- [Assembly and compiler languages](#assembly-and-compiler-languages):
+  [ARM](#arm64), [MIPS](#mips), [RISC-V](#riscv), [x86-64 in NASM's syntax](#x86-64),
+  [x86-64 in GNU's](#x86-64-gas), [LLVM IR](#llvm-ir), [WebAssembly](#wat)
+- [Logic programming and solvers](#logic-programming-and-solvers):
+  [Clingo](#clingo), [egglog](#egglog), [Elpi](#elpi), [MiniZinc](#minizinc), [Prolog](#prolog),
+  [SMT-LIB](#smtlib)
+- [Proof assistants](#proof-assistants):
+  [Abella](#abella), [Agda](#agda), [Lean 4](#lean), [Rocq](#rocq), [Rocq with MathComp](#rocq-server),
+  [Rzk](#rzk), [Twelf](#twelf)
+- [Logic and λ-calculus](#logic-and-λ-calculus):
+  [logic](#logic), [linear logic](#linear-logic), [modal logic](#modal-logic), [λ-calculus](#lambda),
+  [calculi](#calculus)
+
+Then, for all languages: [input, files, sessions and tests](#input-files-sessions-and-tests), and
+[titles in the reader's language](#in-the-readers-language).
+
+## How to read an entry
+
+Under its heading an entry has the names that a page can give the language, as in
+`<paidia-playground language="python">`, and then the version. The first name is also that of the npm
+package (`@paidia/lang-python`) and of the build with Nix (`nix build .#python`).
+
+A line that is missing means that the language does not have it.
+
+| Line | What it says |
+|---|---|
+| **Editor** | what the editor knows while the reader types |
+| **Outputs** | what a playground can show besides the code, by the titles of the tabs |
+| **Input** | how a program reads the standard input and the arguments that the page or the reader gives, and whether it can stop and wait until the reader types a line |
+| **Files** | how a program uses the files that a page puts beside the code |
+| **Tests** | how you write the hidden tests of an exercise |
+| **Session** | what the playgrounds of one session share, as the cells of a notebook do |
+| **Libraries** | what a site can add when it builds the package with Nix |
+| **Limits** | what is not there, or works otherwise than you may expect |
+| **Download** | what a reader's browser fetches |
+
+### Downloads
+
+The size counts a run and the editor together. A reader who only runs programs downloads less in most
+languages, because a language server in a worker of its own comes only when they turn to the editor.
+Parts that few programs need come later still, when a program first asks for one. An entry names them
+as "more" if they are larger than 0.2 MB.
+
+Sizes are for a host that compresses scripts, WebAssembly and JSON (brotli); data files are gzip,
+stored that way.
+
+### Browsers and phones
+
+The languages are tested in the engines of Chrome, Firefox and Safari. These need more than the
+others:
+
+- **Elixir** runs in Chrome and Edge. Firefox and Safari run it only on a page that your site
+  isolates ([threads](https://github.com/paidia-dev/paidia/blob/main/docs/hosts.md#threads)).
+- **Erlang** runs everywhere, but outside Chrome and Edge on a smaller virtual machine.
+- **Scala** is far too slow in Safari.
+- **Haskell and Go** take about 1 GB of memory, perhaps too much for a phone. **Scala** takes about
+  1.5 GB, too much for most phones.
+- **Rocq with MathComp and Lean** run on a server of your site, not in the browser.
+
+"With JSPI" means a browser that can suspend a program: Chrome and Edge from version 137, Firefox from
+153, Safari from 27.
+
+### Network and files
+
+By default no program reaches the network. Where a program can write files, they are in memory and
+gone after the run, or with the session.
+
+## Languages for general use
+
+<a id="c"></a>
+### C
+
+`c`, `c23` · LLVM 23.1.8
+
+LLVM's own clang and lld compile the program to WebAssembly in the browser, and it runs there. It is
+C23 with the C library wasi-libc.
+
+- **Editor:** clangd, LLVM's language server, with [JSPI](#browsers-and-phones): errors and warnings with notes and quick
+  fixes, hover, completion, signature help, inlay hints, definitions, references, rename and formatting.
+  Without JSPI it is clang: errors and warnings, quick fixes, hover, completion and signature help.
+- **Outputs:** Output; Compile, clang's messages; WebAssembly; LLVM IR; Preprocessed, the source after
+  the preprocessor.
+- **Input:** `scanf`, `fgets`; arguments in the `argv` of `main`. A program can also wait for a line from the
+  reader, with [JSPI](#browsers-and-phones).
+- **Files:** `#include "greet.h"`. A `greet.c` is compiled and linked with the program at a run, and its
+  errors stand in the output. `#embed "stock.txt"` and `fopen("stock.txt")` take any file.
+- **Limits:** a program has 32 bits, so a `long` has 4 bytes. An overflow, an index outside a declared
+  array, a null pointer, a division by zero or memory freed twice ends it with a message. A use after
+  `free`, an index past what `malloc` gave or an uninitialised variable is not found.
+- **Download:** 20.2 MB, 6.8 MB of it for the editor.
+
+<a id="cpp"></a>
+### C++
+
+`cpp`, `cxx`, `cplusplus` · LLVM 23.1.8
+
+The same compiler as for C: C++26 with LLVM's library libc++, exceptions and `import std`.
+
+- **Editor:** as for C.
+- **Outputs:** Output; Compile, clang's messages; WebAssembly; LLVM IR; Preprocessed.
+- **Input:** `std::cin`; arguments in the `argv` of `main`. A program can also wait for a line from the
+  reader, with [JSPI](#browsers-and-phones).
+- **Files:** `#include "greet.h"`. A `greet.cpp` (also `.cc`, `.cxx`) is compiled and linked with the
+  program at a run, and its errors stand in the output. `#embed` and `fopen` take any file.
+- **Limits:** a program has 32 bits, so a `long` has 4 bytes. What ends a C program with a message does
+  so here, and so does an index outside a vector. A use after `delete`, an iterator that is no longer
+  valid or an uninitialised variable is not found.
+- **Download:** 21.9 MB, and 22.6 MB more for a program with `import std`.
+
+<a id="csharp"></a>
+### C#
+
+`csharp`, `cs`, `c-sharp` · 15, .NET 11.0.1
+
+Roslyn, .NET's own compiler, and .NET 11 with its whole class library, on Microsoft's build of the
+runtime for WebAssembly.
+
+- **Editor:** Roslyn's services: errors and warnings with their codes, hover with .NET's documentation,
+  completion, signature help, definitions of the program's own names and formatting.
+- **Outputs:** Output; IL, the program in .NET's intermediate language.
+- **Input:** `Console.ReadLine`; arguments in `args`.
+- **Libraries:** [NuGet packages and code of your own](nix.md#c-and-f).
+- **Limits:** a page has one thread, on which tasks and timers take turns. There is no `new Thread`, no
+  process and no network.
+- **Download:** 15.5 MB.
+
+<a id="dart"></a>
+### Dart
+
+`dart` · 3.14.5
+
+Dart's own compiler, which makes WebAssembly: 64-bit integers, futures, streams and timers, and files in
+memory. An error shows its calls, in Safari without their lines.
+
+- **Editor:** Dart's own language server: the analyzer's errors and warnings with quick fixes, hover with
+  documentation, completion, signature help, inlay hints, definitions, references, rename and formatting.
+- **Outputs:** Output.
+- **Input:** `stdin.readLineSync()`; arguments in the `List<String>` of `main`.
+- **Libraries:** [packages from pub.dev and code of your own](nix.md#dart).
+- **Limits:** no packages from pub.dev but those that a site adds, no Flutter, no isolates and no network.
+- **Download:** 4.8 MB: 2.0 MB for the editor, 2.7 MB for a run.
+
+<a id="fortran"></a>
+### Fortran
+
+`fortran`, `f90`, `flang` · LLVM 23.1.8
+
+Flang, LLVM's own Fortran compiler, compiles the program to WebAssembly: free form, Fortran 2018 and some
+of 2023, with files in memory.
+
+- **Editor:** Flang: errors and warnings, hover with declarations, completion, definitions and highlights. A
+  syntax error hides every other error, the type errors before it too.
+- **Outputs:** Output; Syntax tree; Flang's IR, its own intermediate code; LLVM IR; WebAssembly.
+- **Input:** `read (*, *)`; arguments by `get_command_argument`. A program can also wait for a line from the
+  reader, with [JSPI](#browsers-and-phones).
+- **Libraries:** [modules, published ones and your own](nix.md#fortran).
+- **Limits:** an index outside an array, shapes that do not match, an array that is not allocated or a
+  pointer without a target ends the program with a message. A variable without a value or an integer that
+  overflows does not. Flang does not compile coarrays and derived types with length parameters yet.
+- **Download:** 12.8 MB, nearly all of it the compiler.
+
+<a id="go"></a>
+### Go
+
+`go`, `golang` · 1.27.5
+
+Go's own compiler and linker, with the whole standard library. Goroutines share one thread: one that
+computes gives way to no other until it waits.
+
+- **Editor:** gopls 0.25.0, Go's language server: errors, the checks of `go vet` and staticcheck, hover with
+  documentation, completion with imports, signature help, inlay hints, definitions (also in the standard
+  library), references, rename, formatting and code actions.
+- **Outputs:** Output; Assembly, the compiler's; Optimizer, what the compiler decided.
+- **Input:** `os.Stdin`; arguments in `os.Args`. A program can also wait for a line from the reader.
+- **Tests:** `func TestX(t *testing.T)`, `func ExampleX()` with `// Output:`, or `func FuzzX(f *testing.F)` on
+  the values it adds, in a file of the program's package. `go vet`, which `go test` asks first, does not
+  run.
+- **Libraries:** [modules, published ones and your own](nix.md#go).
+- **Limits:** one file, no network and no modules from it. It takes about 1 GB of memory, perhaps too much for
+  a phone.
+- **Download:** 31.4 MB, about 16 MB of it for the editor. Up to 22.0 MB more for packages of the standard
+  library that few programs need. jsDelivr does not serve the npm package, which is too large for it: serve
+  it from your own site.
+
+<a id="java"></a>
+### Java
+
+`java` · 25
+
+OpenJDK's own `javac` compiles the program, and TeaVM 0.17.0 makes WebAssembly of the class files. The
+class library is TeaVM's, with OpenJDK's collections: most of `java.lang`, `java.util` and `java.time`.
+
+- **Editor:** the same `javac`: errors and warnings; completion of class names, with their import, and of
+  what follows one (`Math.`), but not after a value. There is no hover.
+- **Outputs:** Output; Bytecode, that of the class files.
+- **Input:** `Scanner`, `IO.readln`, `System.in`; arguments in the `String[]` of `main`. A program can also
+  wait for a line from the reader.
+- **Files:** the classes of a `.java` file, in the unnamed package or, from `shapes/Round.java`, in
+  `package shapes`. `Files.readString(Path.of("stock.txt"))` reads any other file.
+- **Tests:** a method with `@Test`, with JUnit 5's assertions, `@BeforeEach` and its like, and `@Nested`.
+- **Limits:** no thread pools, virtual threads, `ScopedValue`, stream gatherers or network. Threads take
+  turns, so a loop that waits for another thread never ends unless it sleeps or yields
+  (`Thread.yield()`, `Thread.onSpinWait()`). A few results differ from Java's.
+- **Download:** 4.3 MB.
+
+<a id="javascript"></a>
+### JavaScript
+
+`javascript`, `js` · TypeScript 6.0.3
+
+The browser's own engine runs the program as a module, with workers of its own whose console is in the
+output. An error shows its calls, properties and causes as Node.js prints them, and is marked at its line.
+
+- **Editor:** TypeScript's language service: syntax errors, hover, completion, definitions, references,
+  rename, signature help, inlay hints and formatting.
+- **Outputs:** Output.
+- **Input:** `prompt()`; arguments in `process.argv`.
+- **Files:** `import { greet } from "./greet.js"`; a `.json` file gives its value. Write the name out, also in
+  `import(…)`. Two files cannot import each other, except through `import(…)`.
+- **Tests:** `test(name, fn)` of `node:test`, with `node:assert`.
+- **Libraries:** [npm packages and code of your own](nix.md#javascript-and-typescript).
+- **Limits:** no page to change (the DOM), no network and none of Node.js's modules. Workers are classic
+  ones, from `blob:` addresses.
+- **Download:** 1.2 MB.
+
+<a id="lua"></a>
+### Lua
+
+`lua` · 5.5.1
+
+Lua itself, built to WebAssembly.
+
+- **Editor:** errors from Lua's own parser; hover and completion of the standard library; definitions of the
+  text's functions, fields and variables.
+- **Outputs:** Output; Bytecode, the listing with each instruction linked to its line.
+- **Input:** `io.read`; arguments in `arg`.
+- **Libraries:** [Lua modules, published ones and your own](nix.md#lua).
+- **Limits:** no files, no other programs, no network and no libraries in C.
+- **Download:** 0.14 MB.
+
+<a id="php"></a>
+### PHP
+
+`php` · 8.6.1
+
+PHP's own command line, built to WebAssembly as php.net builds it for its manual, with 64-bit integers. A web
+page that a program prints is drawn below its text, or alone.
+
+- **Editor:** errors from PHP's own parser, as `php -l` finds them, at the token where it stopped; hover and
+  completion from PHP's own declarations and the text's, and definitions of the text's.
+- **Outputs:** Output.
+- **Input:** `STDIN`, `php://stdin`; arguments in `$argv`.
+- **Limits:** mbstring, iconv, DOM, bcmath, sessions, PDO with SQLite and others are there; intl, gd, zlib,
+  sodium, openssl, gmp, curl and mysqli are not. There is no network, no other program, no thread and no
+  fiber.
+- **Download:** 3.5 MB.
+
+<a id="python"></a>
+### Python
+
+`python`, `py`, `python3` · 3.14.2, Pyodide 314.0.8, ty (Ruff 0.17.6)
+
+CPython 3.14, built to WebAssembly by the project Pyodide, with the standard library and its time zones. In
+a notebook a value that has HTML of its own (`_repr_html_`) is shown as that.
+
+- **Editor:** ty, Astral's type checker: errors, hover, completion, definitions, references, rename,
+  signature help and inlay hints, with the types of the packages that a site adds. Ruff formats.
+- **Outputs:** Output, with matplotlib's figures as images.
+- **Input:** `input()`, `sys.stdin`; arguments in `sys.argv`. A program can also wait for a line from the
+  reader, with [JSPI](#browsers-and-phones).
+- **Files:** `import greet` for `greet.py`, `import shapes.round` for `shapes/round.py`; `open("stock.csv")`
+  for any file.
+- **Tests:** a function `test_…` with `assert`, or the methods of a `unittest.TestCase`.
+- **Session:** keeps names, imports, files in the program's directory and tasks that still run. A cell also
+  shows the value of its last line, and figures.
+- **Libraries:** [numpy, Pillow, matplotlib and sympy](nix.md#python). A program installs one by importing
+  it.
+- **Limits:** no threads, processes, network or tkinter.
+- **Download:** 10.3 MB, about half of it for the editor. numpy, Pillow and matplotlib are 13 MB more, each when
+  a program first imports it.
+
+<a id="r"></a>
+### R
+
+`r`, `rscript` · 4.6.2
+
+R itself, built to WebAssembly with the patches of the project webR, with the packages that belong to R.
+
+- **Editor:** syntax errors from R's own parser; hover from R's help; completion of R's functions, their
+  arguments and the text's names.
+- **Outputs:** Output, with plots as SVG; Syntax tree.
+- **Input:** `file("stdin")`, `readline()`; arguments by `commandArgs(TRUE)`.
+- **Files:** `read.csv("scores.csv")` and `source("greet.R")`, as in a directory.
+- **Libraries:** [CRAN's packages, such as ggplot2, dplyr and MASS, and your own](nix.md#r).
+- **Limits:** no network, no other programs, and no help pages but in the editor. A plot has boxes in place of
+  Chinese, Japanese and Korean text.
+- **Download:** 19 MB. ggplot2 and dplyr are 10 MB more, all of R's recommended packages 13 MB, each when a
+  program first names it.
+
+<a id="ruby"></a>
+### Ruby
+
+`ruby`, `rb` · 4.1.0
+
+CRuby itself, built to WebAssembly, with most of its standard library and minitest.
+
+- **Editor:** syntax errors and warnings from Ruby's own parser; hover with signatures, documentation and
+  inferred types, and completion, from the tools that Ruby ships (TypeProf, RBS, irb); definitions of the
+  program's own names.
+- **Outputs:** Output; Types, those that TypeProf infers; Bytecode; Syntax tree.
+- **Input:** `gets`; arguments in `ARGV`. A program can also wait for a line from the reader, with
+  [JSPI](#browsers-and-phones).
+- **Tests:** Minitest: `def test_…` in a `Minitest::Test`, or `it` in a `describe`.
+- **Libraries:** [gems without a part in C, and code of your own](nix.md#ruby).
+- **Limits:** no threads, `Timeout`, processes, network or time zones. Only some 450 fibers, or enumerators
+  read with `next`, can be open at once.
+- **Download:** 3.1 MB.
+
+<a id="rust"></a>
+### Rust
+
+`rust`, `rs` · 1.101.0
+
+Rust is checked and does not run, because every build of its compiler for browsers needs threads. The button says
+**Activate** in place of Run: it starts the editor's checks.
+
+- **Editor:** rust-analyzer, over the sources of the standard library: errors, hover, completion, definitions
+  (also in the standard library), references, rename, signature help and inlay hints.
+- **Outputs:** Expand macro, for the macro at the cursor, when the reader presses Refresh.
+- **Limits:** no Run and no formatter. A site's build (`paidia pages`) leaves a Rust playground as it is and says so: it
+  finds no mistake in the code. The editor finds many mistakes in names, types and traits, but not all.
+  Ownership, borrows and lifetimes, variables without a value, private names, operators that a type does not
+  have and most of rustc's warnings are among what it does not check. **So a program without a mark may still
+  not compile.**
+- **Download:** 4.5 MB.
+
+<a id="scala"></a>
+### Scala
+
+`scala` · 3.9.0-RC3
+
+Scala's own compiler, in EPFL's build for WebAssembly. It links the program with Scala.js to JavaScript,
+which then runs.
+
+- **Editor:** the same compiler: errors and warnings; completion of class names, with their import, and of
+  what follows one (`List.`), but not after a value. There is no hover.
+- **Outputs:** Output.
+- **Input:** no standard input. Arguments are the parameters of a `@main` method, or the `Array[String]` of
+  `main`.
+- **Libraries:** [libraries for Scala.js, and code of your own](nix.md#scala).
+- **Limits:** needs [JSPI](#browsers-and-phones), and is far too slow in Safari. Of Java's library there is what Scala.js has, so no
+  `java.time`. It takes about 1.5 GB of memory, too much for most phones.
+- **Download:** 18.4 MB, and 15.4 MB more for a program that uses a quoted macro.
+
+<a id="typescript"></a>
+### TypeScript
+
+`typescript`, `ts` · 7.1.2
+
+TypeScript's official WebAssembly build turns the program into JavaScript, which runs as
+[JavaScript](#javascript) does. It also runs when it has type errors, as in Node.js.
+
+- **Editor:** TypeScript's own language server, with [JSPI](#browsers-and-phones): errors under the strict settings, hover,
+  completion, signature help, inlay hints, rename, references, formatting and code actions. Without JSPI
+  there are errors, completion, hover and inlay hints.
+- **Outputs:** Output; JavaScript, what the program was turned into.
+- **Input:** `prompt()`; arguments in `process.argv`.
+- **Files:** as for JavaScript, and `./greet.ts` too.
+- **Tests:** `test(name, fn)` of `node:test`, with `node:assert`. Here a type error counts as a failure.
+- **Libraries:** [npm packages with types, and code of your own](nix.md#javascript-and-typescript).
+- **Limits:** as for JavaScript.
+- **Download:** 10 MB.
+
+<a id="zig"></a>
+### Zig
+
+`zig` · 0.17.1
+
+Zig's own compiler, which makes WebAssembly itself, with the whole standard library. The program is built in
+Debug mode: a panic, or an error that leaves `main`, shows the places it came through.
+
+- **Editor:** ZLS, Zig's language server: errors, those of types from the compiler; hover, completion,
+  signature help, inlay hints, semantic colours, definitions, references, rename and formatting.
+- **Outputs:** Output; WebAssembly, beside the code; AIR and ZIR, Zig's own forms of a program.
+- **Input:** `std.Io.File.stdin()`; arguments in `init.minimal.args` of `main`. A program can also wait for a
+  line from the reader, with [JSPI](#browsers-and-phones).
+- **Files:** `@import("stats.zig")`, `@embedFile("readings.txt")`.
+- **Tests:** a `test` block, in the code itself.
+- **Libraries:** [packages with a `build.zig`, and code of your own](nix.md#zig).
+- **Limits:** no threads, no network and no C code.
+- **Download:** 5.4 MB, 3.4 MB of it the library.
+
+## Functional languages
+
+<a id="clojurescript"></a>
+### ClojureScript
+
+`clojurescript`, `cljs` · 1.12.145
+
+ClojureScript's own compiler, which compiles itself: the whole language with macros, promises (`^:async`,
+`await`), `clojure.string`, `set`, `walk`, `edn`, `data`, `zip`, `cljs.test`, `pprint` and `spec`.
+
+- **Editor:** the compiler's errors and warnings, without running the program or its macros; hover and
+  completion with ClojureScript's documentation; definitions.
+- **Outputs:** Output.
+- **Input:** `js/prompt`; arguments in `*command-line-args*`.
+- **Tests:** `(deftest name (is (= expected actual)))` of `cljs.test`.
+- **Limits:** this is not Clojure on the JVM: numbers are JavaScript's, a character is a string, and there are
+  no Java classes, threads, agents or refs. It has no alias `clojure`, under which a program could
+  print something else without a word. If you teach Clojure, tell your readers so and link
+  [ClojureScript's differences](https://clojurescript.org/about/differences). A site cannot add libraries.
+- **Download:** 0.5 MB.
+
+<a id="common-lisp"></a>
+### Common Lisp
+
+`common-lisp`, `lisp`, `cl`, `ecl` · ECL 26.5.5
+
+Embeddable Common Lisp (ECL), built to WebAssembly: the ANSI standard with bignums, ratios, conditions and
+restarts, CLOS and `loop`. A run shows what the program prints and the values of its forms.
+
+- **Editor:** ECL's own reader and compiler, without running the program: syntax errors, names that nothing
+  defines, wrong numbers of arguments to the standard's functions; hover and completion with ECL's
+  documentation; definitions.
+- **Outputs:** Output; Expanded, the macro at the cursor; Bytecode, that of a function.
+- **Input:** `read-line`; arguments in `ext:*unprocessed-ecl-command-args*`, after the program's name. A
+  program can also wait for a line from the reader.
+- **Libraries:** [files of your own](nix.md#common-lisp).
+- **Limits:** no C compiler, threads, sockets or ASDF. Calls nest less deep than natively: about 11,000, and
+  through `mapcar` 1,500.
+- **Download:** 1.3 MB.
+
+<a id="effekt"></a>
+### Effekt
+
+`effekt` · 0.90.0
+
+Effekt's own compiler, which makes JavaScript.
+
+- **Editor:** the same compiler: errors with its notes and help, hover with types and documentation (also in
+  a program with type errors), completion, and definitions of the program's declarations.
+- **Outputs:** Output.
+- **Libraries:** [modules of your own](nix.md#koka-and-effekt).
+- **Download:** 0.7 MB.
+
+<a id="elixir"></a>
+### Elixir
+
+`elixir`, `ex`, `exs` · 1.20.5
+
+Elixir's own compiler and library, with Logger, EEx and ExUnit, on the BEAM, Erlang's own virtual machine.
+
+- **Editor:** syntax errors from Elixir's parser while the reader types, the compiler's errors and warnings
+  with a run; hover and completion from Elixir's documentation; definitions of the program's functions;
+  formatting by Elixir's formatter.
+- **Outputs:** Output; Quoted expression, the program's syntax tree.
+- **Input:** `IO.gets/1`; arguments by `System.argv/0`. A program can also wait for a line from the reader.
+- **Tests:** ExUnit: `test "…"` in a module with `use ExUnit.Case`.
+- **Limits:** runs in Chrome and Edge. Firefox and Safari run it only on a page that your site
+  [isolates](https://github.com/paidia-dev/paidia/blob/main/docs/hosts.md#threads). There is no Mix, so no
+  packages and no projects.
+- **Download:** 4.8 MB.
+
+<a id="erlang"></a>
+### Erlang
+
+`erlang`, `erl` · 29.0.6
+
+OTP's own compiler and standard library. In Chrome and Edge, and on a page that your site isolates, they run on
+the BEAM, OTP's own virtual machine. Elsewhere they run on AtomVM, a smaller one.
+
+- **Editor:** the same compiler: its errors and warnings; hover and completion from OTP's documentation;
+  definitions of the program's functions.
+- **Outputs:** Output; Core Erlang; BEAM assembly.
+- **Input:** `io:get_line/1`; arguments in the argument of `main/1`. A program can also wait for a line from
+  the reader.
+- **Tests:** EUnit: a function `…_test()` with `?assertEqual(Expected, main:f(…))`, or `…_test_()`.
+- **Limits:** AtomVM lacks regular expressions, integers of more than 256 bits, files and some of `ets`, and
+  a program of 100 lines takes several seconds to start there.
+- **Download:** 3.5 MB on the BEAM, 2.6 MB on AtomVM.
+
+<a id="fsharp"></a>
+### F#
+
+`fsharp`, `fs`, `f-sharp` · 11, .NET 11.0.1
+
+F#'s own compiler and core library, on the same .NET as [C#](#csharp).
+
+- **Editor:** the compiler's own service: errors and warnings with their codes, hover with types and
+  documentation, completion, signature help and definitions of the program's own names.
+- **Outputs:** Output; Types, those that F# infers; IL, .NET's intermediate language.
+- **Input:** `stdin.ReadLine`, `Console.ReadLine`; arguments in the argument of the `[<EntryPoint>]` function.
+- **Libraries:** [NuGet packages and code of your own](nix.md#c-and-f).
+- **Limits:** a page has one thread, on which `async` and tasks take turns. There is no `new Thread`, no
+  process and no network.
+- **Download:** 15.5 MB.
+
+<a id="gleam"></a>
+### Gleam
+
+`gleam` · 1.19.2
+
+Gleam's own compiler, which makes JavaScript, with `gleam_stdlib` 1.3.2. A run shows the compiler's warnings,
+and marks where the program failed.
+
+- **Editor:** Gleam's own language server: errors and warnings with hints, hover with types and
+  documentation, completion, signature help, definitions, references, rename, formatting and code actions.
+- **Outputs:** Output; JavaScript and Erlang, the code that Gleam makes.
+- **Tests:** a public function `…_test`, with `assert`, in a module that imports `main`.
+- **Libraries:** [Hex packages and modules of your own](nix.md#gleam).
+- **Download:** 1.4 MB.
+
+<a id="haskell"></a>
+### Haskell
+
+`haskell`, `hs` · GHC 9.14.1.20261206
+
+GHC itself, built to WebAssembly. It runs the program in its bytecode interpreter, Template Haskell included.
+
+- **Editor:** GHC: errors and warnings, hover with types, completion of the names in scope with their types,
+  and definitions of the module's names.
+- **Outputs:** Output; Compile, GHC's own messages.
+- **Input:** `getLine`, `getContents`; arguments by `getArgs`.
+- **Files:** `import Shapes.Round` for `Shapes/Round.hs`; `readFile "stock.txt"` for any file.
+- **Tests:** a list `tests`, in HUnit's notation.
+- **Libraries:** [Hackage packages such as lens and optics, and cabal packages of your own](nix.md#haskell).
+- **Limits:** takes about 1 GB of memory, perhaps too much for a phone.
+- **Download:** 53 MB; 64 MB with lens and optics.
+
+<a id="idris2"></a>
+### Idris 2
+
+`idris2`, `idris` · 0.8.0
+
+Idris's own compiler, on Chez Scheme 10.4.1, with the packages `prelude`, `base`, `contrib` and `linear`. A run
+compiles `main` to Scheme, as Idris does by default.
+
+- **Editor:** idris2-lsp: the compiler's errors and warnings, hover with documentation, completion,
+  definitions, signature help, semantic colours, and code actions for case split and proof search.
+- **Outputs:** Output; Holes, the goal and context of each, with the detail of each name; Type and Value, those
+  of a selection; JavaScript, the program as Idris makes it.
+- **Input:** `getLine`; arguments by `getArgs`.
+- **Libraries:** [Idris packages and modules of your own](nix.md#idris-2).
+- **Download:** 10.8 MB, 3.7 MB of it the libraries.
+
+<a id="koka"></a>
+### Koka
+
+`koka`, `kk` · 3.3.0-dev-2d0d6f4
+
+Koka's own compiler (commit `2d0d6f4` of its branch `dev`), which makes JavaScript. It warns of a function
+marked `fip` or `fbip` that is not.
+
+- **Editor:** Koka's own language server: the compiler's errors and warnings, hover and completion.
+- **Outputs:** Output; Compiler, its own messages.
+- **Libraries:** [modules of your own](nix.md#koka-and-effekt).
+- **Limits:** a known mistake of the compiler puts wrong JavaScript in place of some self tail calls. Run
+  refuses such a program, and says so.
+- **Download:** 5.6 MB.
+
+<a id="ocaml"></a>
+### OCaml
+
+`ocaml`, `ml` · 5.5.2
+
+OCaml's toplevel, compiled to WebAssembly, or to JavaScript for a browser without WebAssembly's garbage
+collector. It has effect handlers, files in memory, and the libraries Check and QCheck.
+
+- **Editor:** Merlin: types, errors, completion, and definitions of the program's own names.
+- **Outputs:** Output, with the toplevel's answers.
+- **Input:** `read_line`, `stdin`; arguments in `Sys.argv`.
+- **Tests:** `Check.equal`, `Check.holds`, and `Check.property` with QCheck.
+- **Session:** keeps definitions, the toplevel's directives, files and the channels open on them.
+- **Libraries:** [findlib libraries and dune libraries of your own](nix.md#ocaml).
+- **Limits:** an `int` has 31 bits (32 in the JavaScript build), so use `Int64` for larger numbers.
+- **Download:** 4.6 MB: 2.0 MB for a run, 2.6 MB for the editor. The JavaScript build is 3.7 MB, 1.1 MB of it for
+  a run.
+
+<a id="oxcaml"></a>
+### OxCaml
+
+`oxcaml`, `ox` · 5.4.0-ox9
+
+As [OCaml](#ocaml), with OxCaml's modes and unboxed types, `Stdlib_stable` and `Stdlib_upstream_compatible`.
+
+- **Editor:** Merlin, with modes, and definitions of the program's own names.
+- **Outputs:** Output, with the toplevel's answers.
+- **Input:** `read_line`, `stdin`; arguments in `Sys.argv`.
+- **Tests:** `Check.equal`, `Check.holds`, and `Check.property` with QCheck.
+- **Session:** as for OCaml.
+- **Libraries:** [opam packages and dune libraries of your own](nix.md#oxcaml).
+- **Limits:** an `int` is as wide as in OCaml here. `[@zero_alloc]` is not checked.
+- **Download:** 7.4 MB; the JavaScript build is 6.0 MB.
+
+<a id="scheme"></a>
+### Scheme
+
+`scheme`, `r7rs`, `chibi` · Chibi-Scheme 0.12
+
+Chibi-Scheme, built to WebAssembly: R7RS-small with its libraries, and miniKanren as
+`(faster-minikanren)`. A run shows what the program prints and the values of its forms; an error comes with
+its line and the calls that led there.
+
+- **Editor:** read errors and unbound names, without running the program; hover and completion for R7RS;
+  definitions at the top level.
+- **Outputs:** Output; Expanded, the macro at the cursor.
+- **Input:** `read-line`; arguments by `(command-line)`.
+- **Tests:** `(test "name" expected expression)` of `(chibi test)`.
+- **Libraries:** [R7RS libraries, published ones and your own](nix.md#scheme).
+- **Limits:** a program that begins with `import` has only what it imports. One without has all of R7RS.
+- **Download:** 0.6 MB.
+
+<a id="sml"></a>
+### Standard ML
+
+`sml`, `standard-ml` · SOSML 1.6.11
+
+SOSML, an interpreter in JavaScript. It shows each declaration's bindings as a toplevel prints them.
+
+- **Editor:** SOSML's own check: errors, types on hover, completion of the library and of the program's names,
+  and definitions at the top level.
+- **Outputs:** Output; Types.
+- **Limits:** an `int` has 31 bits, so 13! raises `Overflow`. Of the Basis library there are `Array`, `Bool`,
+  `Char`, `Int`, `List`, `ListPair`, `Math`, `Option`, `Real`, `String`, `StringCvt`, `TextIO` (without
+  files), `Vector` and `Word`, each without its rarer functions.
+- **Download:** 0.08 MB.
+
+## Array languages, Forth and Logo
+
+<a id="bqn"></a>
+### BQN
+
+`bqn` · CBQN 0.12.0
+
+CBQN, built to WebAssembly. A run shows what the program prints, then the value of its last line.
+
+- **Editor:** errors from CBQN's own compiler; hover with the help of BQN's project; completion of a glyph by `\`
+  and its key, or by name; formatting, which puts the glyph for each `\` and key.
+- **Outputs:** Output; Explain, a drawing of how each statement is parsed.
+- **Input:** `•GetLine`, `•term`; arguments in `•args`.
+- **Limits:** no files of the reader's, no processes and no network. Glyphs are drawn in the reader's fonts.
+- **Download:** 0.4 MB.
+
+<a id="uiua"></a>
+### Uiua
+
+`uiua`, `ua` · 0.19.1
+
+Uiua's own interpreter, built to WebAssembly as its website's is. A run shows what the program prints, then its
+stack: arrays are drawn, and an image array is a picture, also by `&ims`.
+
+- **Editor:** Uiua's own compiler and formatter: errors and advice, hover with documentation, completion of a
+  glyph by its name, definitions, and formatting, which turns names into glyphs.
+- **Outputs:** Output.
+- **Input:** `&sc`, `&rs`, `&ru`; arguments by `&args`.
+- **Tests:** a line that asserts, `⍤⤙≍ expected got # its name`, in a `test` block or not.
+- **Limits:** no animations (`&gifs`, `&ap`), files, sound or network. Glyphs are drawn in the reader's fonts.
+- **Download:** 1.6 MB.
+
+<a id="forth"></a>
+### Forth
+
+`forth`, `gforth` · Gforth 1.0.2
+
+Gforth, the GNU project's Forth, built to WebAssembly: every word set of the Forth 2012 standard, and Gforth's
+own words. A run shows what the program prints, then the stacks it leaves, as tables. An error comes with its
+line, its word and the calls that led there.
+
+- **Editor:** a scan of the text: undefined words and control words that do not match; hover and completion of
+  1,200 words, with their stack effects, and of the program's own; definitions.
+- **Outputs:** Output.
+- **Input:** `KEY`, `ACCEPT`. A program gets no arguments.
+- **Limits:** a cell has 32 bits. `require` finds `string.fs`, `random.fs`, `struct.fs`, `mini-oof2.fs` and
+  `ttester.fs` only. There is no interface to C, and there are no threads.
+- **Download:** 0.48 MB.
+
+<a id="logo"></a>
+### Logo
+
+`logo`, `ucblogo` · jslogo 2026-10-02
+
+jslogo, Joshua Bell's Logo in JavaScript, which follows UCBLogo. A run shows what the program prints, then the
+turtle's drawing, which is sharp at any size.
+
+- **Editor:** unknown names, missing inputs and missing brackets, without running the program; hover and
+  completion from jslogo's guide; definitions.
+- **Outputs:** Output.
+- **Input:** `readlist`, `readword`. A program gets no arguments.
+- **Limits:** procedures and lists run at most 20,000 deep inside each other. There is no sound, file, mouse or
+  animation.
+- **Download:** 0.1 MB.
+
+## Web pages and documents
+
+<a id="html"></a>
+### HTML
+
+`html`, `htm` · parse5 8.1.1
+
+The browser draws the page as the reader types, in a frame without network and scripts.
+
+- **Editor:** the errors that the HTML standard names; what may stand where, pictures without a text and fields
+  without a label; the page's [CSS](#css). Also hover, completion, renaming of both tags of a pair, and
+  formatting. These come from parse5, html-validate and VS Code's HTML service.
+- **Outputs:** Page; Tree, what the browser made of the text: what it added, moved, closed or ignored.
+- **Files:** the page takes stylesheets and SVG pictures.
+- **Limits:** scripts do not run, and nothing is loaded from the web.
+- **Download:** 0.36 MB.
+
+<a id="css"></a>
+### CSS
+
+`css` · vscode-css-languageservice 6.3.10
+
+The browser draws the page that the rules are for, as the reader types.
+
+- **Editor:** VS Code's CSS service, with css-tree for values that a property does not take: errors, with fixes
+  for misspelt names, hover, completion (also of the markup's classes and ids), definitions, renaming and
+  formatting.
+- **Outputs:** Page.
+- **Files:** the HTML file beside the rules is the page. Without one it is a small page of the usual
+  elements: a heading, a list, a form and a table.
+- **Download:** 0.2 MB.
+
+<a id="typst"></a>
+### Typst
+
+`typst`, `typ` · 0.15.1
+
+Typst's own compiler, built to WebAssembly.
+
+- **Editor:** Typst's own library for editors: errors and warnings, hover, completion, and definitions of the
+  document's names and labels.
+- **Outputs:** Document, each page as SVG; Text, where a formula is its letters in a row, or its `alt`; Outline,
+  the headings.
+- **Files:** `#import "template.typ"`, as in a directory.
+- **Limits:** the fonts have the Latin, Greek and Cyrillic scripts; a site can
+  [add others](nix.md#fonts-for-typst). Slovak text is not hyphenated. There are no packages of Typst Universe.
+- **Download:** 7.5 MB, with fonts for text, code and formulas.
+
+## Shell, queries and configuration
+
+<a id="jq"></a>
+### jq
+
+`jq` · 1.8.2
+
+jq's own command, built to WebAssembly. The code is the filter. Results are coloured as on a terminal.
+
+- **Editor:** jq's own compiler: errors; hover and completion of its functions, formats and syntax, and of the
+  filter's own functions and variables; definitions.
+- **Outputs:** Output.
+- **Input:** the JSON that it filters; the arguments are jq's options, such as `-r`, `-s` or `--arg name value`.
+  With no input the filter runs on `null`.
+- **Download:** 0.3 MB.
+
+<a id="nix"></a>
+### Nix
+
+`nix` · 2.36.1
+
+Nix's own evaluator, built to WebAssembly. It shows the value of an expression, with traces, warnings and errors
+as Nix prints them. The functions of nixpkgs' `lib` are there as `<nixpkgs/lib>`.
+
+- **Editor:** nil, a language server for Nix: syntax errors, unbound names and unused bindings, hover with the
+  documentation of the builtins and of `lib`, completion, definitions, references, rename and code actions.
+  nixfmt formats.
+- **Outputs:** Value; JSON, the value as that; Derivations, with their store paths; Parsed, the expression as Nix
+  reads it.
+- **Input:** the argument that `--arg-from-stdin` names. The arguments are the options of
+  `nix-instantiate --eval`, such as `--argstr name value`.
+- **Files:** `import ./total.nix`; other files as paths.
+- **Tests:** what `lib.runTests` takes: a set with `testX = { expr = …; expected = …; }`, in a file that
+  imports `./main.nix`.
+- **Libraries:** [Nix libraries, published ones and your own](nix.md#nix).
+- **Limits:** nothing is built or fetched, there is no Git, and of nixpkgs there is `lib` alone, without the
+  packages. An evaluation has 60 seconds and 2 GB of memory.
+- **Download:** 2.2 MB.
+
+<a id="shell"></a>
+### Shell
+
+`shell`, `bash`, `sh` · Bashkit 0.25.0
+
+Bashkit runs scripts in Bash's language, with the usual text tools: `grep`, `sed`, `awk`, `sort`, `find`,
+`xargs`, `jq` and more. It is a reimplementation in Rust, not GNU Bash itself. The files that a script leaves
+are shown.
+
+- **Editor:** ShellCheck 0.12.0: its findings and its fixes; hover from each command's own help; completion of
+  commands and of the script's functions and variables, and their definitions.
+- **Outputs:** Output; ShellCheck, its findings as a list.
+- **Input:** `read`; arguments in `$1`, `$@`.
+- **Files:** a script finds them in its directory, and can `source` one.
+- **Limits:** files are in memory, and there is no network.
+- **Download:** 3.4 MB.
+
+<a id="sql"></a>
+### SQL
+
+`sql`, `sqlite` · SQLite 3.55.0
+
+SQLite's own WebAssembly build, with FTS5, R-tree and exact 64-bit integers. A run executes the script in a new
+database in memory and shows each query's result as a table.
+
+- **Editor:** SQLite's own parser, with each error at the token that SQLite names; hover, completion and
+  definitions from the tables that the script creates.
+- **Outputs:** Output; Schema.
+- **Libraries:** [databases of your own](nix.md#sql), to give the reader a table to query.
+- **Limits:** what the program `sqlite3` adds, such as `.tables` or `generate_series`, is not here.
+- **Download:** 0.44 MB.
+
+## Assembly and compiler languages
+
+Each of the assembly languages shows the registers, the flags where the processor has them, and the memory that
+the program wrote. The tests of an exercise [have a form of their own](#tests-of-an-assembly-program).
+
+<a id="arm64"></a>
+### ARM assembly (A64)
+
+`arm64`, `aarch64`, `a64`, `asim` · LLVM 23.1.8, ASim 2026-06-10
+
+LLVM's assembler, and ASim, a simulator made for teaching. They have the integer instructions, loads, stores and
+branches of A64, a console for text and keys, and Linux's calls `read`, `write` and `exit`.
+
+- **Editor:** LLVM's assembler: errors; hover and completion for instructions, directives, registers and the
+  program's names; definitions.
+- **Outputs:** Output; Registers; Memory; Steps, the first thousand, each with what it changed; Machine code,
+  beside its lines.
+- **Input:** Linux's `read`, for a line; `mrs x0, console`, for a key. A program can also wait for a line from
+  the reader. A program gets no arguments.
+- **Tests:** a line for each thing that the program leaves, such as `x0 = 9`.
+- **Limits:** no floating point, vectors or atomics.
+- **Download:** 1.0 MB.
+
+<a id="mips"></a>
+### MIPS assembly
+
+`mips`, `mips32`, `mars` · MARS 4.5, 2026-11-10
+
+MARS, a simulator made for teaching: MIPS32 with its pseudo-instructions and floating point, in single and
+double precision. `.set noreorder` gives branches their delay slots.
+
+- **Editor:** MARS's own assembler: errors; hover and completion for instructions, directives, registers, system
+  calls and the program's names; definitions.
+- **Outputs:** Output; Registers; Memory; Steps, the first thousand, each with what it changed; Machine code,
+  beside its lines.
+- **Input:** system calls, for a number, a character, a line or bytes. The number of arguments is in `$a0`,
+  the address of their list in `$a1`. A program can also wait for a line from the reader.
+- **Tests:** a line for each thing that the program leaves, such as `$t0 = 9`.
+- **Limits:** no files and no display.
+- **Download:** 0.21 MB.
+
+<a id="riscv"></a>
+### RISC-V assembly
+
+`riscv`, `rv32`, `rv64`, `rars` · RARS 1.6, 2026-11-10
+
+RARS, a simulator made for teaching: RV32, or RV64 if the program says `.attribute arch, "rv64gc"`, with
+multiplication, atomics, floating point and the common bit instructions.
+
+- **Editor:** RARS's own assembler: errors; hover and completion for instructions, directives, registers, system
+  calls and the program's names; definitions.
+- **Outputs:** Output; Registers; Memory; Steps, the first thousand, each with what it changed; Machine code,
+  beside its lines.
+- **Input:** system calls, for a number, a character, a line or bytes. The number of arguments is in `a0`, the
+  address of their list in `a1`. A program can also wait for a line from the reader.
+- **Tests:** a line for each thing that the program leaves, such as `a0 = 9`.
+- **Limits:** no files, no display and no interrupts.
+- **Download:** 0.25 MB.
+
+<a id="x86-64"></a>
+### x86-64 assembly (NASM)
+
+`x86-64`, `nasm`, `asm`, `amd64`, `x64` · NASM 3.02, Blink 5d4016b
+
+NASM assembles a program for Linux, and the emulator Blink runs it: the instructions up to AVX2, and Linux's
+calls for input, output, memory and time, with files in memory. A fault comes with its line and its reason.
+
+- **Editor:** NASM itself: errors; hover and completion of 945 instructions, the directives, the registers and
+  the program's names; definitions.
+- **Outputs:** Output; Registers; Memory; Machine code, beside its lines.
+- **Input:** the system call `read`. The arguments are on the stack, the first at `[rsp + 16]`. A program can
+  also wait for a line from the reader.
+- **Tests:** a line for each thing that the program leaves, such as `rax = 9`.
+- **Limits:** no MMX, AES or SHA instructions, no threads, no other process and no network.
+- **Download:** 0.62 MB.
+
+<a id="x86-64-gas"></a>
+### x86-64 assembly (GNU syntax)
+
+`x86-64-gas`, `gas`, `att` · LLVM 23.1.8, Blink 5d4016b
+
+As [with NASM](#x86-64), but in the syntax that gcc and clang write, and assembled by LLVM. The operands are in
+AT&T's order or, after `.intel_syntax noprefix`, in Intel's. A text with `main` in place of `_start` runs too.
+
+- **Editor:** as with NASM, with the errors of LLVM's assembler.
+- **Outputs:** Output; Registers; Memory; Machine code, beside its lines.
+- **Input:** as with NASM. A program can also wait for a line from the reader.
+- **Tests:** as with NASM.
+- **Limits:** as with NASM.
+- **Download:** 1.1 MB.
+
+<a id="llvm-ir"></a>
+### LLVM IR
+
+`llvm-ir`, `llvm` · 23.1.8
+
+The intermediate language that clang, rustc and others compile to. A run compiles the text to WebAssembly with a C
+library. LLVM's own interpreter runs the same program step by step, and stops at most undefined behaviour.
+
+- **Editor:** LLVM's own reader, verifier and lint: errors and warnings with quick fixes; hover from LLVM's
+  language reference; completion, definitions and references.
+- **Outputs:** Output; Interpreter; Passes, the text after passes of the reader's choice (`opt`); Optimized, after
+  a whole optimization; Control flow, that of each function; WebAssembly.
+- **Input:** `@getchar`, and in a compiled run also `@scanf` and the others of C; arguments in the `argv` of
+  `@main`. A compiled run can also wait for a line from the reader, with [JSPI](#browsers-and-phones). The
+  interpreter cannot.
+- **Tests:** a line for each variable that the program leaves, such as `@total = 9`.
+- **Limits:** a text with pointers of 64 bits runs from Chrome 133, Firefox 134 and Safari 27.3 on. The interpreter
+  has 17 functions of the C library, such as `printf` and `malloc`, but not `scanf`.
+- **Download:** 14.8 MB, 0.9 MB of it for the editor, and 0.5 MB more for a text with pointers of 64 bits.
+
+<a id="wat"></a>
+### WebAssembly
+
+`wat`, `wasm`, `webassembly` · 3.0
+
+The browser's own engine runs a module written in the text format. A run shows what it prints, then what its
+functions return, as a table. A trap comes with its instruction. A module can import `"console" "log"`, which
+prints its arguments, and `"console" "write"`, which prints text from the exported memory by its offset and
+length.
+
+- **Editor:** wasm-tools: syntax and type errors; hover and completion of every instruction, from the standard's
+  index, and of the module's names; definitions.
+- **Outputs:** Output; Binary, byte by byte, linked to the text.
+- **Input:** no standard input. The arguments are a call of an exported function, such as `fib 10`. Without them
+  a run calls `main`, else `_start`, else every exported function that takes no arguments.
+- **Download:** 0.32 MB.
+
+### Tests of an assembly program
+
+The assembly languages and LLVM IR share a form for the tests of an exercise. The program runs once, without
+input, and each line is a test of what it leaves:
+
+```text
+a0 = 9                      # the ninth: a comment behind a line is the test's name
+a1 = 0xff                   # also 0b1010, 'c' and -3
+fa0 = 0.33                  # a number with a point is compared to the places it has
+$f2:8 = 0.25                # a double in MIPS, which fills two registers: 8 bytes
+table = 3, 1, 4             # the numbers from a label on, which fill the room up to the next label
+bytes:1 = 1, 2, 3           # each of 1 byte (or 2, 4, 8), where they do not fill that room
+greeting = "Hello"          # the text at a label, up to its byte 0
+output = "9\n"              # all that the program printed; blank space at its end does not count
+exit = 0                    # its exit status
+```
+
+A register has any of its names. One of whole numbers takes no number with a point. In LLVM IR a line names a
+variable, `@total = 9`.
+
+## Logic programming and solvers
+
+<a id="clingo"></a>
+### Clingo
+
+`clingo`, `asp`, `gringo`, `clasp` · 5.8.3
+
+clingo, for answer set programming, built to WebAssembly.
+
+- **Editor:** clingo reads the program: its own syntax errors and unsafe variables; hover, completion and
+  definitions of the program's predicates and of clingo's directives.
+- **Outputs:** Output, the command's text; Answer sets, each as a table; Optimization, the way to an optimum;
+  Statistics; Ground program.
+- **Input:** a second file of facts and rules; the arguments are clingo's options, such as `0` for all answer
+  sets.
+- **Limits:** one thread, 1 GB of memory, and 60 seconds unless `--time-limit` says otherwise. A search that
+  reaches its limit shows the best found. `#script` takes Lua, not Python, and `#include` finds only
+  `<incmode>`.
+- **Download:** 0.7 MB.
+
+<a id="egglog"></a>
+### egglog
+
+`egglog`, `egg` · 3.0.0
+
+egglog with the experimental extensions of its project, built to WebAssembly. A run shows each command's answer
+and a verdict for each `check` and `fail`.
+
+- **Editor:** egglog's own parser and type checker: errors and warnings; hover with types and documentation,
+  completion and definitions.
+- **Outputs:** Output; E-graph, drawn.
+- **Download:** 0.7 MB.
+
+<a id="elpi"></a>
+### Elpi
+
+`elpi` · 4.1.3
+
+Elpi, a λProlog with constraints. A run answers `main`, then every query that is written as a comment,
+`% ?- goal.`, in a table with the constraints that are left.
+
+- **Editor:** elpi-lsp, Elpi's own language server: syntax, type and determinacy errors, types on hover,
+  definitions, and completion of the builtins and the program's names. A program that accumulates a file of the
+  page is checked in full only on Run.
+- **Outputs:** Output.
+- **Input:** `std_in`; arguments in the list of strings that `main` takes.
+- **Files:** `accumulate family.` for `family.elpi`; `open_in "title.txt" S` for any file.
+- **Limits:** a program writes no files and runs no command.
+- **Download:** 0.52 MB.
+
+<a id="minizinc"></a>
+### MiniZinc
+
+`minizinc`, `mzn` · 2.11.1
+
+MiniZinc with the solvers Gecode, Chuffed, HiGHS and Cbc, built to WebAssembly.
+
+- **Editor:** MiniZinc reads the model: its own syntax and type errors; hover from the standard library's
+  documentation, completion and definitions.
+- **Outputs:** Output, the command's text; Solution, each as a table; Optimization, the way to an optimum;
+  Statistics; Flat model.
+- **Input:** the model's data, in MiniZinc's notation or as JSON; the arguments are MiniZinc's options, such as
+  `--solver chuffed` or `-a`.
+- **Limits:** one thread, 2 GB of memory, and 60 seconds unless `--time-limit` says otherwise. A search that
+  reaches its limit shows the best found.
+- **Download:** 4 MB.
+
+<a id="prolog"></a>
+### Prolog
+
+`prolog`, `swipl` · SWI-Prolog 11.0.3
+
+SWI-Prolog, built to WebAssembly, with clpfd, CHR, tabling, `library(pcre)` and `library(unicode)`. A run answers
+every query that is written `?- Goal.`, as a table.
+
+- **Editor:** the same system loads the program: syntax errors, variables used once, unknown procedures; hover,
+  completion and definitions.
+- **Outputs:** Output; Proof, a proof tree.
+- **Input:** `read/1`; arguments in the flag `argv`.
+- **Tests:** plunit: `test(Name, Answer == Expected) :- …` between `begin_tests` and `end_tests`.
+- **Libraries:** [packs and modules of your own](nix.md#prolog).
+- **Download:** 2.1 MB.
+
+<a id="smtlib"></a>
+### SMT-LIB
+
+`smtlib`, `smt`, `smt2`, `z3` · Z3 5.5.0
+
+The solver Z3, built to WebAssembly. A run shows each answer at its command.
+
+- **Editor:** Z3 reads the script and solves nothing: its own syntax and sort errors, each declared name with its
+  sort on hover, completion of commands, options and names, and definitions.
+- **Outputs:** Answers; Model, as a table; Unsat core, with what it asserts; Proof.
+- **Limits:** one thread. A `check-sat` that takes 20 seconds answers `unknown`, with the reason. There is no
+  `include`.
+- **Download:** 3.8 MB.
+
+## Proof assistants
+
+<a id="abella"></a>
+### Abella
+
+`abella`, `thm` · 2.1.0.2
+
+Abella, a proof assistant for languages with binders. The reader steps through a proof: a command on or back, or to
+the cursor.
+
+- **Editor:** Abella itself: the command that fails, hover, and completion of names, commands and tactics.
+- **Outputs:** Goals, where the proof stands or at the cursor; Output, the answers of `Query` and what `Show`
+  prints; Theorems, as a table.
+- **Files:** `Specification "paths".` takes `paths.sig` and `paths.mod`. The specifications of Abella's own
+  examples are there by name.
+- **Download:** 0.19 MB.
+
+<a id="agda"></a>
+### Agda
+
+`agda` · 2.9.0
+
+Agda, built to WebAssembly, with part of its standard library, version 2.4.1. Check checks the module.
+Where the browser has [JSPI](#browsers-and-phones), Agda stays loaded between checks, so a mistake is marked in under a second.
+Elsewhere each check starts Agda anew, which takes some seconds.
+
+- **Editor:** Agda itself: errors, types and completion.
+- **Outputs:** Check; Goals, a hole's goal and context after a check, each name with its type and where it is
+  bound; Normal form, of an expression.
+- **Libraries:** [other modules of the standard library, or none](nix.md#agda).
+- **Limits:** no stepping, because Agda checks a module whole.
+- **Download:** 6.5 MB, and 16.2 MB more for a text that imports the standard library.
+
+<a id="lean"></a>
+### Lean 4
+
+`lean`, `lean4` · 4.37.1
+
+Lean's own server, with Lean's libraries `Init`, `Std` and `Lean`. **It runs on a server that your site operates**,
+because every build of it for browsers needs threads. See [nix.md](nix.md#lean-and-rocq-on-a-server-of-yours).
+
+- **Editor:** everything that Lean's server offers, errors, hover and completion among them.
+- **Outputs:** Goals, those at the cursor, each subexpression with its type and docstring; Output, the messages
+  of the text, and what `main` prints, which runs in a process of its own.
+- **Input:** `IO.getStdin`; arguments in the `List String` of `main`.
+- **Tests:** `theorem name : statement := sorry`. The reader's theorem of that name must be proved, without
+  `sorry` or an axiom that the page does not allow. A definition that the tests repeat must be written as the
+  reader's is; one that only computes to the same does not do.
+- **Libraries:** [Lean packages and modules of your own](nix.md#lean).
+- **Limits:** no Mathlib, unless your site adds it.
+- **Download:** none for the engine. It takes 3.6 GiB on your server.
+
+<a id="rocq"></a>
+### Rocq
+
+`rocq`, `coq`, `v` · 9.1.0, coq-lsp 0.2.4
+
+Rocq, formerly Coq, with its Standard Library, in the WebAssembly build of coq-lsp. The reader steps through a proof:
+a sentence on or back, or to the cursor. The lines that are still being checked are marked.
+
+- **Editor:** coq-lsp: errors, hover and completion.
+- **Outputs:** Goals, where the proof stands or at the cursor, each name with its detail; Output, the messages of
+  `Compute`, `Check` and `Print`.
+- **Tests:** `Theorem name : statement. Admitted.` The reader's theorem of that name must be proved, without
+  `Admitted` or an axiom that the page does not allow. Its statement must compute to the page's.
+- **Libraries:** [libraries without an OCaml plugin, and theories of your own](nix.md#rocq).
+- **Limits:** `Timeout` sets no limit. There is no MathComp: take [the next entry](#rocq-server) for that.
+- **Download:** 14.2 MB, and 24.7 MB more at the first `Require`.
+
+<a id="rocq-server"></a>
+### Rocq with MathComp
+
+`rocq-server`, `mathcomp` · 9.3.1
+
+The newest Rocq with the Standard Library and the Mathematical Components library 2.6.0. **It runs on a server that
+your site operates.** See [nix.md](nix.md#lean-and-rocq-on-a-server-of-yours).
+
+- **Editor:** rocq-lsp, with what the browser's [Rocq](#rocq) has.
+- **Outputs:** Goals; Output. Both are as in the browser's Rocq, and so is stepping.
+- **Tests:** as for the browser's Rocq.
+- **Libraries:** [libraries, those with OCaml plugins too, and theories of your own](nix.md#rocq).
+- **Download:** none for the engine. It takes 0.8 GiB on your server.
+
+<a id="rzk"></a>
+### Rzk
+
+`rzk` · 0.11.6
+
+Rzk, a proof assistant for synthetic ∞-categories, built to WebAssembly. Check checks the file and answers each
+`#compute`.
+
+- **Editor:** Rzk's own language server: errors and holes, hover with types, completion, definitions, references
+  and formatting.
+- **Outputs:** Check; Goals, a hole's goal and context; Diagrams, of what maps from a cube.
+- **Download:** 1.9 MB.
+
+<a id="twelf"></a>
+### Twelf
+
+`twelf`, `elf` · 1.7.1+
+
+Twelf, an implementation of the logical framework LF, with the changes made since version 1.7.1 (commit
+`4224d07`).
+
+- **Editor:** Twelf's own check, without its searches: errors, hover with types, completion and definitions.
+- **Outputs:** Check, the declarations with the types that Twelf reconstructed; Answers, those of the queries;
+  Theorems, what it proved: modes, worlds, termination, coverage and totality.
+- **Download:** 0.8 MB.
+
+## Logic and λ-calculus
+
+Five packages of one project, [deduxit](https://github.com/deduxit), each for a family of logics. A line in the code
+chooses another member of the family, such as `% fragment: minimal`.
+
+<a id="logic"></a>
+### Logic
+
+`logic`, `fol` · deduxit 0.9.0
+
+Classical, intuitionistic and minimal logic, propositional and first-order, with equality.
+
+- **Editor:** parse errors; hover and completion for connectives and fragments.
+- **Outputs:** Verdict; Proof, a tree; Countermodel; Step by step, where the reader builds the proof; Truth table;
+  Tableau; Drawing; Export.
+- **Download:** 2.1 MB.
+
+<a id="linear-logic"></a>
+### Linear logic
+
+`linear-logic`, `ll` · deduxit 0.9.0
+
+Classical, intuitionistic and affine linear logic, Mix, cyclic linear logic and the Lambek calculus,
+propositional and first-order.
+
+- **Editor:** parse errors; hover and completion for connectives and fragments.
+- **Outputs:** Verdict; Proof, a tree; Step by step; Proof net; λ-term; Drawing; Export.
+- **Download:** 2.1 MB.
+
+<a id="modal-logic"></a>
+### Modal logic
+
+`modal-logic`, `modal` · deduxit 0.9.0
+
+The systems K to S5.
+
+- **Editor:** parse errors; hover and completion for connectives and fragments.
+- **Outputs:** Verdict; Proof, a derivation in a labelled calculus; Countermodel, a Kripke model; Drawing; Export.
+- **Download:** 2.1 MB.
+
+<a id="lambda"></a>
+### λ-calculus
+
+`lambda`, `lambda-calculus` · deduxit 0.9.0
+
+Untyped, simply typed and System F terms.
+
+- **Editor:** parse and type errors.
+- **Outputs:** Result, the type and the normal form, or the terms of a type; Countermodel; Reduction, step by
+  step; Typing, the derivation; Drawing; Export.
+- **Download:** 2.1 MB.
+
+<a id="calculus"></a>
+### Calculi
+
+`calculus`, `nd` · deduxit 0.9.0
+
+Calculi that are given as files of rules: natural deduction, LK, LJ, LM and LL.
+
+- **Editor:** parse errors.
+- **Outputs:** Verdict; Proof, a tree; Step by step; Drawing; Fitch proof; Export.
+- **Download:** 2.1 MB.
+
+## Input, files, sessions and tests
+
+The examples are in Python. Each goes into a page as it stands, once the page
+[loads the elements](../README.md#use-them-on-a-site). Another language is another word in `language="…"`.
+Paidia's [examples](https://github.com/paidia-dev/paidia/blob/main/docs/examples.md) are whole pages to copy, by use.
+
+### Input
+
+A page shows fields for the input and the arguments when the playground has the attribute
+[`inputs`](https://github.com/paidia-dev/paidia/blob/main/docs/playgrounds.md#input). This one has a field for the
+standard input, with a name in it:
+
+```html
+<paidia-playground language="python" inputs="stdin">
+  <pre><code>name = input()
+print("Hello,", name)</code></pre>
+  <template data-stdin>Ada</template>
+</paidia-playground>
+```
+
+- In a language marked under "Asks" in [the comparison](#compare-the-languages), a program takes a line from the reader
+  while it runs, if the page and the reader gave no input.
+- Where it says "with JSPI" there and the browser has none, a page with the field says that the input must be typed
+  before Run. A page without the field says that the program runs without input.
+- A program in any other language reads what was given before Run. If nothing was given, BQN, ClojureScript, Dart,
+  Elpi, Forth, Haskell, Idris 2, JavaScript, Logo, Lua, OCaml, OxCaml, PHP, Prolog, R and TypeScript say at the
+  first read that the program runs without input.
+
+### Files
+
+A page puts [files beside the code](https://github.com/paidia-dev/paidia/blob/main/docs/playgrounds.md#files-beside-the-code),
+which the reader can open there. The playground needs the attribute `notes` for them:
+
+```html
+<paidia-playground language="python" notes>
+  <pre><code>import csv
+
+for row in csv.DictReader(open("stock.csv")):
+    print(row["fruit"], row["count"])</code></pre>
+  <template data-file="stock.csv">fruit,count
+apples,3
+pears,5
+</template>
+</paidia-playground>
+```
+
+What is wrong in such a file is said in the code, where it names the file. A
+file with the code's own name (`main.py`) is not read. The editor reads the files too, except in Nix and Elpi.
+
+### Sessions
+
+Playgrounds that name one session
+[share what they define](https://github.com/paidia-dev/paidia/blob/main/docs/playgrounds.md#cells-that-build-on-earlier-cells),
+as the cells of a notebook do. Here the second knows `prices` once the reader has run the first:
+
+```html
+<paidia-playground language="python" session="shop">
+  <pre><code>prices = [3, 5, 8]</code></pre>
+</paidia-playground>
+<paidia-playground language="python" session="shop">
+  <pre><code>sum(prices)</code></pre>
+</paidia-playground>
+```
+
+The page `/notebook/` of the site of examples shows it.
+
+### Tests
+
+An [exercise](https://github.com/paidia-dev/paidia/blob/main/docs/playgrounds.md#exercises) has hidden tests, and Check
+gives a verdict for each:
+
+```html
+<paidia-playground language="python">
+  <pre><code>def double(x):
+    return 0</code></pre>
+  <template data-tests>
+def test_double():
+    assert double(2) == 4
+  </template>
+</paidia-playground>
+```
+
+You write the tests as others who use the language write theirs. A failure says what was expected and what came. A test
+that raises an error fails, and the others still run. What a program prints during a check is not shown, and is never
+taken for a verdict.
+
+## In the reader's language
+
+On a page in one of Paidia's 27 languages besides English, each package shows the titles of its tabs and options
+in that language: "Ausgabe" for "Output" on a German page. The names of its examples, and what a program or a
+compiler prints, stay as they are. A site can
+[give other titles](https://github.com/paidia-dev/paidia/blob/main/docs/styling.md#titles-of-tabs-options-and-examples).
+
+## Compare the languages
+
+Under "Asks" stands whether a program can stop and wait for a line from the reader. A language that is not marked
+under Files works on one file. Lean and Rocq with MathComp need a server of your site.
+
+<!-- compare: checks.docs-languages holds this table equal to the packages' manifests -->
+| Language | Input | Arguments | Asks | Files | Tests | Session |
+|---|---|---|---|---|---|---|
+| [Abella](#abella) | | | | yes | | |
+| [Agda](#agda) | | | | | | |
+| [ARM assembly (A64)](#arm64) | yes | | yes | | yes | |
+| [BQN](#bqn) | yes | yes | | | | |
+| [C](#c) | yes | yes | with JSPI | yes | | |
+| [C#](#csharp) | yes | yes | | | | |
+| [C++](#cpp) | yes | yes | with JSPI | yes | | |
+| [Calculi](#calculus) | | | | | | |
+| [Clingo](#clingo) | yes | yes | | | | |
+| [ClojureScript](#clojurescript) | yes | yes | | | yes | |
+| [Common Lisp](#common-lisp) | yes | yes | yes | | | |
+| [CSS](#css) | | | | yes | | |
+| [Dart](#dart) | yes | yes | | | | |
+| [Effekt](#effekt) | | | | | | |
+| [egglog](#egglog) | | | | | | |
+| [Elixir](#elixir) | yes | yes | yes | | yes | |
+| [Elpi](#elpi) | yes | yes | | yes | | |
+| [Erlang](#erlang) | yes | yes | yes | | yes | |
+| [F#](#fsharp) | yes | yes | | | | |
+| [Forth](#forth) | yes | | | | | |
+| [Fortran](#fortran) | yes | yes | with JSPI | | | |
+| [Gleam](#gleam) | | | | | yes | |
+| [Go](#go) | yes | yes | yes | | yes | |
+| [Haskell](#haskell) | yes | yes | | yes | yes | |
+| [HTML](#html) | | | | yes | | |
+| [Idris 2](#idris2) | yes | yes | | | | |
+| [Java](#java) | yes | yes | yes | yes | yes | |
+| [JavaScript](#javascript) | yes | yes | | yes | yes | |
+| [jq](#jq) | yes | yes | | | | |
+| [Koka](#koka) | | | | | | |
+| [Lean 4](#lean) | yes | yes | | | yes | |
+| [Linear logic](#linear-logic) | | | | | | |
+| [LLVM IR](#llvm-ir) | yes | yes | with JSPI | | yes | |
+| [Logic](#logic) | | | | | | |
+| [Logo](#logo) | yes | | | | | |
+| [Lua](#lua) | yes | yes | | | | |
+| [MiniZinc](#minizinc) | yes | yes | | | | |
+| [MIPS assembly](#mips) | yes | yes | yes | | yes | |
+| [Modal logic](#modal-logic) | | | | | | |
+| [Nix](#nix) | yes | yes | | yes | yes | |
+| [OCaml](#ocaml) | yes | yes | | | yes | yes |
+| [OxCaml](#oxcaml) | yes | yes | | | yes | yes |
+| [PHP](#php) | yes | yes | | | | |
+| [Prolog](#prolog) | yes | yes | | | yes | |
+| [Python](#python) | yes | yes | with JSPI | yes | yes | yes |
+| [R](#r) | yes | yes | | yes | | |
+| [RISC-V assembly](#riscv) | yes | yes | yes | | yes | |
+| [Rocq](#rocq) | | | | | yes | |
+| [Rocq with MathComp](#rocq-server) | | | | | yes | |
+| [Ruby](#ruby) | yes | yes | with JSPI | | yes | |
+| [Rust](#rust) | | | | | | |
+| [Rzk](#rzk) | | | | | | |
+| [Scala](#scala) | | yes | | | | |
+| [Scheme](#scheme) | yes | yes | | | yes | |
+| [Shell](#shell) | yes | yes | | yes | | |
+| [SMT-LIB](#smtlib) | | | | | | |
+| [SQL](#sql) | | | | | | |
+| [Standard ML](#sml) | | | | | | |
+| [Twelf](#twelf) | | | | | | |
+| [TypeScript](#typescript) | yes | yes | | yes | yes | |
+| [Typst](#typst) | | | | yes | | |
+| [Uiua](#uiua) | yes | yes | | | yes | |
+| [WebAssembly](#wat) | | yes | | | | |
+| [x86-64 assembly (GNU syntax)](#x86-64-gas) | yes | yes | yes | | yes | |
+| [x86-64 assembly (NASM)](#x86-64) | yes | yes | yes | | yes | |
+| [Zig](#zig) | yes | yes | with JSPI | yes | yes | |
+| [λ-calculus](#lambda) | | | | | | |
+<!-- /compare -->
