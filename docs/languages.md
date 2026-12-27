@@ -569,9 +569,9 @@ compiles `main` to Scheme, as Idris does by default.
 <a id="koka"></a>
 ### Koka
 
-`koka`, `kk` · 3.3.0-dev-2d0d6f4
+`koka`, `kk` · 3.3.0-dev-d370c01
 
-Koka's own compiler (commit `2d0d6f4` of its branch `dev`), which makes JavaScript. It warns of a function
+Koka's own compiler (commit `d370c01` of its branch `dev`), which makes JavaScript. It warns of a function
 marked `fip` or `fbip` that is not.
 
 - **Editor:** Koka's own language server: the compiler's errors and warnings, hover and completion.
@@ -579,7 +579,7 @@ marked `fip` or `fbip` that is not.
 - **Libraries:** [modules of your own](nix.md#koka-and-effekt).
 - **Limits:** a known mistake of the compiler puts wrong JavaScript in place of some self tail calls. Run
   refuses such a program, and says so.
-- **Download:** 5.6 MB.
+- **Download:** 5.7 MB.
 
 <a id="ocaml"></a>
 ### OCaml

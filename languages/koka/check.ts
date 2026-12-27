@@ -195,8 +195,14 @@ const RUNTIME: [
   [
     "a file is written",
     'import std/os/file\nimport std/os/path\n\nfun main()\n  write-text-file("a.txt".path, "x")\n',
-    "error",
-    "Koka's JavaScript backend has no `ensure-dir-err`: a playground has no files, processes or threads.\n",
+    "ok",
+    "uncaught exception: unable to create directory .: a playground has no files\n",
+  ],
+  [
+    "a process is started",
+    'import std/os/process\n\nfun main()\n  println(run-system("ls"))\n',
+    "ok",
+    "uncaught exception: a playground has no processes\n",
   ],
   [
     "an external of the reader's own without JavaScript",

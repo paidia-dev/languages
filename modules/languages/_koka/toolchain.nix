@@ -7,7 +7,11 @@
   pkgs,
 }:
 rec {
-  ghcWasm = pkgs.callPackage "${inputs.ghc-wasm-meta}/pkgs/wasm32-wasi-ghc.nix" { flavour = "9.12"; };
+  ghcWasm = pkgs.callPackage "${inputs.ghc-wasm-meta}/pkgs/wasm32-wasi-ghc.nix" {
+    flavour = "9.12";
+    # Its own default, `nodejs_latest', may be an alpha, whose npm nixpkgs' hooks cannot read.
+    nodejs_latest = pkgs.nodejs_26;
+  };
   cabal = pkgs.callPackage "${inputs.ghc-wasm-meta}/pkgs/cabal.nix" { };
   binaryen = pkgs.callPackage "${inputs.ghc-wasm-meta}/pkgs/binaryen.nix" { };
 

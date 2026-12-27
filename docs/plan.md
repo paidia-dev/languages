@@ -5717,6 +5717,18 @@ with a library whose notice was missing, and most of those with a `license` that
 - **Koka's columns are UTF-16 units**, in the compiler and in the language server (`_koka/columns.patch`, one
   function), where `koka` counts bytes. The layout of a program compares columns, so the two must count alike,
   and a line that is lined up behind `"é") {` is read as it looks. `koka` refuses such a line.
+  - **Amended 2026-12-27.** Koka is at `d370c01`, the head of `dev`, built by the same GHC; the release 3.2.9 has no
+    compiler for the browser. `std/data/imap` and `std/data/iset`, maps and sets with integers as keys, were
+    empty before. `std/os/task` runs, one task after another, and `std/core/bslice` can be imported. `show` writes a
+    `float64` as the shortest text that reads back as the same number: `0.1 + 0.2` is `0.30000000000000004`,
+    where it was `0.3`. The guards of a match must have one type.
+  - The compiler still makes wrong JavaScript of some self tail calls, so a run still refuses them. A few more
+    programs have one now: a call behind the last guard of a match becomes a loop too, and one that swaps two
+    parameters there ran before and is refused (Koka's test `cgen/specialize/branch.kk`). Of Koka's 258
+    test programs this is the only one that was right before and is not now; nine others became right.
+  - Every external of the library has JavaScript now: `_koka/library.patch` gives it to the two of
+    `std/os/process`. So a program that starts a process or writes a file gets an exception, which it can
+    handle, with the sentence that a playground has none.
 - **Haskell's completion works while a line is written.** GHC gives no names for a module that does not parse.
   The worker puts `()` in place of the word at the cursor, then leaves out the declarations where GHC's errors
   are, at last all but the imports (`languages/haskell/completing.ts`). After `M.` it offers what `M` names

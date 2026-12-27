@@ -7,7 +7,7 @@
 -export var _print = function(s) { _trace(s); };
 +export var _print = function(s) { console.log(s); };
  
- if (typeof console !== undefined && typeof console.log === "function") {
+ if (typeof console !== 'undefined' && typeof console.log === "function") {
    _trace = function(s) {
 -    console.log(s);
 +    console.error(s);
@@ -50,6 +50,21 @@
    }
    else {
      random_strong = false;
+--- a/lib/std/os/dir-inline.js
++++ b/lib/std/os/dir-inline.js
+@@ -5,11 +5,8 @@
+   terms of the Apache License, Version 2.0. A copy of the License can be
+   found in the LICENSE file at the root of this distribution.
+ ---------------------------------------------------------------------------*/
+-const _fs_module = ($std_core.host()=="node" ? await import("fs") : null);
+-
+ function _fs() {
+-  if (_fs_module==null) throw new Error("directory operations are only supported on node");
+-  return _fs_module;
++  throw new Error("a playground has no files");
+ }
+ 
+ function _fs_error( action ) {
 --- a/lib/std/os/file-inline.js
 +++ b/lib/std/os/file-inline.js
 @@ -35,12 +35,7 @@
@@ -58,14 +73,28 @@
  else {
 -  // TODO: write to local storage on the browser?
 -  _read_text_file_error = function( path ) {
--    return $std_core.Ok( "" );
+-    return $std_core_types.Ok( "" );
 +  _read_text_file_error = _write_text_file_error = function() {
 +    return $std_core_exn._error_from_exception(new Error("a playground has no files"));
    };
 -
 -  _write_text_file_error = function( path, content ) {
--    return $std_core.Ok( $std_core_types._Unit_ );
+-    return $std_core_types.Ok( $std_core_types.Unit );
 -  }
+ }
+--- a/lib/std/os/process.kk
++++ b/lib/std/os/process.kk
+@@ -19,9 +19,11 @@
+ // Run a command in the shell and return its output as a string.
+ pub extern run-system-read( cmd : string ) : io error<string> {
+   c "kk_os_run_command_error"
++  js inline "$std_core_exn._error_from_exception(new Error('a playground has no processes'))"
+ }
+ 
+ // Run a command in the shell
+ pub extern run-system( cmd : string ) : io int {
+   c "kk_os_run_system_prim"
++  js inline "(() => { throw new Error('a playground has no processes') })()"
  }
 --- a/lib/std/os/readline-inline.js
 +++ b/lib/std/os/readline-inline.js

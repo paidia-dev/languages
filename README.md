@@ -61,7 +61,7 @@ current Chrome, Edge, Firefox and Safari unless the last column says otherwise.
 | [Java](docs/languages.md#java) | `java` | javac 25 and TeaVM | 4.3 MB | No thread pools or virtual threads |
 | [JavaScript](docs/languages.md#javascript) | `javascript` | The browser's engine | 1.2 MB | No DOM |
 | [jq](docs/languages.md#jq) | `jq` | jq | 0.3 MB | The code is the filter |
-| [Koka](docs/languages.md#koka) | `koka` | Koka's own compiler | 5.6 MB | No input |
+| [Koka](docs/languages.md#koka) | `koka` | Koka's own compiler | 5.7 MB | No input |
 | [Lean 4](docs/languages.md#lean) | `lean` | Lean's own server | none | **Needs a server of your site** |
 | [Linear logic](docs/languages.md#linear-logic) | `linear-logic` | deduxit | 2.1 MB | Proofs and proof nets |
 | [LLVM IR](docs/languages.md#llvm-ir) | `llvm-ir` | LLVM, compiled and interpreted | 14.8 MB | 64-bit text needs a newer browser |

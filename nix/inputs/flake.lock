@@ -232,17 +232,17 @@
     "koka-dev": {
       "flake": false,
       "locked": {
-        "lastModified": 1795651656,
-        "narHash": "sha256-S+zCo1mAwo3GilPq2+al8r6fTibQICM87BxNIYoTSQM=",
+        "lastModified": 1797710065,
+        "narHash": "sha256-ekFZw9ufSIs03z7u6fRtwCoREtybXDe7dYMJAeW7xfU=",
         "owner": "koka-lang",
         "repo": "koka",
-        "rev": "2d0d6f485107f4d0ff46e72b03ff3289220a316b",
+        "rev": "d370c014eb875fa8c6aaf269a6eedf6fbb21b6d2",
         "type": "github"
       },
       "original": {
         "owner": "koka-lang",
         "repo": "koka",
-        "rev": "2d0d6f485107f4d0ff46e72b03ff3289220a316b",
+        "rev": "d370c014eb875fa8c6aaf269a6eedf6fbb21b6d2",
         "type": "github"
       }
     },

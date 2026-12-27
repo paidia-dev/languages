@@ -277,15 +277,6 @@ export class Modules {
     );
   }
 
-  /** Whether one of `modules` that is not the standard library's calls the external `name`, which has no JavaScript. */
-  lacks(modules: Map<string, Uint8Array>, name: string): boolean {
-    const call = `kk_unsupported_external("${name}")`;
-    return [...modules].some(
-      ([file, source]) =>
-        file.endsWith(".mjs") && !this.#library.has(file) && decoder.decode(source).includes(call),
-    );
-  }
-
   /** Evaluates the module `entry` of `modules` (file name to source) and what it imports. */
   async evaluate(modules: Map<string, Uint8Array>, entry: string): Promise<void> {
     const load = (url: string): Promise<Record<string, unknown>> => import(/* @vite-ignore */ url);
@@ -323,26 +314,25 @@ export class Modules {
   }
 }
 
-/** The sentence for an operation that the JavaScript backend lacks, by the runtime's words. */
+/** The runtime's words for an external without JavaScript. */
 const UNSUPPORTED = /^unsupported external: (.*)$/;
 
 /**
  * What a failure of the running JavaScript says, without the generated files. A Koka program's own
  * failures (an unhandled exception, a pattern match failure) are printed by its runtime and never
- * get here; a JavaScript error does: an assertion, an operation the backend lacks, a fault of the
+ * get here; a JavaScript error does: an assertion, an external without JavaScript, a fault of the
  * generated code, or the host's limits. The JavaScript backend has known bugs (the framework's
  * docs/plan.md D23), so a TypeError or a ReferenceError gets a note that says only that.
- * `own` tells whether an external without JavaScript is one of the reader's or the site's modules.
+ * Every external of the standard library has JavaScript (modules/languages/_koka/library.patch
+ * adds it to those of `std/os/process`), so one without is the reader's or the site's own.
  */
-function runtimeFailure(error: unknown, own: (external: string) => boolean): string {
+function runtimeFailure(error: unknown): string {
   if (!(error instanceof Error) && !(error as { message?: unknown } | null)?.message)
     return String(error);
   const { name, message } = error as Error;
   const lacks = UNSUPPORTED.exec(message)?.[1];
-  if (lacks !== undefined && own(lacks))
-    return `\`${lacks}\` cannot run here: its \`extern\` declaration has no \`js\` line.`;
   if (lacks !== undefined)
-    return `Koka's JavaScript backend has no \`${lacks}\`: a playground has no files, processes or threads.`;
+    return `\`${lacks}\` cannot run here: its \`extern\` declaration has no \`js\` line.`;
   if (/call stack|too much recursion/i.test(message))
     return "The stack is exhausted: the recursion is deeper than the browser allows.";
   if (name === "TypeError" || name === "ReferenceError")
@@ -416,7 +406,7 @@ export async function run(
       messages.push({ line: Number(line), column: Number(column), severity: "error", message });
     return { ok: true, messages };
   } catch (failure) {
-    const message = runtimeFailure(failure, (external) => evaluated.lacks(modules, external));
+    const message = runtimeFailure(failure);
     print("stderr", `${message}\n`);
     // An assertion names its line.
     const line = MAIN_LINE.exec(message)?.[1];

@@ -38,7 +38,7 @@
     # koka-dev is a commit of it, named in the URL: moving it is a decision
     # (modules/languages/koka.nix says how), not an update.
     koka-dev = {
-      url = "github:koka-lang/koka/2d0d6f485107f4d0ff46e72b03ff3289220a316b";
+      url = "github:koka-lang/koka/d370c014eb875fa8c6aaf269a6eedf6fbb21b6d2";
       flake = false;
     };
 
