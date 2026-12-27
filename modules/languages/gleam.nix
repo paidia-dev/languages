@@ -76,8 +76,9 @@
 #   - gleam_stdlib 1.3.2, the Hex tarball by its hash (Hex's own checksum).
 #   - The compiler is rust-overlay's stable 1.100.1 with the wasm32 target,
 #     as the other Rust packages.
-#   - Cargo.lock starts from Gleam's own (so every crate is the version Gleam was
-#     released with) and records wasm-bindgen 0.2.130, the version nixpkgs'
+#   - Cargo.lock starts from Gleam's own, so a crate is the version Gleam was
+#     released with, but for those with a security fix since (pulldown-cmark,
+#     serde_json, url). It records wasm-bindgen 0.2.130, the version nixpkgs'
 #     wasm-bindgen-cli has; gleam-wasm-bindgen fails if they ever differ.
 #
 # The crate's directory and Gleam's source are siblings in the build (`compiler/'
