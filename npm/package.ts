@@ -183,7 +183,7 @@ the site in that one command. Then, on a page:
 </paidia-playground>
 \`\`\`
 
-[Paidia on a site](${FRAMEWORK}/blob/main/docs/sites.md) goes on from there, and
+[Putting playgrounds on a site](${FRAMEWORK}/blob/main/docs/sites.md) goes on from there, and
 [hosts](${FRAMEWORK}/blob/main/docs/hosts.md) has the headers for each web server.
 
 ## From a CDN

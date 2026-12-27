@@ -50,5 +50,5 @@ In some languages, playgrounds can share what they define, as the cells of a
   [protocol](https://github.com/paidia-dev/paidia/blob/main/docs/protocol.md).
 
 The framework's
-[Paidia on a site](https://github.com/paidia-dev/paidia/blob/main/docs/sites.md) says how to set
+[Putting playgrounds on a site](https://github.com/paidia-dev/paidia/blob/main/docs/sites.md) says how to set
 it up; this repository's README says which languages are built.
