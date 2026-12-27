@@ -1,6 +1,6 @@
 # MLton 20241230 with its own target `wasm32-wasi' (MLton's guide, RunningOnWASI): nixpkgs' MLton,
 # and beside its native runtime the same release's runtime and Basis Library built for WASI by
-# MLton's own makefile, with wasi-sdk's clang (ghc-wasm-meta's, as Haskell and Koka use it) and GMP
+# MLton's own makefile, with wasi-sdk's clang and wasmtime (ghc-wasm-meta's, as Haskell and Koka use them) and GMP
 # built for WASI. `mlton -target wasm32-wasi' then compiles a program through MLton's C code
 # generator. No patch.
 #
@@ -15,6 +15,7 @@
 let
   mlton = pkgs.mlton20241230;
   wasiSdk = pkgs.callPackage "${inputs.ghc-wasm-meta}/pkgs/wasi-sdk.nix" { };
+  wasmtime = pkgs.callPackage "${inputs.ghc-wasm-meta}/pkgs/wasmtime.nix" { };
   # The names MLton gives a cross compiler's tools: the target before each.
   cross = pkgs.symlinkJoin {
     name = "wasm32-wasi-tools";
@@ -52,7 +53,7 @@ pkgs.stdenvNoCC.mkDerivation {
     pkgs.which
     cross
     # The makefile runs a few programs built for WASI, which print the target's constants.
-    pkgs.wasmtime
+    wasmtime
   ];
   depsBuildBuild = [ pkgs.stdenv.cc ];
   dontConfigure = true;
