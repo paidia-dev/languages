@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-/** What AGENTS.md allows, as far as these packages use it. */
+/** What `.claude/rules/licences.md` allows, as far as these packages use it. */
 const ALLOWED = new Set(["MIT", "ISC", "BSD-2-Clause", "BSD-3-Clause", "CC0-1.0"]);
 
 /** Packages whose files hold another's: css-tree's data is made of mdn-data. */

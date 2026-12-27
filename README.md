@@ -378,7 +378,7 @@ the commands.
 ```bash
 tests        # unit tests
 lint         # Biome and TypeScript
-check        # every check, the gate before a commit
+check        # every check: run it before the work is done
 e2e          # the browser tests, in three browsers
 ```
 

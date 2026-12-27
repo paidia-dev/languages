@@ -4,6 +4,8 @@ paths:
   - "**/package.json"
   - "modules/languages/**"
   - "nix/inputs/**"
+  - "languages/**/*.{tmLanguage.json,patch}"
+  - "npm/licences.ts"
 ---
 
 # The licences allowed here

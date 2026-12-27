@@ -8,8 +8,8 @@ paths:
 # The agent setup of this repo
 
 Checked against code.claude.com/docs (memory, skills, settings, hooks, sub-agents) on
-2026-11-30. Recheck a mechanism against the current docs before changing it, and update the
-date.
+2026-11-30; memory, rules and best practices again on 2026-12-27. Recheck a mechanism against the current docs
+before changing it, and update the date.
 
 ## What goes where
 
@@ -50,6 +50,6 @@ Put each thing in the cheapest place that can carry it.
 
 ## Keep it current
 
-When the repo changes shape (a new package, language, check or command), update
+When the repo changes shape (a new directory, kind of check or command), update
 `AGENTS.md`, and the matching rule in the same commit. Stale guidance reads exactly
 like current guidance. `/doctor prompt-audit` lists stale or contradictory instructions.

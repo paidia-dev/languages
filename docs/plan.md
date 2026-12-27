@@ -3168,6 +3168,11 @@ target or backend that others maintain (Emscripten, wasi-sdk, js_of_ocaml, GHC's
 
 Decided by the author, 2026-12-21.
 
+**Amended 2026-12-22: four larger ones,** allowed by the author, each for what is named here and no more: the waits and
+locks of .NET on one thread (L53, about 450 lines), mends to TeaVM's class library for Java (L38, about 480), the command
+and the stand-ins around Nix's own evaluator (L44, about 890), and the checks that a Fortran program gets in Flang's own
+form (L54, about 380).
+
 ### L48. LLVM IR on LLVM's own tools (2026-12-22)
 
 One package, `llvm-ir`: a text in LLVM's intermediate language, checked as it is typed, run,

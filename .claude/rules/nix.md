@@ -2,6 +2,7 @@
 paths:
   - "flake.nix"
   - "modules/**"
+  - "nix/inputs/**"
   - ".envrc"
 ---
 
@@ -42,7 +43,8 @@ The dendritic pattern: flake-parts, one module per concern, in two parts.
 - **A manifest's `version`** is the language's own; where it is a tool's, it names the tool: `9.1.0, coq-lsp 0.2.4`,
   `Chibi-Scheme 0.12`. Readers see it on npm. The `description` ends with what is not there.
 - **A toolchain names its source** in `toolchains`, beside its version (`modules/dev/outdated.nix`): `outdated`
-  reads it. The version itself is written once.
+  reads it. In the Nix code the version is written once; README's row and the plan's section repeat it.
+- **To move a toolchain** follow `docs/guide.md`, "Move a language to a new version".
 - **Checks** are named after what they check (`unit`, `typecheck`, `lint`, `claude-hooks`).
   Every check runs in `nix flake check`.
 - **Nix sees only what jj has snapshotted.** A hook snapshots before each `nix` command; if
@@ -53,5 +55,5 @@ The dendritic pattern: flake-parts, one module per concern, in two parts.
   never read from a fetched source at evaluation time.
   `checks.all-systems-eval` evaluates every other system's derivation paths and leaves out
   only what holds OxCaml.
-- **After a change:** `nix flake check` (the dev shell's `check`), and `nix flake show` for a
+- **After a change:** build what it touches; `check` once before the work is done (AGENTS.md). `nix flake show` gives a
   quick look at the outputs.
