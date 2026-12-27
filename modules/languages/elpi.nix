@@ -25,7 +25,7 @@
 # Two, not one, so that a program that never ends restarts the runner and not
 # the editor's diagnostics.
 #
-# Pinned: Elpi 4.1.3, its release by hash (_elpi/engine.nix),
+# Pinned: Elpi, its release by version and hash (_elpi/engine.nix),
 # LGPL-2.1-or-later; the grammar is the one of its VS Code extension, elpi-lang
 # 0.5.0 (MIT), by hash. Both variants are Elpi's own web runner, compiled by
 # wasm_of_ocaml and js_of_ocaml: no threads, no network, no evaluated

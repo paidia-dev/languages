@@ -1,6 +1,6 @@
 --- a/src/API.ml
 +++ b/src/API.ml
-@@ -650,7 +650,7 @@
+@@ -651,7 +651,7 @@
     
    let map_acc f s l =
      let rec aux acc extra s = function
@@ -11,19 +11,7 @@
          aux (x :: acc) (gls :: extra) s xs
 --- a/src/runtime/runtime.ml
 +++ b/src/runtime/runtime.ml
-@@ -382,7 +382,10 @@
-     | CData d -> CData.pp f d
-     | Discard -> Fmt.fprintf f "_"
-   in
--    try aux min_prec depth0 f t with e -> Fmt.fprintf f "EXN PRINTING: %s" (Printexc.to_string e)
-+    (* a full stack is not one of these: a text that is cut would go unnoticed *)
-+    try aux min_prec depth0 f t
-+    with (ElpiError _ | Failure _ | Invalid_argument _ | Not_found | Assert_failure _) as e ->
-+      Fmt.fprintf f "EXN PRINTING: %s" (Printexc.to_string e)
- ;;
- 
- let ppterm = xppterm ~nice:false
-@@ -726,6 +729,9 @@
+@@ -730,6 +730,9 @@
    val is_flex : depth:int -> term -> uvar option
    val list_to_lp_list : term list -> term
  
@@ -32,8 +20,8 @@
 +
    val full_deref : adepth:int -> env -> depth:int -> term -> term
  
-   (* freshens all uvars (unless keep_if_outside), discards blocker status *)
-@@ -986,6 +992,23 @@
+   (* freshens all uvars but the ones whose id is at most keep_older_than
+@@ -1026,6 +1029,23 @@
    | CData _ -> true
    | Builtin(_,xs) -> List.for_all no_discard xs *)
  
@@ -57,7 +45,7 @@
  let rec move ~argsdepth (e:env) ?(oc=No) ~from ~to_ t =
  (* TODO: to disable occur_check add something like: let avoid = None in *)
   let delta = from - to_ in
-@@ -1021,10 +1044,14 @@
+@@ -1061,10 +1081,14 @@
         let l' = smart_map3 maux e depth l in
         if l == l' then x else Builtin (c,l')
      | CData _ -> x
@@ -76,7 +64,7 @@
      | Nil -> x
      | Discard when oc == No -> x
      | Discard ->
-@@ -1222,10 +1249,12 @@
+@@ -1255,10 +1279,12 @@
     | Builtin(c,xs) as orig ->
        let xs' = smart_map (aux depth) xs in
        if xs == xs' then orig else Builtin(c,xs')
@@ -93,7 +81,7 @@
     | Nil -> tt
     | Discard -> tt
     | UVar({contents = g } as r,argsno) when g != C.dummy ->
-@@ -1377,6 +1406,11 @@
+@@ -1410,6 +1436,11 @@
  
  ;;
  
@@ -102,10 +90,10 @@
 +     Some (deref_uv ~to_:depth r args)
 +  | _ -> None
 +
- let copy_heap_drop_csts ~depth ?keep_if_outside x =
-   let m : uvar IntMap.t ref =
-     match keep_if_outside with
-@@ -1407,10 +1441,7 @@
+ let copy_heap_drop_csts ~depth ?(keep_older_than=0) x =
+   let m : uvar IntMap.t ref = ref IntMap.empty in
+   let alloc_copy r =
+@@ -1437,10 +1468,7 @@
       let l' = smart_map2 maux depth l in
       if l == l' then x else Builtin (c,l')
    | CData _ -> x
@@ -117,7 +105,7 @@
    | Nil -> x
    | Discard ->
       let r = oref ~depth C.dummy in
-@@ -1683,7 +1714,7 @@
+@@ -1725,7 +1753,7 @@
  ;;
  (* exception Non_linear *)
  
@@ -126,7 +114,7 @@
    | [] -> Nil
    | x::xs -> Cons(x,list_to_lp_list xs)
  ;;
-@@ -2127,11 +2158,7 @@
+@@ -2200,11 +2228,7 @@
        let xs' = smart_map (deref d) xs in
        if x == x' && xs == xs' then orig
        else App(n, x', xs')
@@ -139,7 +127,7 @@
    | Nil as x -> x
    | Discard as x -> x
    | Arg (i,ano) when env.(i) != C.dummy ->
-@@ -2177,11 +2204,7 @@
+@@ -2250,11 +2274,7 @@
        let xs' = smart_map (shift d) xs in
        if x == x' && xs == xs' then orig
        else App(shift_db d n, x', xs')
@@ -152,7 +140,7 @@
    | Nil as x -> x
    | Discard as x -> x
    | Arg _ as x -> x
-@@ -2225,11 +2248,7 @@
+@@ -2298,11 +2318,7 @@
        let xs' = smart_map (shift d) xs in
        if x == x' && xs == xs' then orig
        else App(shift_db d n, x', xs')
@@ -165,7 +153,7 @@
    | Nil as x -> x
    | Discard as x -> x
    | Arg _ as x -> x
-@@ -3285,14 +3304,14 @@
+@@ -3358,14 +3374,14 @@
    | _ as f -> [ f ]
  ;;
  
@@ -182,7 +170,7 @@
  ;;
  
  let rec get_lambda_body ~depth = function
-@@ -3586,11 +3605,7 @@
+@@ -3659,11 +3675,7 @@
          c in
      let rec faux d = function
        | (Const _ | CData _ | Nil | Discard) as x -> x
@@ -195,7 +183,7 @@
        | App(c,x,xs) as orig ->
            let x' = faux d x in
            let xs' = smart_map (faux d) xs in
-@@ -3657,11 +3672,7 @@
+@@ -3730,11 +3742,7 @@
        | Const c when C.Map.mem c f.c2uv ->
            UVar(C.Map.find c f.c2uv,0)
        | (Const _ | CData _ | Nil | Discard) as x -> x
@@ -208,3 +196,20 @@
        | App(c,UVar(r,ano),a) when !!r != C.dummy ->
            daux d (App(c,deref_uv ~to_:d r ano,a))
        | App(c,AppUVar(r,args),a) when !!r != C.dummy ->
+--- a/webrunner/web_api.ml
++++ b/webrunner/web_api.ml
+@@ -158,6 +158,14 @@
+ 
+ (* Setup *)
+ 
++(* a full stack is an exception in JavaScript: the printer of terms would catch
++   it, and the program go on with a text that is cut. It is not always
++   Stack_overflow: js_of_ocaml tells it by a regular expression, for which a
++   full stack may have no room either *)
++let () = Setup.set_critical_exception (function
++  | Stack_overflow | Js.Js_error.Exn _ -> true
++  | _ -> false)
++
+ let setup = obj [
+   (* init({ flags, fileResolver, fileReader }) *)
+   "init", fn1 (fun options ->

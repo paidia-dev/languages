@@ -4393,6 +4393,13 @@ WebAssembly's garbage collection. Neither needs a thread, a network or evaluated
 - **Left out.** Tracing, `elpi.toml`, plugins and Elpi's tests' own quotation. A float that is
   not a number prints as `nan`, where the command has `-nan` for some.
 
+**Amended 2026-12-27.** Elpi 4.1.4. `std.findall` gives each solution variables of its own, and two kinds of
+unification problem outside the pattern fragment are an error where they failed. Elpi's printer now lets
+through the exceptions that its host declares critical, so `stack.patch` no longer changes the printer: it declares
+a full stack critical in the web runner. That is `Stack_overflow`, or an error of JavaScript's own, because
+js_of_ocaml tells a full stack by a regular expression, which may find no room either. The rest of the three
+patches is still needed: Elpi has none of it. Nothing is held back.
+
 **Both.** The runtime of a program compiled by js_of_ocaml or wasm_of_ocaml listens for the
 worker's errors for ever, which keeps the program's memory. A worker that loads it again (a run of
 Elpi, a prover whose stack was full) loads it through `languages/ocaml-script.ts`, which leaves the

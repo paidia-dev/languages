@@ -1016,7 +1016,7 @@ and a verdict for each `check` and `fail`.
 <a id="elpi"></a>
 ### Elpi
 
-`elpi` · 4.1.3
+`elpi` · 4.1.4
 
 Elpi, a λProlog with constraints. A run answers `main`, then every query that is written as a comment,
 `% ?- goal.`, in a table with the constraints that are left.
@@ -1028,7 +1028,7 @@ Elpi, a λProlog with constraints. A run answers `main`, then every query that i
 - **Input:** `std_in`; arguments in the list of strings that `main` takes.
 - **Files:** `accumulate family.` for `family.elpi`; `open_in "title.txt" S` for any file.
 - **Limits:** a program writes no files and runs no command.
-- **Download:** 0.52 MB.
+- **Download:** 0.53 MB.
 
 <a id="minizinc"></a>
 ### MiniZinc

@@ -24,18 +24,19 @@
 #                   in silence: 100000 * 100000 gave a negative number.
 #   stack.patch     a list is copied, substituted in and read in a loop: with a
 #                   call for each element std.rev filled a browser's stack at
-#                   some 2000. A full stack ends the printing of a term: its
-#                   text was cut, and the program went on with it.
+#                   some 2000. And a full stack is declared an exception that
+#                   Elpi's printer of terms must not catch: it gave a text that
+#                   was cut, and the program went on with it.
 { pkgs, root }:
 let
   inherit (pkgs) lib ocamlPackages;
-  version = "4.1.3";
+  version = "4.1.4";
 
   common = {
     inherit version;
     src = pkgs.fetchurl {
       url = "https://github.com/LPCIC/elpi/releases/download/v${version}/elpi-${version}.tbz";
-      hash = "sha256-u1BdbR8NWh2NcWe8+sVPim9pGtCa7xaMjahAzs/1Zpk=";
+      hash = "sha256-yQg7mOXSLNP0Z1R7J8tPfhrHozisYobryiuytbB3K/8=";
     };
     strictDeps = true;
     nativeBuildInputs = [

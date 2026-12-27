@@ -48,7 +48,7 @@ current Chrome, Edge, Firefox and Safari unless the last column says otherwise.
 | [Effekt](docs/languages.md#effekt) | `effekt` | Effekt's own compiler | 0.7 MB | No input |
 | [egglog](docs/languages.md#egglog) | `egglog` | egglog | 0.7 MB | Draws the e-graph |
 | [Elixir](docs/languages.md#elixir) | `elixir` | Elixir on the BEAM | 3.8 MB | Chrome and Edge; elsewhere only on an isolated page |
-| [Elpi](docs/languages.md#elpi) | `elpi` | Elpi, a λProlog | 0.52 MB | |
+| [Elpi](docs/languages.md#elpi) | `elpi` | Elpi, a λProlog | 0.53 MB | |
 | [Erlang](docs/languages.md#erlang) | `erlang` | Erlang on the BEAM or AtomVM | 2.9 MB | AtomVM, outside Chrome and Edge, lacks some features |
 | [F#](docs/languages.md#fsharp) | `fsharp` | F#'s own compiler and .NET 11 | 15.5 MB | One thread |
 | [Forth](docs/languages.md#forth) | `forth` | Gforth | 0.48 MB | 32-bit cells |
