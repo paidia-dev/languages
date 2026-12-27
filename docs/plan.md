@@ -20,7 +20,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | JavaScript, TypeScript | D27 |
 | Python | D28, Pyodide's packages L28 |
 | Rocq | D29; 9.3 with MathComp, on a remote L46 |
-| Agda | D30, Agda 2.9.0 built from its release L27, answers from the last check L81 |
+| Agda | D30, Agda 2.9.0 built from its release and staying between texts L27, answers from the last check L81 |
 | Abella, Elpi (after the split) | L56 |
 | Rust (check only) | D31 |
 | Logic, linear logic, modal logic, λ-calculus, calculi (deduxit) | D37, the evidence in panes D56 |
@@ -975,6 +975,46 @@ the spec in three browsers. `Cmd_why_in_scope` answers as L21 relies on.
 
 **Amended 2026-12-25 (L81).** The language server still runs a fresh Agda for each check, but asks in that
 run for all the editor may want, and answers hover and completion from it.
+
+**Amended 2026-12-27.** An Agda stays in each of the two workers between texts, where the browser can suspend
+WebAssembly (JSPI), so the library is read once (`languages/agda/staying.ts`). Agda is not patched: it waits for
+its next command in one WASI call, a poll of its stdin without a time limit, and is suspended there. The worker
+finds out by itself whether the browser can; in one that cannot (Safari before 27, Firefox before 153), each text
+has an Agda of its own, as before.
+
+| from a mistake typed to its mark, median (the pause of 250 ms in it) | before | now |
+|---|---|---|
+| Chromium | 5.0 s | 0.75 s |
+| Firefox | 3.8 s | 0.72 s |
+| WebKit | 5.2 s | 0.65 s |
+| Chromium on four slow cores, each shared with a busy loop | 17.6 s | 1.5 s |
+
+The text imports `Data.Nat`, `Data.List` and propositional equality. A second run takes 0.3 to 0.5 s (1.0 s on the
+slow cores) in place of 1.8 to 3.0 s (7.8 s). The first run is as fast as before.
+
+- **The answers are a fresh Agda's.** A load sets Agda back to its first state, but for the interfaces it has
+  read. It still remembers where each module's file is, so a text gets a new Agda if it imports what an earlier
+  one was called, or is itself called as a module of the library or a built-in one. So does the first text
+  after the library came. `agda-lsp` compares a series of texts with fresh ones, and fails without either rule.
+- **The memory has an end.** Nothing leaks: the live data stay at 90 to 95 MB, and the rest is what the runtime's
+  collector lets gather. With `+RTS -F1.2` an Agda has 135 MB after the first check and 164 MB after 400
+  (without it 145, and about 350 after 40), and 191 MB with all the default modules. A WebAssembly memory never
+  shrinks, so after a text that computed much, over 400 MB, a new Agda takes over, which reads the text's imports
+  while the reader reads.
+- **A check that nobody waits for is given up.** A computing Agda lets the worker hear its messages every 100 ms,
+  and is told `Cmd_abort` once a newer text came or the reader pressed Stop. Agda then forgets what it read for that
+  check. So the editor's Agda reads what a text is the first to import from the library before the text, by a load of
+  its own that is never given up. That costs half a second (3.7 s for the first check in Node.js, 3.2 s without, and 5.0 s
+  where no Agda stays), so a run's Agda does not do it: the reader waits for a run. From the first press to its answer takes
+  about 0.1 s longer than with a new Agda each time (5.8 s in Chromium, 2.4 s in Firefox, 2.7 s in WebKit), and from a later
+  one 0.3 to 0.4 s, where it took 1.7 to 2.3 s.
+- **A check without an end gives way** to another document that waits for the same Agda, and its diagnostic says so:
+  after 20 s in the editor, since the host restarts the worker when a hover has no answer for 60 s, and the other
+  document's own check takes up to 30 s on a slow phone; after 60 s for a run, whose time begins with its turn.
+- **Run and the goals have a second Agda that stays.** A page that checked and ran twelve texts in Chromium took
+  906 MB at most, where it took 1,158 MB, since fresh Agdas pile up until the browser collects them. At rest it keeps
+  more: 729 MB, where it kept 356 MB. One Agda for both workers would save the second one's memory, but a run would then
+  wait behind the checks.
 
 ### L29. Gleam's own language server, in WebAssembly (2026-12-18)
 
@@ -5602,7 +5642,8 @@ with a library whose notice was missing, and most of those with a `license` that
     variables, for which Agda looks for names like theirs. The questions end after a quarter of the time that
     the load took, or half a second. For 150 lemmas of two variables each, over three modules of the library, a
     check took 7.9 s, of which 1.1 s for the questions (0.6 s of it for the names of `Data.Nat.Properties`).
-  - An Agda that stays between requests is left for later (L27): it needs JSPI or a build as a reactor.
+  - **Amended 2026-12-27.** Where an Agda stays (L27), the diagnostics no longer wait for the questions, which then
+    have no limit.
 - **Agda's messages** name the reader's file without the package's directory. For a module that is not there
   they say what the playground holds in place of the directories where Agda looked.
 - **Koka's compiler stays between runs**, built as a reactor as its language server is

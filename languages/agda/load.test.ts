@@ -34,7 +34,7 @@ describe("run", () => {
     vi.stubGlobal("fetch", fetched);
     await run(
       agda(),
-      "-- import Data.Nat\n{- open import Data.Nat\n-}\nopen import Agda.Primitive\n",
+      "-- import Data.Nat\n{- {- a -} open import Data.Nat\n-}\nopen import Agda.Primitive\n",
       make,
     );
     expect(fetched).not.toHaveBeenCalled();

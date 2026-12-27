@@ -66,9 +66,22 @@ export function nameAt(line: string, character: number): string {
   return line.slice(start, end).replace(/^\.+|\.+$/g, "");
 }
 
-/** A text without its comments: `{- -}` (not nested) and `--` to the line's end. */
-export const withoutComments = (text: string): string =>
-  text.replace(/\{-[\s\S]*?-\}/g, "").replace(/(?:^|\s)--(?:\s.*|$)/gm, "");
+/** A text without its comments: `{- -}`, from the innermost on, and `--` to the line's end. */
+export function withoutComments(text: string): string {
+  let code = text;
+  for (let before = ""; before !== code; ) {
+    before = code;
+    code = code.replace(/\{-(?:(?!\{-|-\})[\s\S])*-\}/g, " ");
+  }
+  return code.replace(/(?:^|\s)--(?:\s.*|$)/gm, "");
+}
+
+/** The modules that the `import`s of a code name. */
+export const imports = (code: string): string[] =>
+  [...code.matchAll(/\bimport\s+([^\s;(){}"@]+)/g)].map(([, name = ""]) => name);
+
+/** Whether a module is one that Agda has built in, by its name. */
+export const isBuiltIn = (module: string): boolean => /^Agda\.(?:Builtin|Primitive)\b/.test(module);
 
 /** A module that a document imports or opens. */
 export interface Opening {

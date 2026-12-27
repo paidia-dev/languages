@@ -4,14 +4,15 @@
  * selected expression. The goals are the goals kind (the framework's D95): each
  * name in a type a tag, whose detail (`playground/inspect`) is its type in the
  * goal's context and why it is in scope, with where the module binds it. Agda
- * checks a module whole, so it does not step. Each loads the document in a fresh Agda
- * (./engine.ts) and drops it. A classic worker (a module worker made from a
- * blob: URL does not start in Chromium inside the frame's opaque origin): it
- * loads Agda in the background, and the messages that arrive meanwhile wait for
- * its listener (the framework's docs/protocol.md §3.1).
+ * checks a module whole, so it does not step. Each loads the document in this
+ * worker's Agda (./load.ts), which stays for the next where the browser can
+ * suspend it. A classic worker (a module worker made from a blob: URL does not
+ * start in Chromium inside the frame's opaque origin): it loads Agda in the
+ * background, and the messages that arrive meanwhile wait for its listener
+ * (the framework's docs/protocol.md §3.1).
  *
- * A check cannot be interrupted; the host's timeout restarts the worker
- * (the framework's docs/protocol.md §4.4).
+ * An Agda that stays gives up a check that is cancelled. Any other cannot be
+ * interrupted: the host's timeout restarts the worker (the framework's docs/protocol.md §4.4).
  */
 import type { Diagnostic, InspectResult, Item } from "@paidia/protocol";
 import { serve } from "@paidia/worker";
@@ -27,6 +28,9 @@ import { commands, HOME } from "./commands.ts";
 import type { Run } from "./engine.ts";
 import { GOALS_KIND, goalData, namesFor, tagName } from "./goals.ts";
 import { type Agda, loadAgda, run } from "./load.ts";
+
+/** How long a run may take that another waits behind (ms): the other's own time begins with its turn. */
+const PATIENCE = 60_000;
 
 /** Goals asked for at most, by number: Agda numbers them from 0 and there is no command to ask how many. */
 const MOST_GOALS = 20;
@@ -64,8 +68,8 @@ function start(agda: Agda) {
     name: "agda",
     version: "2.9.0",
     produce: {
-      run: async ({ document }) => {
-        const r = await run(agda, document.text, (f) => [commands.load(f)]);
+      run: async ({ document, signal }) => {
+        const r = await run(agda, document.text, (f) => [commands.load(f)], signal);
         const crashed = failed(r);
         if (crashed) return crashed;
         const load = r.responses[0];
@@ -86,12 +90,17 @@ function start(agda: Agda) {
         return { status: errors === 0 ? "ok" : "error", items };
       },
 
-      goals: async ({ document, range }) => {
+      goals: async ({ document, range, signal }) => {
         const position = range?.start ?? { line: 0, character: 0 };
-        const r = await run(agda, document.text, (f) => [
-          commands.load(f),
-          ...Array.from({ length: MOST_GOALS }, (_, id) => commands.goalContext(f, id)),
-        ]);
+        const r = await run(
+          agda,
+          document.text,
+          (f) => [
+            commands.load(f),
+            ...Array.from({ length: MOST_GOALS }, (_, id) => commands.goalContext(f, id)),
+          ],
+          signal,
+        );
         const crashed = failed(r);
         if (crashed) return crashed;
         const load = r.responses[0];
@@ -129,7 +138,7 @@ function start(agda: Agda) {
         };
       },
 
-      normalise: async ({ document, range }) => {
+      normalise: async ({ document, range, signal }) => {
         const lines = document.text.split("\n");
         const selected = range
           ? lines
@@ -147,10 +156,12 @@ function start(agda: Agda) {
           return { status: "ok", items: [text("Select an expression to normalise.\n")] };
         // The kit selects the whole document; a module is no expression.
         const expression = selected.replace(/\s+/g, " ");
-        const r = await run(agda, document.text, (f) => [
-          commands.load(f),
-          commands.compute(f, expression),
-        ]);
+        const r = await run(
+          agda,
+          document.text,
+          (f) => [commands.load(f), commands.compute(f, expression)],
+          signal,
+        );
         const crashed = failed(r);
         if (crashed) return crashed;
         const errors = r.responses[0]?.messages.filter((m) => m.severity === "error") ?? [];
@@ -170,16 +181,21 @@ function start(agda: Agda) {
     // A name in a goal: its type in the goal's context and why it is in scope. An operator's
     // part (`+` of `n + m`) is asked as the operator (`_+_`, `+_`, `_+`) when the part alone is
     // not in scope.
-    inspect: async ({ document, item, tag }): Promise<InspectResult | null> => {
+    inspect: async ({ document, item, tag, signal }): Promise<InspectResult | null> => {
       const goal = /^goal-(\d+)$/.exec(item);
       const name = tagName(tag);
       if (!goal || name === undefined) return null;
       const id = Number(goal[1]);
       const asked = namesFor(name);
-      const r = await run(agda, document.text, (f) => [
-        commands.load(f),
-        ...asked.flatMap((n) => [commands.inferIn(f, id, n), commands.whyInScope(f, id, n)]),
-      ]);
+      const r = await run(
+        agda,
+        document.text,
+        (f) => [
+          commands.load(f),
+          ...asked.flatMap((n) => [commands.inferIn(f, id, n), commands.whyInScope(f, id, n)]),
+        ],
+        signal,
+      );
       if (failed(r)) return null;
       for (const [i, n] of asked.entries()) {
         const type = r.responses[1 + 2 * i]?.inferred;
@@ -208,4 +224,4 @@ function start(agda: Agda) {
   });
 }
 
-void loadAgda().then(start);
+void loadAgda(PATIENCE, false).then(start);

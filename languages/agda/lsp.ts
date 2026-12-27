@@ -3,19 +3,22 @@
  * completion. Agda has no server that needs no blocking stdin (the Agda
  * Language Server reads stdin like Agda's own interaction mode, which here
  * would need SharedArrayBuffer: the framework's docs/plan.md D7), so this is a small one
- * around Agda itself. A check loads the document in a fresh Agda (./engine.ts)
- * and drops it. If the document loads, the same run asks for all that the
- * editor may want of it: the names in scope with their types and the goals'
- * contexts (docs/plan.md L81), as they are written and for a limited time,
- * since the diagnostics wait for it. Diagnostics and hover answer from that
- * check until the text changes; completion offers the names in scope at the
- * last load that worked. A classic worker (a module worker made from a blob:
- * URL does not start in Chromium inside the frame's opaque origin).
+ * around Agda itself. A check loads the document in Agda (./load.ts) and, if it
+ * loads, asks for all that the editor may want of it: the names in scope with
+ * their types and the goals' contexts (docs/plan.md L81), as they are written.
+ * Diagnostics and hover answer from that check until the text changes;
+ * completion offers the names in scope at the last load that worked. A classic
+ * worker (a module worker made from a blob: URL does not start in Chromium
+ * inside the frame's opaque origin).
  *
- * A check is synchronous, and a keystroke sends a change: diagnostics wait
- * for the end of typing (`diagnoseAfter`), so that it queues no check per key.
+ * An Agda that stays (./staying.ts) gives the diagnostics before it is asked the
+ * rest, and gives up a text once a newer one came. Any other holds the worker until
+ * it has answered everything, so there the questions have a limited time.
+ * A keystroke sends a change: diagnostics wait for the end of typing
+ * (`diagnoseAfter`), so that it queues no check per key.
  */
-import { serve } from "@paidia/worker";
+import { ErrorCodes } from "@paidia/protocol";
+import { RpcError, serve } from "@paidia/worker";
 import type { CompletionItem, Diagnostic, TextDocument } from "@paidia/worker";
 import { contains, diagnosticsOf, stoppedDiagnostic } from "./convert.ts";
 import { commands } from "./commands.ts";
@@ -23,15 +26,33 @@ import { type Agda, loadAgda, run } from "./load.ts";
 import { KEYWORDS, nameAt, nameOpened, namesIn, openings, unlisted } from "./names.ts";
 import type { Goal, GoalContext, Response } from "./messages.ts";
 
-/** How long the questions after a load may take, by how long it took (milliseconds). */
+/** How long the questions may take where the diagnostics wait for them, by the load's time (ms). */
 const LIMIT = (load: number) => Math.max(500, load / 4);
 
-interface Checked {
-  diagnostics: Diagnostic[];
+/**
+ * How long a check may take that another waits behind (ms). The host restarts the worker if a hover has
+ * no answer for 60 s. Behind a text without an end it waits this long, and then for its own document's
+ * check, which takes up to 30 s on a slow phone if it is the first to read the library.
+ */
+const PATIENCE = 20_000;
+
+/** What the editor may want of a text that loads. */
+interface Known {
   /** The type of each name in scope, by the name as the document writes it. */
   types: Map<string, string>;
   goals: { goal: Goal; context: GoalContext | undefined }[];
 }
+
+interface Check {
+  text: string;
+  /** Aborted once a newer text of the document came. */
+  stop: AbortController;
+  diagnostics: Promise<Diagnostic[]>;
+  known: Promise<Known>;
+}
+
+/** Why a check has no answer: `serve()` publishes nothing then. */
+const gone = () => new RpcError(ErrorCodes.RequestCancelled, "a newer text of the document came");
 
 /** The names in scope: without a module's name before them (under ""), and after each module's. */
 type Scope = Map<string, CompletionItem[]>;
@@ -41,66 +62,85 @@ const candidates = (name: string): string[] =>
   /^[\p{L}\p{N}_'-]/u.test(name) ? [name] : [name, `_${name}_`];
 
 function start(agda: Agda) {
-  const checks = new Map<string, { text: string; checked: Promise<Checked> }>();
+  const checks = new Map<string, Check>();
   const scopes = new Map<string, Scope>();
 
   /** The check of the document as it stands; one of the same text is not made again. */
-  function check({ uri, text }: TextDocument): Promise<Checked> {
-    const known = checks.get(uri);
-    if (known?.text === text) return known.checked;
-    const checked = load(uri, text);
-    checks.set(uri, { text, checked });
-    // The library did not come: the next request tries again.
-    checked.catch(() => {
-      if (checks.get(uri)?.checked === checked) checks.delete(uri);
-    });
-    return checked;
+  function check({ uri, text }: TextDocument, signal?: AbortSignal): Check {
+    let it = checks.get(uri);
+    if (it?.text !== text) {
+      it?.stop.abort(gone());
+      const now = load(uri, text);
+      it = now;
+      checks.set(uri, now);
+      // Its text is gone, or the library did not come: the next request tries again.
+      const forget = () => {
+        if (checks.get(uri) === now) checks.delete(uri);
+      };
+      const { signal } = now.stop;
+      signal.addEventListener("abort", forget);
+      now.known.then(() => signal.removeEventListener("abort", forget), forget);
+    }
+    const { stop } = it;
+    signal?.addEventListener("abort", () => stop.abort(gone()));
+    return it;
   }
 
-  async function load(uri: string, text: string): Promise<Checked> {
+  function load(uri: string, text: string): Check {
+    const stop = new AbortController();
+    const { signal } = stop;
+    // What completion offers comes from the last text that loaded: Agda is let finish with that.
+    const agdaStops = new AbortController();
+    let naming = false;
+    signal.addEventListener("abort", () => {
+      if (!naming) agdaStops.abort(signal.reason);
+    });
     const opened = openings(text);
     const contents = new Map<string, Response["contents"]>();
-    const contexts = new Map<number, GoalContext>();
-    const types = new Map<string, string>();
-    const r = await run(
-      agda,
-      text,
-      function* (file): Generator<string, void, Response> {
-        const { goals } = yield commands.load(file);
-        for (const module of new Set(["", ...opened.map((o) => o.module)]))
-          contents.set(module, (yield commands.contents(file, module)).contents);
-        for (const { id } of goals) {
-          const { context } = yield commands.goalContext(file, id, "AsIs");
-          if (context) contexts.set(id, context);
-        }
-        for (const name of unlisted(text).flatMap(candidates)) {
-          const { inferred } = yield commands.infer(file, name, "AsIs");
-          if (inferred !== undefined) types.set(name, inferred);
-        }
-      },
-      LIMIT,
-    );
-    const [answer] = r.responses;
-    if (answer === undefined)
-      return {
-        diagnostics: [stoppedDiagnostic(r.crash ?? "no answer")],
-        types,
-        goals: [],
-      };
+    const known: Known = { types: new Map(), goals: [] };
+    let say: (diagnostics: Diagnostic[]) => void = () => {};
+    const said = new Promise<Diagnostic[]>((resolve) => {
+      say = resolve;
+    });
 
-    // Nothing is in scope after a load that failed.
-    if (contents.get("") !== undefined) {
+    const questions = function* (file: string): Generator<string, void, Response> {
+      const answer = yield commands.load(file);
+      say(diagnosticsOf(text, answer));
+      known.goals = answer.goals.map((goal) => ({ goal, context: undefined }));
+      naming = true;
+      for (const module of new Set(["", ...opened.map((o) => o.module)]))
+        contents.set(module, (yield commands.contents(file, module)).contents);
+      naming = false;
+      if (signal.aborted) return;
+      for (const it of known.goals) {
+        it.context = (yield commands.goalContext(file, it.goal.id, "AsIs")).context;
+      }
+      for (const name of unlisted(text).flatMap(candidates)) {
+        const { inferred } = yield commands.infer(file, name, "AsIs");
+        if (inferred !== undefined) known.types.set(name, inferred);
+      }
+    };
+    /** Keeps the names in scope, of which there are none after a load that failed. */
+    const keep = () => {
+      if (contents.get("") === undefined) return;
       const scope = scopeOf(contents, opened);
       scopes.set(uri, scope);
       for (const [module, items] of scope)
         for (const { label, detail } of items)
-          if (detail !== undefined) types.set(module === "" ? label : `${module}.${label}`, detail);
-    }
-    return {
-      diagnostics: diagnosticsOf(text, answer),
-      types,
-      goals: answer.goals.map((goal) => ({ goal, context: contexts.get(goal.id) })),
+          if (detail !== undefined)
+            known.types.set(module === "" ? label : `${module}.${label}`, detail);
     };
+    const ran = run(agda, text, questions, agdaStops.signal, LIMIT).finally(keep);
+    const diagnostics = Promise.race([
+      said,
+      // Agda ended, or gave up, before it answered.
+      ran.then(({ responses, crash }) =>
+        responses.length > 0 ? said : [stoppedDiagnostic(crash ?? "no answer")],
+      ),
+    ]);
+    // A hover may ask for the check, and leave the diagnostics to nobody.
+    diagnostics.catch(() => {});
+    return { text, stop, diagnostics, known: ran.then(() => known) };
   }
 
   serve({
@@ -108,13 +148,13 @@ function start(agda: Agda) {
     version: "2.9.0",
     capabilities: { completionProvider: { triggerCharacters: ["."] } },
     diagnoseAfter: 250,
-    diagnose: async (document) => (await check(document)).diagnostics,
+    diagnose: (document, signal) => check(document, signal).diagnostics,
 
     hover: async (document, position) => {
       const line = document.text.split("\n")[position.line] ?? "";
       const name = nameAt(line, position.character);
       if (name === "") return null;
-      const { types, goals } = await check(document);
+      const { types, goals } = await check(document).known;
       const known = candidates(name).find((n) => types.has(n));
       // A goal shows its context; a name written in one, its type.
       const here = goals.find(({ goal }) => contains(document.text, goal.range, position));
@@ -181,4 +221,4 @@ function scopeOf(
   return scope;
 }
 
-void loadAgda().then(start);
+void loadAgda(PATIENCE, true).then(start);

@@ -13,12 +13,10 @@
  * takes only examples that run, so these are checked here.) The fixed
  * programs after that cover `goals` and a name's detail in them
  * (`playground/inspect`), `normalise`, a syntax error, an unsolved meta
- * variable, a program whose module is named by a path, and a warning a program
- * turns on (Agda 2.9.0's unused imports); then the language server: how soon a second
- * hover answers, the names in scope that it completes, and that what it asks for them
- * delays no diagnostics (a text that does not load, one with a type that computes to
- * ten thousand constructors, one with hundreds of variables). With
- * `--without-library` the package is one built with `libraries = [ ]`: a
+ * variable, a program whose module is named by a path, a warning a program
+ * turns on (Agda 2.9.0's unused imports), and, where Node.js can suspend Agda
+ * (./staying.ts), a run that is stopped. The language server has a check of its
+ * own (./lsp.check.ts). With `--without-library` the package is one built with `libraries = [ ]`: a
  * program that imports the standard library fails there, and the manifest's
  * description does not name the library.
  */
@@ -26,6 +24,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { itemsToText, startPackage } from "@paidia/core/conformance";
 import type { Goals, Item, Range } from "@paidia/protocol";
+import { expecting, select } from "./expect.ts";
 
 const [dir, examples, flag] = process.argv.slice(2);
 if (!dir || !examples || (flag !== undefined && flag !== "--without-library"))
@@ -71,25 +70,7 @@ async function produce(
   return { status, text: itemsToText(items), diagnostics, items, uri };
 }
 
-let failed = 0;
-function expect(name: string, condition: boolean, detail: () => string) {
-  if (condition) console.log(`ok   ${name}`);
-  else {
-    failed++;
-    console.log(`FAIL ${name}\n${detail()}`);
-  }
-}
-
-/** The range of `needle`'s first occurrence in `code`. */
-function select(code: string, needle: string): Range {
-  const at = code.indexOf(needle);
-  if (at < 0) throw new Error(`no ${needle} in the program`);
-  const position = (offset: number) => {
-    const before = code.slice(0, offset).split("\n");
-    return { line: before.length - 1, character: (before.at(-1) ?? "").length };
-  };
-  return { start: position(at), end: position(at + needle.length) };
-}
+const { expect, finish } = expecting();
 
 const names = (await readdir(examples))
   .filter((f) => f.endsWith(".agda"))
@@ -223,112 +204,23 @@ for (const name of names.sort()) {
   );
 }
 
-// The language server answers from its last check of the text: a hover loads nothing again.
-if (!withoutLibrary) {
-  const lsp = await startPackage(dir, { roles: ["lsp"], variant: 0 });
-  const code = await readFile(join(examples, "stdlib.agda"), "utf8");
-  const uri = lsp.open(code, { uri: "playground:///check/lsp.agda" });
-  const hover = (needle: string) =>
-    lsp.request("textDocument/hover", {
-      textDocument: { uri },
-      position: select(code, needle).start,
-    });
-  const labels = async (text: string, position: Range["start"]) => {
-    lsp.open(text, { uri });
-    const answer = (await lsp.request("textDocument/completion", {
-      textDocument: { uri },
-      position,
-    })) as { items: { label: string }[] } | { label: string }[] | null;
-    return (Array.isArray(answer) ? answer : (answer?.items ?? [])).map(({ label }) => label);
-  };
-  await lsp.diagnostics(uri, { timeoutMs: 120_000 });
-  const started = performance.now();
-  const shown = JSON.stringify(await hover("ℕ"));
-  const took = performance.now() - started;
-  expect("a hover after the check, in under 0.3 s", shown.includes("ℕ : Set") && took < 300, () =>
-    JSON.stringify({ shown, took }),
+if ("Suspending" in WebAssembly) {
+  // An Agda that can be suspended hears that the reader pressed Stop, and stays for the next run.
+  const uri = pkg.open(
+    "module Loop where\nopen import Agda.Builtin.Nat\nopen import Agda.Builtin.Equality\n{-# TERMINATING #-}\nf : Nat → Nat\nf n = f n\np : f 0 ≡ 0\np = refl\n",
   );
-  // While a line is being written, which does not load.
-  const text = `${code}\n`;
-  const line = text.split("\n").length - 1;
-  const names = await labels(`${text}x = `, { line, character: 4 });
-  const module = await labels(`${text}x = Data.Nat.`, { line, character: 13 });
+  const stopped = await pkg
+    .produce(
+      { output: "run", textDocument: { uri }, trigger: "run" },
+      { signal: AbortSignal.timeout(2000) },
+    )
+    .then(() => "it ended", String);
+  const next = await produce("run", "module Next where\nx : Set₁\nx = Set\n");
   expect(
-    "completion: the names in scope at the last load that worked, and after a module's name its own",
-    names.includes("_+_") &&
-      names.includes("swap") &&
-      !names.includes("suc") &&
-      module.includes("suc") &&
-      !module.includes("swap"),
-    () => JSON.stringify({ names, module }),
+    "a run without an end is stopped, and its worker stays",
+    /TimeoutError/.test(stopped) && next.status === "ok" && pkg.restarts === 0,
+    () => JSON.stringify({ stopped, next, restarts: pkg.restarts }),
   );
-
-  // The diagnostics wait for no question: against the example alone, on the same machine.
-  let texts = 0;
-  const check = async (text: string) => {
-    const uri = lsp.open(text, { uri: `playground:///check/lsp${++texts}.agda` });
-    const started = performance.now();
-    const diagnostics = await lsp.diagnostics(uri, { timeoutMs: 120_000 });
-    return { uri, diagnostics, took: performance.now() - started };
-  };
-  const alone = (await check(code)).took;
-  const soon = (name: string, took: number, right: boolean, got: unknown) =>
-    expect(`diagnostics as soon as the example's: ${name}`, right && took < 2 * alone, () =>
-      JSON.stringify({ took, alone, got }),
-    );
-  const mistake = await check(`${code}\nbad = nosuch\n`);
-  soon(
-    "a name that is not in scope",
-    mistake.took,
-    mistake.diagnostics.length === 1 && /nosuch/.test(JSON.stringify(mistake.diagnostics)),
-    mistake.diagnostics,
-  );
-  const lemmas = Array.from(
-    { length: 150 },
-    (_, i) =>
-      `lem${i} : (a${i} b${i} : ℕ) → a${i} + b${i} ≡ a${i} + b${i}\nlem${i} a${i} b${i} = refl`,
-  );
-  const long = await check(
-    `${code.replace("using (_≡_)", "using (_≡_; refl)")}\n${lemmas.join("\n")}\n`,
-  );
-  soon("three hundred variables", long.took, long.diagnostics.length === 0, long.diagnostics);
-  const numbers = `module Numbers where
-data N : Set where
-  z : N
-  s : N → N
-_+_ : N → N → N
-z + b = b
-s a + b = s (a + b)
-_*_ : N → N → N
-z * b = z
-s a * b = b + (a * b)
-data _≡_ {A : Set} (x : A) : A → Set where
-  refl : x ≡ x
-ten = s (s z) * s (s (s (s (s z))))
-large = (ten * ten) * (ten * ten)
-proof : large ≡ large
-proof = refl
-hole : large ≡ large
-hole = ?
-`;
-  const large = await check(numbers);
-  const type = async (needle: string) =>
-    JSON.stringify(
-      await lsp.request("textDocument/hover", {
-        textDocument: { uri: large.uri },
-        position: select(numbers, needle).start,
-      }),
-    );
-  const [proof, goal] = [await type("proof ="), await type("?")];
-  soon(
-    "a type that computes to ten thousand constructors, which hover shows as it is written",
-    large.took,
-    large.diagnostics.length === 1 &&
-      proof.includes("proof : large ≡ large") &&
-      goal.includes("?0 : large ≡ large"),
-    { diagnostics: large.diagnostics, proof, goal },
-  );
-  await lsp.close();
 }
 
 {
@@ -345,7 +237,4 @@ hole = ?
 }
 
 await pkg.close();
-if (failed > 0) {
-  console.log(`${failed} failed`);
-  process.exit(1);
-}
+finish();
