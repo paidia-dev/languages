@@ -35,7 +35,8 @@ let
   root = sources + "/_dotnet";
 
   sdk = pkgs.dotnetCorePackages.sdk_11_0.unwrapped;
-  release = "11.0.0";
+  # The version of its packs and of the runtime in it.
+  release = sdk.runtime.version;
 
   runtimeVersion = "11.0.1";
   pack = pkgs.fetchurl {
