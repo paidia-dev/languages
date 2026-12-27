@@ -86,7 +86,9 @@ another tool, read it before you change one.
 | `nix.md` | the flake's modules and how a language is built |
 | `licences.md` | what a dependency, a vendored file and a toolchain may be under |
 | `writing.md` | every text a person or a model reads |
-| `claude-infra.md` | this file, the rules, the hooks |
+| `claude-infra.md` | this file, the rules, the skill, the hooks |
+
+To move toolchains and dependencies to newer versions, follow the skill `.claude/skills/update-languages/SKILL.md`.
 
 ## Layout
 

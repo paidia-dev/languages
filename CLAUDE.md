@@ -4,6 +4,8 @@
 
 - **Rules** in `.claude/rules/` load by themselves when you read or edit a file they cover (AGENTS.md,
   "Rules by area"). An edit through `sed` or a script loads none: read the rule first.
+- **Skill**: `update-languages` moves Paidia, the toolchains and every dependency to the newest version and adapts what
+  is built on them.
 - **Hooks** (`.claude/settings.json`): each edited file is formatted with treefmt; commands
   that reach outside the machine (push, bookmarks, deploys) ask first. The machine adds its
   own jj hooks (snapshot before nix, signing, git-write guard).

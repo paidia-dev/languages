@@ -27,6 +27,8 @@ Put each thing in the cheapest place that can carry it.
 - A rule broken once belongs in a hook or a permission rule, not more prose.
 - Several rules may match one path; all load. Keep each to one area.
 - `paths:` is the only frontmatter a rule has.
+- A skill takes no name of a built-in command or of its alias (code.claude.com/docs/en/commands): `/update` restarts
+  Claude Code. Nor one of the framework's: a session may have both open.
 
 ## Hooks
 

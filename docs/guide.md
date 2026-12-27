@@ -52,7 +52,8 @@ package.
 3. **Change the version and its hash,** and build: `nix build .#<id>`. If a patch no longer applies, see whether it is
    still needed.
 4. **Run the language's checks.** `nix build .#checks.x86_64-linux.<id>-conformance`, then the others that the
-   head of the module lists, and `e2e tests/<id>.spec.ts`. If an example's expected text changes, read the change: it
+   head of the module lists, each check of `modules/dev/checks.nix` that runs the language (`no-input`, `answers`, `long-print`),
+   and `e2e tests/<id>.spec.ts`. If an example's expected text changes, read the change: it
    may be a fault of the build.
 5. **Mend what names the version:** the entry in [languages.md](languages.md) (`checks.docs-languages` holds its
    version line, tabs and marks to the package; its download size is yours to measure), the README's row, and
