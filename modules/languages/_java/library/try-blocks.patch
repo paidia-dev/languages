@@ -3,7 +3,7 @@ a finally runs twice, if it throws after a break out of its try; and some progra
 another give an invalid module, or stop with "unreachable".
 --- a/core/src/main/java/org/teavm/backend/wasm/generate/methods/WasmCodeGenerator.java
 +++ b/core/src/main/java/org/teavm/backend/wasm/generate/methods/WasmCodeGenerator.java
-@@ -271,6 +271,15 @@
+@@ -274,6 +274,15 @@
          var outerBuilder = builder;
  
          var tryCatchNodes = extractTryCatches(node);
@@ -45,14 +45,3 @@ another give an invalid module, or stop with "unreachable".
              closeTryCatches(commonTryCatch(localTryCatch, currentTryCatch), firstBlock);
              openTryCatches();
              target.add(block);
-@@ -350,7 +352,9 @@
-         if (handlers[successor]) {
-             return -1;
-         }
--        if (insideExits[successor]) {
-+        // Only an exit that is entered through the node's own loop can be inside its range
-+        var loop = loopGraph.loopAt(node);
-+        if (insideExits[successor] && (loop == null || domTree.dominates(loop.getHead(), successor))) {
-             return 2;
-         }
-         var loopDepth = loopDepth(node);

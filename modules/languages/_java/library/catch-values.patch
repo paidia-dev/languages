@@ -124,34 +124,24 @@ The null of a variable was also set again at the end of a try, over what came af
  
              if (renamingListener != null) {
                  for (var insn : currentBlock) {
-@@ -480,19 +482,14 @@
-             for (var i = 0; i < incomingCount; ++i) {
-                 var incoming = incomings.get(i);
+@@ -477,8 +479,15 @@
+         for (var phi : program.basicBlockAt(successor).getPhis()) {
+             for (var incoming : phi.getIncomings()) {
                  if (incoming.getSource() == currentBlock) {
 -                    var value = variableMap[incoming.getValue().getIndex()];
 +                    var index = incoming.getValue().getIndex();
 +                    var value = variableMap[index];
                      if (value != null) {
--                        // An exception can leave the block before any later version is assigned,
--                        // so the handler needs every version
--                        var versions = allVersions ? definedVersions.get(incoming.getValue().getIndex()) : null;
--                        if (versions != null) {
--                            for (var version : versions) {
--                                var versionIncoming = new Incoming();
--                                versionIncoming.setSource(currentBlock);
--                                versionIncoming.setValue(version);
--                                incomings.add(versionIncoming);
--                                usedPhis.set(version.getIndex());
--                            }
 +                        // An exception can leave the block before any later version is assigned, and
 +                        // the version from before the block is not the one that the block sets. All
 +                        // versions of a variable with a phi here hold the same value.
 +                        if (allVersions && firstVersions.containsKey(index)) {
 +                            value = firstVersions.get(index);
-                         }
++                        }
                          incoming.setValue(value);
                          usedPhis.set(value.getIndex());
-@@ -574,15 +571,6 @@
+                     } else {
+@@ -559,15 +568,6 @@
              return;
          }
  
@@ -167,7 +157,7 @@ The null of a variable was also set again at the end of a try, over what came af
          Phi phi = phiMap[frontier][var.getIndex()];
          if (phi == null) {
              phi = new Phi();
-@@ -606,6 +594,7 @@
+@@ -591,6 +591,7 @@
          Variable original = var;
          var = introduce(var);
          mapVariable(original.getIndex(), var);
@@ -175,20 +165,20 @@ The null of a variable was also set again at the end of a try, over what came af
          return var;
      }
  
-@@ -615,6 +604,12 @@
-             variableToSourceMap.add(-1);
-         }
+@@ -602,6 +603,12 @@
          variableToSourceMap.set(var.getIndex(), index);
-+    }
-+
+     }
+ 
 +    private void setFirstVersion(Variable var, Variable version) {
 +        if (!firstVersions.containsKey(var.getIndex())) {
 +            firstVersions.put(var.getIndex(), version);
 +        }
-     }
- 
++    }
++
      private Variable introduce(Variable var) {
-@@ -637,6 +632,7 @@
+         if (!usedDefinitions[var.getIndex()]) {
+             usedDefinitions[var.getIndex()] = true;
+@@ -622,6 +629,7 @@
                      + " at $" + currentBlock.getIndex());
          }
          usedPhis.set(mappedVar.getIndex());
@@ -205,12 +195,12 @@ The null of a variable was also set again at the end of a try, over what came af
 -import org.teavm.model.optimization.LoopInvariantMotion;
  import org.teavm.model.optimization.MethodOptimization;
  import org.teavm.model.optimization.MethodOptimizationContext;
- import org.teavm.model.optimization.NullnessAwareOptimization;
-@@ -936,7 +935,6 @@
+ import org.teavm.model.optimization.RedundantJumpElimination;
+@@ -933,7 +932,6 @@
          if (optimizationLevel.ordinal() >= TeaVMOptimizationLevel.ADVANCED.ordinal()) {
              optimizations.add(new ScalarReplacement());
              //optimizations.add(new LoopInversion());
--            nullnessAwareOptimizations.add(new LoopInvariantMotion());
+-            optimizations.add(new LoopInvariantMotion());
          }
          if (optimizationLevel.ordinal() >= TeaVMOptimizationLevel.ADVANCED.ordinal()) {
              optimizations.add(new RepeatedFieldReadElimination());

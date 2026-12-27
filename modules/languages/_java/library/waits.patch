@@ -1,0 +1,314 @@
+Without it a program with threads can stop with a full stack or wait for ever, once it also uses a
+collection that locks: a Vector, a Hashtable, a synchronizedList or a WeakHashMap. What moves a thread
+out and in again called methods that can wait themselves, Arrays.copyOf and Thread.currentThread; and a
+call to a method that a class has from its superclass, for an interface, was not taken for one that can
+wait. TeaVM's own, of its next version: commits fa09927eaa and 80d262305a, and one line of a5ee19dafa.
+--- a/core/src/main/java/org/teavm/model/util/AsyncMethodFinder.java
++++ b/core/src/main/java/org/teavm/model/util/AsyncMethodFinder.java
+@@ -27,6 +27,7 @@
+ import org.teavm.callgraph.CallSite;
+ import org.teavm.dependency.DependencyInfo;
+ import org.teavm.interop.Async;
++import org.teavm.model.AccessLevel;
+ import org.teavm.model.ClassReader;
+ import org.teavm.model.ElementModifier;
+ import org.teavm.model.ListableClassReaderSource;
+@@ -41,9 +42,11 @@
+ public class AsyncMethodFinder {
+     private Set<MethodReference> asyncMethods = new HashSet<>();
+     private DependencyInfo dependency;
+-    private Map<MethodReference, Boolean> asyncFamilyMethods = new HashMap<>();
++    private Set<MethodReference> asyncFamilyMethods = new HashSet<>();
+     private Set<MethodReference> readonlyAsyncMethods = Collections.unmodifiableSet(asyncMethods);
+-    private Set<MethodReference> readonlyAsyncFamilyMethods = Collections.unmodifiableSet(asyncFamilyMethods.keySet());
++    private Set<MethodReference> readonlyAsyncFamilyMethods = Collections.unmodifiableSet(asyncFamilyMethods);
++    private Map<String, List<String>> subclasses = new HashMap<>();
++    private Set<MethodReference> methodVisitedByImplicitOverridesPass = new HashSet<>();
+     private CallGraph callGraph;
+     private ListableClassReaderSource classSource;
+     private boolean hasAsyncMethods;
+@@ -90,19 +93,55 @@
+                 }
+             }
+         }
+-        for (MethodReference method : asyncMethods) {
+-            addOverriddenToFamily(method);
+-        }
+-        for (String clsName : classSource.getClassNames()) {
+-            ClassReader cls = classSource.get(clsName);
+-            for (MethodReader method : cls.getMethods()) {
+-                addToFamily(method.getReference());
++        if (!asyncMethods.isEmpty()) {
++            for (var clsName : classSource.getClassNames()) {
++                var cls = classSource.get(clsName);
++                if (cls.getParent() != null && !cls.hasModifier(ElementModifier.INTERFACE)) {
++                    subclasses.computeIfAbsent(cls.getParent(), k -> new ArrayList<>()).add(clsName);
++                }
++                for (var itf : cls.getInterfaces()) {
++                    subclasses.computeIfAbsent(itf, k -> new ArrayList<>()).add(clsName);
++                }
++            }
++            for (var methodRef : asyncMethods) {
++                var method = classSource.getMethod(methodRef);
++                if (method == null || method.hasModifier(ElementModifier.STATIC)
++                        || method.getLevel() == AccessLevel.PRIVATE || method.getName().equals("<init>")) {
++                    // Not virtual: no overridden methods, but it's still a call target that can suspend
++                    asyncFamilyMethods.add(methodRef);
++                } else {
++                    addOverriddenToFamily(methodRef);
++                    addImplicitOverrides(method, method.getOwnerName());
++                }
+             }
++            subclasses.clear();
++            methodVisitedByImplicitOverridesPass.clear();
+         }
+-        for (Map.Entry<MethodReference, Boolean> entry : new ArrayList<>(asyncFamilyMethods.entrySet())) {
+-            if (!entry.getValue()) {
+-                asyncFamilyMethods.remove(entry.getKey());
++    }
++
++    private void addImplicitOverrides(MethodReader method, String className) {
++        if (!methodVisitedByImplicitOverridesPass.add(new MethodReference(className, method.getDescriptor()))) {
++            return;
++        }
++        var clsSubclasses = subclasses.get(className);
++        if (clsSubclasses == null) {
++            return;
++        }
++        for (var subclassName : clsSubclasses) {
++            var subclass = classSource.get(subclassName);
++            var subclassMethod = subclass.getMethod(method.getDescriptor());
++            if (subclassMethod != null) {
++                continue;
++            }
++            for (var itfName : subclass.getInterfaces()) {
++                var itf = classSource.get(itfName);
++                var itfMethod = itf != null ? itf.getMethod(method.getDescriptor()) : null;
++                if (itfMethod == null || !(itfMethod.hasModifier(ElementModifier.STATIC)
++                        || itfMethod.getLevel() == AccessLevel.PRIVATE)) {
++                    addOverriddenToFamily(new MethodReference(itfName, method.getDescriptor()));
++                }
+             }
++            addImplicitOverrides(method, subclassName);
+         }
+     }
+ 
+@@ -199,40 +238,16 @@
+     }
+ 
+     private void addOverriddenToFamily(MethodReference methodRef) {
+-        asyncFamilyMethods.put(methodRef, true);
+-        ClassReader cls = classSource.get(methodRef.getClassName());
+-        if (cls == null) {
++        if (!asyncFamilyMethods.add(methodRef)) {
+             return;
+         }
+-        for (MethodReference overriddenMethod : findOverriddenMethods(cls, methodRef.getDescriptor())) {
+-            addOverriddenToFamily(overriddenMethod);
+-        }
+-    }
+-
+-    private boolean addToFamily(MethodReference methodRef) {
+-        Boolean cachedResult = asyncFamilyMethods.get(methodRef);
+-        if (cachedResult != null) {
+-            return cachedResult;
+-        }
+-        boolean result = addToFamilyCacheMiss(methodRef);
+-        asyncFamilyMethods.put(methodRef, result);
+-        return result;
+-    }
+-
+-    private boolean addToFamilyCacheMiss(MethodReference methodRef) {
+-        if (asyncMethods.contains(methodRef)) {
+-            return true;
+-        }
+         ClassReader cls = classSource.get(methodRef.getClassName());
+         if (cls == null) {
+-            return false;
++            return;
+         }
+         for (MethodReference overriddenMethod : findOverriddenMethods(cls, methodRef.getDescriptor())) {
+-            if (addToFamily(overriddenMethod)) {
+-                return true;
+-            }
++            addOverriddenToFamily(overriddenMethod);
+         }
+-        return false;
+     }
+ 
+     private Set<MethodReference> findOverriddenMethods(ClassReader cls, MethodDescriptor methodDesc) {
+@@ -263,12 +278,11 @@
+             return;
+         }
+         MethodReader method = cls.getMethod(methodDesc);
+-        if (method != null) {
+-            if (!method.hasModifier(ElementModifier.STATIC) && !method.hasModifier(ElementModifier.FINAL)) {
+-                result.add(method.getReference());
+-            }
++        if (method != null && !method.hasModifier(ElementModifier.STATIC)
++                && !method.hasModifier(ElementModifier.FINAL) && method.getLevel() != AccessLevel.PRIVATE) {
++            result.add(method.getReference());
+         } else {
+-            if (cls.getParent() != null) {
++            if (cls.getParent() != null && !cls.hasModifier(ElementModifier.INTERFACE)) {
+                 findOverriddenMethods(cls.getParent(), methodDesc, result, visited);
+             }
+             for (String iface : cls.getInterfaces()) {
+--- a/core/src/main/java/org/teavm/runtime/Fiber.java
++++ b/core/src/main/java/org/teavm/runtime/Fiber.java
+@@ -56,7 +56,10 @@
+         if (intValues == null) {
+             intValues = new int[4];
+         } else if (intTop + 1 == intValues.length) {
++            var savedCurrent = current;
++            current = null;
+             intValues = Arrays.copyOf(intValues, intValues.length * 3 / 2);
++            current = savedCurrent;
+         }
+         intValues[intTop++] = value;
+     }
+@@ -65,7 +68,10 @@
+         if (longValues == null) {
+             longValues = new long[4];
+         } else if (longTop + 1 == longValues.length) {
++            var savedCurrent = current;
++            current = null;
+             longValues = Arrays.copyOf(longValues, longValues.length * 3 / 2);
++            current = savedCurrent;
+         }
+         longValues[longTop++] = value;
+     }
+@@ -74,7 +80,10 @@
+         if (floatValues == null) {
+             floatValues = new float[4];
+         } else if (floatTop + 1 == floatValues.length) {
++            var savedCurrent = current;
++            current = null;
+             floatValues = Arrays.copyOf(floatValues, floatValues.length * 3 / 2);
++            current = savedCurrent;
+         }
+         floatValues[floatTop++] = value;
+     }
+@@ -83,7 +92,10 @@
+         if (doubleValues == null) {
+             doubleValues = new double[4];
+         } else if (doubleTop + 1 == doubleValues.length) {
++            var savedCurrent = current;
++            current = null;
+             doubleValues = Arrays.copyOf(doubleValues, doubleValues.length * 3 / 2);
++            current = savedCurrent;
+         }
+         doubleValues[doubleTop++] = value;
+     }
+@@ -92,7 +104,10 @@
+         if (objectValues == null) {
+             objectValues = new Object[4];
+         } else if (objectTop + 1 == objectValues.length) {
++            var savedCurrent = current;
++            current = null;
+             objectValues = Arrays.copyOf(objectValues, objectValues.length * 3 / 2);
++            current = savedCurrent;
+         }
+         objectValues[objectTop++] = value;
+     }
+@@ -243,7 +258,6 @@
+                     + "(perhaps, from native JS method). See https://teavm.org/docs/runtime/coroutines.html "
+                     + "('Interaction with JavaScript' section)");
+         }
+-        Thread javaThread = Thread.currentThread();
+         if (fiber.isResuming()) {
+             fiber.state = STATE_RUNNING;
+             // Take the outcome of this call and clear it, so that it does not leak into a later call. Without
+@@ -257,22 +271,39 @@
+             }
+             return result;
+         }
+-        PendingCall pendingCall = new PendingCall(call, lastPendingCall);
+-        if (lastPendingCall != null) {
+-            lastPendingCall.next = pendingCall;
+-        }
+-        lastPendingCall = pendingCall;
+-
+-        fiber.state = STATE_SUSPENDING;
+-        pendingCall.callback = new AsyncCallbackImpl(pendingCall, javaThread, fiber);
+-        call.run(pendingCall.callback);
++        current = null;
++        try {
++            var pendingCall = new PendingCall(call, lastPendingCall);
++            pendingCall.callback = new AsyncCallbackImpl(pendingCall, Thread.currentThread(), fiber);
++            call.run(pendingCall.callback);
++            if (pendingCall.callback.state == AsyncCallbackImpl.RESOLVED_WITH_VALUE) {
++                return pendingCall.callback.resolvedResult;
++            } else if (pendingCall.callback.state == AsyncCallbackImpl.RESOLVED_WITH_EXCEPTION) {
++                throw (Throwable) pendingCall.callback.resolvedResult;
++            } else {
++                if (lastPendingCall != null) {
++                    lastPendingCall.next = pendingCall;
++                }
++                lastPendingCall = pendingCall;
++                fiber.state = STATE_SUSPENDING;
++                pendingCall.callback.state = AsyncCallbackImpl.SUSPENDED;
++            }
++        } finally {
++            current = fiber;
++        }
+         return null;
+     }
+ 
+     static class AsyncCallbackImpl implements AsyncCallback<Object> {
++        static final int SUSPENDED = 1;
++        static final int RESOLVED_WITH_VALUE = 2;
++        static final int RESOLVED_WITH_EXCEPTION = 3;
++
+         PendingCall pendingCall;
+         Thread javaThread;
+         Fiber fiber;
++        int state;
++        Object resolvedResult;
+ 
+         AsyncCallbackImpl(PendingCall pendingCall, Thread javaThread, Fiber fiber) {
+             this.pendingCall = pendingCall;
+@@ -282,11 +313,7 @@
+ 
+         @Override
+         public void complete(Object result) {
+-            if (Fiber.current == this.fiber) {
+-                fiber.result = result;
+-                fiber.isPendingResume = true;
+-                removePendingCall();
+-            } else {
++            if (state == SUSPENDED) {
+                 setCurrentThread(javaThread);
+                 javaThread = null;
+                 Fiber fiber = this.fiber;
+@@ -294,16 +321,15 @@
+                 fiber.result = result;
+                 removePendingCall();
+                 fiber.resume();
++            } else {
++                state = RESOLVED_WITH_VALUE;
++                resolvedResult = result;
+             }
+         }
+ 
+         @Override
+         public void error(Throwable e) {
+-            if (Fiber.current == this.fiber) {
+-                fiber.exception = e;
+-                fiber.isPendingResume = true;
+-                removePendingCall();
+-            } else {
++            if (state == SUSPENDED) {
+                 setCurrentThread(javaThread);
+                 javaThread = null;
+                 Fiber fiber = this.fiber;
+@@ -311,6 +337,9 @@
+                 fiber.exception = e;
+                 removePendingCall();
+                 fiber.resume();
++            } else {
++                state = RESOLVED_WITH_EXCEPTION;
++                resolvedResult = e;
+             }
+         }
+ 

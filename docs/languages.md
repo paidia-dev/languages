@@ -210,7 +210,7 @@ computes gives way to no other until it waits.
 
 `java` · 25
 
-OpenJDK's own `javac` compiles the program, and TeaVM 0.17.0 makes WebAssembly of the class files. The
+OpenJDK's own `javac` compiles the program, and TeaVM 0.17.1 makes WebAssembly of the class files. The
 class library is TeaVM's, with OpenJDK's collections: most of `java.lang`, `java.util` and `java.time`.
 
 - **Editor:** the same `javac`: errors and warnings; completion of class names, with their import, and of

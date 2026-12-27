@@ -1,4 +1,4 @@
-// catch-values, null-values, waiting-branches, try-blocks, locals: two more generators' `try` in `try`
+// catch-values, null-values, try-blocks, locals: two more generators' `try` in `try`
 // in loops, with values of every type. Each program was wrong or refused without one of those patches.
 import java.util.*;
 import java.util.function.*;

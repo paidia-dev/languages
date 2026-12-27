@@ -269,7 +269,7 @@ in
       jdk = pkgs.jdk25_headless;
 
       # The texts of what the module links beside javac, at the versions TeaVM
-      # 0.17.0 takes; their jars carry none.
+      # takes; their jars carry none.
       notices =
         let
           raw = path: hash: {
@@ -279,9 +279,9 @@ in
         in
         lib.mapAttrs (_: pkgs.fetchurl) {
           "teavm.LICENSE" =
-            raw "konsoletyper/teavm/0.17.0/LICENSE" "sha256-z8d0m5b2O9McPEK1xHG/dWgUBT6EfBDz6wA0F7xSPTA=";
+            raw "konsoletyper/teavm/${compiler.teavmVersion}/LICENSE" "sha256-z8d0m5b2O9McPEK1xHG/dWgUBT6EfBDz6wA0F7xSPTA=";
           "teavm.NOTICE" =
-            raw "konsoletyper/teavm/0.17.0/NOTICE" "sha256-bCszcqa+7n+6rUgiSKwPWtKwmdkv8qUowEJhzJwGNvQ=";
+            raw "konsoletyper/teavm/${compiler.teavmVersion}/NOTICE" "sha256-bCszcqa+7n+6rUgiSKwPWtKwmdkv8qUowEJhzJwGNvQ=";
           "harmony.NOTICE" =
             raw "apache/harmony/02970cb7227a335edd2c8457ebdde0195a735733/classlib/NOTICE" "sha256-UZbIeydgvihZR4H13d4IFMoYj23rV6N+l7TVlQo3uy0=";
           "hppc.NOTICE" =
@@ -310,7 +310,7 @@ in
 
         javac: GPL-2.0-only WITH Classpath-exception-2.0 (openjdk.LICENSE), in
           javac-source.tar.xz here, with every change; JOpt Simple in it: MIT.
-        TeaVM 0.17.0: Apache-2.0, https://github.com/konsoletyper/teavm; in its class
+        TeaVM ${compiler.teavmVersion}: Apache-2.0, https://github.com/konsoletyper/teavm; in its class
           library threeten-bp (BSD-3-Clause), Joda-Time's time zones (Apache-2.0),
           CLDR's data (Unicode-3.0), jzlib 1.1.3 (BSD-3-Clause). Changed here, in its
           compiler and its class library, by the patches nix/library/*.patch in
@@ -370,6 +370,12 @@ in
         languages = [ "java" ];
         version = config.packages.java-compiler.rev;
         branch = "master";
+      };
+      toolchains.teavm = {
+        source = "https://github.com/konsoletyper/teavm";
+        languages = [ "java" ];
+        version = compiler.teavmVersion;
+        tag = "*";
       };
 
       packages = {

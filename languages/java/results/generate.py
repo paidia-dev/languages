@@ -1,7 +1,7 @@
 """Writes Java programs about `try`, to compare the Java package with the JDK's `java`.
 
 For a new version of TeaVM, or a change of one of its patches that touch its compiler
-(modules/languages/_java/library: `catch-values`, `try-blocks`, `waiting-branches`, `null-values`,
+(modules/languages/_java/library: `catch-values`, `try-blocks`, `null-values`,
 `locals`). What these mend was found so (docs/plan.md L38): a fault may show in one method of a
 thousand, as another value, a program that stops or a module that the browser refuses. No check
 runs this script.

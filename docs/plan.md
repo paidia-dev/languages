@@ -2057,7 +2057,7 @@ Checked by `go-conformance`, `go-behaviour`, the unit tests of `library.ts` and
 ### L38. Java on OpenJDK's javac and TeaVM, in one WebAssembly module (2026-12-21)
 
 The Java package runs `javac` itself in the browser: `konsoletyper/teavm-javac` (Apache-2.0), by
-TeaVM's own author, compiles OpenJDK 25's javac and TeaVM's compiler with TeaVM 0.17.0 to one
+TeaVM's own author, compiles OpenJDK 25's javac and TeaVM's compiler with TeaVM to one
 WasmGC module. It is what TeaVM's playground runs. The package builds it from its source with its
 own Gradle recipe (`_java/compiler.nix`), and adds the workers.
 
@@ -2082,7 +2082,14 @@ own Gradle recipe (`_java/compiler.nix`), and adds the workers.
     programs one after the other in a page, two stood still.
 
   None is sent upstream yet, nor are those of TeaVM: they are the author's to send.
-- **Patches of TeaVM** (2026-12-22): 32 in `_java/library`, 486 lines of code added. They mend
+- **TeaVM 0.17.1 instead of the recipe's 0.17.0** (2026-12-27), one line that the build changes. 0.17.0 compiled a
+  loop with some exits, `instanceof` of a `null` and a wait in one branch of an `if` wrongly, or to an invalid
+  module. `waiting-branches` went with it, and a part of `try-blocks`.
+  A second thread that meets a lock now waits for it, where 0.17.0 ended it with an exception. By itself that also
+  stopped a program with a thread and a collection that locks, for which 0.17.1 lacks TeaVM's own later mends: `waits`
+  brings them.
+- **Patches of TeaVM** (2026-12-22): 32 in `_java/library`, 566 lines of code added, 87 of
+  them TeaVM's own, of its next version (`waits`, 2026-12-27). They mend
   what gave an ordinary program a wrong result without a word, the words of the errors a beginner
   meets first, and what a line or two make work; the rest is refused with a plain message, or
   named below. Each says at its top what goes wrong without it, and applies alone, so that it can

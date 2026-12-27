@@ -19,7 +19,7 @@ let
   rev = "b89345ad7448692ca06fc5e77dfef96eccdbea88";
   # `jdk.revision' of its gradle.properties: OpenJDK 25.
   jdkRevision = "6c48f4ed707bf0b15f9b6098de30db8aae6fa40f";
-  teavmVersion = "0.17.0";
+  teavmVersion = "0.17.1";
   gradle = gradle_9.override { java = jdk25_headless; };
 
   # As ./deps.json locks it, whose list names each jar's sources too.
@@ -136,6 +136,9 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     cp -r ${./classlib} compiler/src/classlibEmu/java/org/teavm/classlib/java/util
     grep -qx 'jdk.revision=${jdkRevision}' <(sed 's/\r$//; $a\' gradle.properties)
     sed -i '/^include "ui"$/d' settings.gradle
+    # Its recipe still names 0.17.0, which compiles some loops, `instanceof` and waits wrongly.
+    substituteInPlace gradle/libs.versions.toml --replace-fail \
+      'teavm = "0.17.0"' 'teavm = "${teavmVersion}"'
     substituteInPlace javac/build.gradle --replace-fail \
       'dest layout.buildDirectory.file("jdk-' 'dest layout.projectDirectory.file("jdk-'
     cp -r --no-preserve=mode ${jdkSource} jdk25u-${jdkRevision}
@@ -161,12 +164,17 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   '';
 
   passthru = {
-    inherit jdkSource jdkRevision rev;
+    inherit
+      jdkSource
+      jdkRevision
+      rev
+      teavmVersion
+      ;
     # TeaVM's reader of a program's debug information, which gives an exception
     # its places: in TeaVM's published jar, not in the distribution.
     deobfuscator = fetchurl {
       url = "https://repo.maven.apache.org/maven2/org/teavm/teavm-wasm-gc-deobfuscator/${teavmVersion}/teavm-wasm-gc-deobfuscator-${teavmVersion}.jar";
-      hash = "sha256-LhNjgPgJ2z52qRdVI6jRiPOjWfBfQnDA//Qtcr3D08Q=";
+      hash = "sha256-3mUHiQfScXxtmGm8v22WeiE1Lvr/5B0CnMKk9W4bT3k=";
     };
   };
 

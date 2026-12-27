@@ -1,4 +1,4 @@
-// catch-values, try-blocks, null-values, waiting-branches: a `try` in a loop, with another in it
+// catch-values, try-blocks, null-values: a `try` in a loop, with another in it
 class Lock implements AutoCloseable { public void close() { IO.print("closed "); } }
 
 class Account {
