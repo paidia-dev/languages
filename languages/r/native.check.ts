@@ -47,15 +47,18 @@ function readKnown(): Map<string, string> {
   return known;
 }
 
-/** The moment, in the forms in which R writes it: today with a time. */
+/**
+ * The moment, in the forms in which R writes it: a day with a time. The days beside today count too, since a
+ * program prints the time an hour ago, and midnight may pass while the check runs.
+ */
 const NOW = (() => {
-  const now = new Date();
-  const month = now.toUTCString().split(" ")[2];
   const time = "\\d\\d:\\d\\d:\\d\\d(\\.\\d+)?( [AP]M)?";
-  return new RegExp(
-    `${now.toISOString().slice(0, 10)}[ T]${time}|\\w{3} ${month} ${now.getUTCDate()} ${time} ${now.getUTCFullYear()}`,
-    "g",
-  );
+  const days = [-1, 0, 1].map((beside) => {
+    const day = new Date(Date.now() + beside * 86_400_000);
+    const month = day.toUTCString().split(" ")[2];
+    return `${day.toISOString().slice(0, 10)}[ T]${time}|\\w{3} ${month} ${day.getUTCDate()} ${time} ${day.getUTCFullYear()}`;
+  });
+  return new RegExp(days.join("|"), "g");
 })();
 
 /** What may differ between two runs of the same R: addresses, names of the moment, the time, and timings. */
