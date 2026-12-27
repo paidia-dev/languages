@@ -35,7 +35,7 @@ let
     owner = "astral-sh";
     repo = "ruff";
     rev = ruffVersion;
-    hash = "sha256-tvpUTdMRRWNxuAxCU0rWIU4Lt67+aazmmacKgnB6xKo=";
+    hash = "sha256-Po3jauepPt1uU2tkqU6f9JPrQ8KyM8pzBCMwGGSBT6k=";
   };
 
   # Cargo.lock: wasm-bindgen 0.2.123.

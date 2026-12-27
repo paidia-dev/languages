@@ -281,7 +281,7 @@ page that a program prints is drawn below its text, or alone.
 <a id="python"></a>
 ### Python
 
-`python`, `py`, `python3` · 3.14.2, Pyodide 314.0.8, ty (Ruff 0.17.6)
+`python`, `py`, `python3` · 3.14.2, Pyodide 314.0.8, ty (Ruff 0.17.8)
 
 CPython 3.14, built to WebAssembly by the project Pyodide, with the standard library and its time zones. In
 a notebook a value that has HTML of its own (`_repr_html_`) is shown as that.
@@ -299,7 +299,7 @@ a notebook a value that has HTML of its own (`_repr_html_`) is shown as that.
 - **Libraries:** [numpy, Pillow, matplotlib and sympy](nix.md#python). A program installs one by importing
   it.
 - **Limits:** no threads, processes, network or tkinter.
-- **Download:** 9.7 MB, about half of it for the editor. numpy, Pillow and matplotlib are 13 MB more, each when
+- **Download:** 10.1 MB, 5.5 MB of it for the editor. numpy, Pillow and matplotlib are 13 MB more, each when
   a program first imports it.
 
 <a id="r"></a>

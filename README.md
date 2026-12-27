@@ -76,7 +76,7 @@ current Chrome, Edge, Firefox and Safari unless the last column says otherwise.
 | [OxCaml](docs/languages.md#oxcaml) | `oxcaml` | OxCaml's toplevel | 7.4 MB | As OCaml |
 | [PHP](docs/languages.md#php) | `php` | PHP | 3.5 MB | No gd, intl or curl |
 | [Prolog](docs/languages.md#prolog) | `prolog` | SWI-Prolog | 2.3 MB | Draws proof trees |
-| [Python](docs/languages.md#python) | `python` | CPython 3.14 (Pyodide) | 9.7 MB | No threads; numpy and others [with Nix](docs/nix.md#python) |
+| [Python](docs/languages.md#python) | `python` | CPython 3.14 (Pyodide) | 10.1 MB | No threads; numpy and others [with Nix](docs/nix.md#python) |
 | [R](docs/languages.md#r) | `r` | R | 16.2 MB | Plots as pictures; CRAN's packages [with Nix](docs/nix.md#r) |
 | [RISC-V assembly](docs/languages.md#riscv) | `riscv` | RARS | 0.25 MB | RV32 and RV64; shows registers and memory |
 | [Rocq](docs/languages.md#rocq) | `rocq` | Rocq with its Standard Library | 10.2 MB | Step through a proof; 17 MB more at the first `Require` |

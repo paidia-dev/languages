@@ -95,7 +95,7 @@ let
 
   pyodideVersion = "314.0.8";
   pythonVersion = "3.14.2";
-  ruffVersion = "0.17.6";
+  ruffVersion = "0.17.8";
 
   # Pyodide's lock file, the release's own (checks.python-pyodide-lock), read when a site's
   # `libraries' are resolved: from this repository, as reading the fetched release at evaluation

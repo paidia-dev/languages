@@ -1187,6 +1187,17 @@ resolves numpy and matplotlib and gives an array's type), `python-conformance`
 and `python-input` on the package without packages, and the spec in three
 browsers (a figure drawn in a playground; ty's error on `n: int = np.zeros(3)` alone).
 
+**Amended 2026-12-27.** ty is Ruff 0.17.8's. ty has releases of its own, and each takes a commit of Ruff's
+repository: 0.17.8 holds all of the newest, 1.5.0, and a few later changes. So the module goes on following Ruff's
+tags. ty's project publishes no WebAssembly build, so it is still built here, and still without the feature
+`deflate` (L95).
+
+- **For a reader.** A name in the middle of a chain, as in `foo.bar.baz`, has completions; there were none. A
+  document of 200 small functions is checked in 0.10 s, where it took 0.14 s. The rule `unused-awaitable` is now
+  called `unused-coroutine`.
+- **Size.** ty's module is 5.5 MB in the package, 5.0 MB before. ty's own code grew, from 18.9 to 21.4 MB unpacked;
+  its stubs are nearly as large as before.
+
 ### L30. Scala 3 on its own compiler, built to WebAssembly by Scala.js (2026-12-19)
 
 The Scala package runs the Scala 3 compiler itself in the browser: EPFL's fork
