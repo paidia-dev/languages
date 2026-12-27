@@ -639,8 +639,7 @@ print the same.
 ### L23. Lean 4, native on a remote first (2026-12-18)
 
 The package `lean` is Lean 4.37.1 (the newest release, rule 6: checked 2026-12-18 against
-Lean's releases, where 4.38.0-rc1 is a pre-release), built from source in
-`modules/languages/_lean/toolchain.nix` over nixpkgs' `lean4`. It runs only as an engine on a
+Lean's releases, where 4.38.0-rc1 is a pre-release), nixpkgs' `lean4`. It runs only as an engine on a
 remote the site operates (the framework's D71, D99): `engines.lean`, `packages.lean`. It is not
 in `packageIds`: it has no browser variant and no page on the site. Its browser spec runs it
 through a remote (L46).
@@ -714,16 +713,14 @@ through a remote (L46).
   closure of `Mathlib.Data.Real.Basic` is 352 MB. All of Mathlib is 5.4 GB plus the core, and a
   full Mathlib build takes hours, so it is a site's own build, never the cache's (L7).
 - **Licences.** Lean, its libraries and the grammar (vscode-lean4's `lean4.json`, by way of
-  Shiki) are Apache-2.0. CaDiCaL, which Lean links, is MIT; GMP is LGPL-3.0-or-later. The jail also
+  Shiki) are Apache-2.0, and so is leantar beside it. CaDiCaL, which Lean links, is MIT; GMP is LGPL-3.0-or-later. The jail also
   holds the C compiler that `lake` names, with GNU's tools (GPL-3.0-or-later), its libraries (LGPL,
   MIT, BSD-3-Clause), the kernel's headers (`GPL-2.0-only WITH Linux-syscall-note`, which the author
   allowed on 2026-12-22), and the time zones, which are in the public domain. L46 says where the
   texts are.
 
-Facts relied on (2026-12-18, Lean 4.37.1 as built here, run through the package):
+Facts relied on (2026-12-18, Lean 4.37.1, run through the package):
 
-- Lean 4.37.1 links CaDiCaL into its libraries. Its build needs `CADICAL`, `CADICAL_LIB` and
-  `CADICAL_INCLUDE_DIR` set, else it fetches CaDiCaL with git.
 - `textDocument/waitForDiagnostics` answers once a version is checked.
 - `$/lean/rpc/connect` gives a session id. The interactive goals' tags hold `{ p }`
   references, and the function head of an application is not a tag of its own.
@@ -739,6 +736,10 @@ Checked by `lean-conformance` (the kit through an unsafe-process remote), `lean-
 input, arguments and an exit code), `lean-native` (each example's output against `lean`
 itself: its `--json` messages, and `--run` for a `main`), `tests/lean.spec.ts` in three
 browsers, and the unit tests beside the code.
+
+**Amended 2026-12-27.** Lean is nixpkgs' `lean4`, which is at 4.37.1 too and links CaDiCaL as this repository's own
+build did (`_lean/toolchain.nix`, which is gone). It comes from nixpkgs' cache. The two toolchains of `_lean/wasm.nix`
+build on it and were not built again.
 
 ### L24. TypeScript 7 and its own language server on its WebAssembly build; JavaScript stays on 6; a program's workers (2026-12-18)
 
@@ -4911,6 +4912,9 @@ these too (the author's choice of 2026-12-22, for 15 languages and what is small
 - **`cache-push --list`** prints each path with its size and who takes it, and uploads nothing. A push
   first says how many paths it uploads and how large they are. Its check afterwards covers
   everything that a pushed path refers to.
+
+**Amended 2026-12-27.** Lean is nixpkgs' own (L23) and comes from nixpkgs' cache, so building its parts takes under
+a minute.
 
 ### L66. Python, OCaml and OxCaml keep a session (2026-12-23)
 

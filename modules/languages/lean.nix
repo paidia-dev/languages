@@ -6,7 +6,7 @@
 #                              `passthru.native` is the worker's entry (command, closure, limits),
 #                              which `lib.mkRemoteEngines` and `paidia engines --native` take.
 #                              `engines.lean pkgs { }`.
-#   packages.lean-toolchain    Lean 4.37.1 built from source (_lean/toolchain.nix)
+#   packages.lean-toolchain    Lean 4.37.1, nixpkgs' `lean4'
 #   packages.lean-workspace    the Lake workspace the server runs in (_lean/workspace.nix)
 #   packages.lean-i686         Lean built for i686, its library as 32-bit .olean files, and
 #   packages.lean-wasm         Lean's Emscripten build (-pthread) on it: the toolchain of the
@@ -75,9 +75,9 @@ let
       system = pkgs.stdenv.hostPlatform.system;
       inherit (self.packages.${system}) lean-remote;
       remote = import ./_remote.nix { inherit pkgs; };
-      toolchain = (import ./_lean/toolchain.nix { inherit pkgs; }).lean;
-      # nixpkgs' packages, built by the Lean that runs here: a compiled module is for one version.
-      set = pkgs.leanPackages.overrideScope (_: _: { lean4 = toolchain; });
+      # Its packages are built by the same Lean: a compiled module is for one version.
+      toolchain = pkgs.lean4;
+      set = pkgs.leanPackages;
       needs = library: library.allLeanDeps or [ ];
       listed = lib.toList (if lib.isFunction libraries then libraries set else libraries);
       # What cannot be found stops the build with its name, in `added'.
@@ -169,7 +169,7 @@ in
     }:
     let
       lean = mkPackage pkgs { };
-      toolchain = (import ./_lean/toolchain.nix { inherit pkgs; }).lean;
+      toolchain = pkgs.lean4;
       wasm = import ./_lean/wasm.nix { inherit pkgs; };
       remote = import ./_remote.nix { inherit pkgs; };
 
@@ -177,7 +177,9 @@ in
       notices = {
         parts = [
           toolchain
-          (import ./_lean/toolchain.nix { inherit pkgs; }).cadical
+          # The solver and the packer of `.olean` files, each linked into Lean's `bin`.
+          (pkgs.cadical.override { version = "3.0.1"; })
+          pkgs.leangz
           pkgs.gmp
           pkgs.mpfr
           pkgs.libmpc

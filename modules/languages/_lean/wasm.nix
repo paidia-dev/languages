@@ -36,10 +36,10 @@
 #              - 8 GiB for emcc's JavaScript passes (lean4#16135).
 { pkgs }:
 let
-  toolchain-i686 = import ./toolchain.nix { pkgs = pkgs.pkgsi686Linux; };
-
-  lean-i686 = toolchain-i686.lean.overrideAttrs (old: {
+  lean-i686 = pkgs.pkgsi686Linux.lean4.overrideAttrs (old: {
     pname = "lean4-i686";
+    # Lean's tests are for the 64-bit build.
+    doCheck = false;
     cmakeFlags = old.cmakeFlags ++ [
       (pkgs.lib.cmakeBool "USE_MIMALLOC" false)
       "-DUSE_GMP=OFF"
@@ -54,12 +54,11 @@ let
       LEAN_STACK_SIZE_KB = "4096";
     };
   });
-  toolchain = import ./toolchain.nix { inherit pkgs; };
   inherit (pkgs) emscripten;
 
   lean-wasm = pkgs.stdenv.mkDerivation {
     pname = "lean4-wasm";
-    inherit (toolchain) version src;
+    inherit (pkgs.lean4) version src;
     patches = [
       ./emscripten-rename.patch
       ./emscripten-main-thread.patch

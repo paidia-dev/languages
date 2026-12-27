@@ -21,7 +21,7 @@
       left = {
         oxcaml = "1386 MB, 60 minutes";
         haskell = "1182 MB, 5 minutes";
-        lean = "815 MB, 32 minutes";
+        lean = "815 MB, under a minute: the compiler is in nixpkgs' cache";
         go = "165 MB, 7 minutes";
         rocq-server = "95 MB, 1 minute";
         rocq = "40 MB, under a minute";

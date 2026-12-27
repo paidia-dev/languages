@@ -140,10 +140,9 @@ The cache lacks the parts of these languages, which your machine then builds as 
 | Language | To build its parts, once |
 |---|---|
 | OxCaml | 60 minutes |
-| Lean | 32 minutes |
 | Go | 7 minutes |
 | Haskell | 5 minutes |
-| Rocq, also on a server; TypeScript; C#, F# | a minute or less |
+| Lean; Rocq, also on a server; TypeScript; C#, F# | a minute or less |
 
 ## Libraries, language by language
 
