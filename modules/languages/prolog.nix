@@ -35,7 +35,7 @@
 # Two, not one, so that a program that never ends restarts the runner and not
 # the editor's diagnostics. Both run `runner.pl` (embedded in the scripts).
 #
-# Pinned: SWI-Prolog 11.0.3, its release tarball by hash (_prolog/swipl.nix,
+# Pinned: SWI-Prolog 11.0.4, its release tarball by hash (_prolog/swipl.nix,
 # L26). It is upstream's single-threaded WebAssembly build: no threads, no
 # SharedArrayBuffer, no JSPI, no network (D43). SWI-Prolog and its libraries
 # (clpfd and the like) are BSD-2-Clause; the module also holds LibBF, PCRE2,

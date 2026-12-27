@@ -1050,7 +1050,7 @@ MiniZinc with the solvers Gecode, Chuffed, HiGHS and Cbc, built to WebAssembly.
 <a id="prolog"></a>
 ### Prolog
 
-`prolog`, `swipl` · SWI-Prolog 11.0.3
+`prolog`, `swipl` · SWI-Prolog 11.0.4
 
 SWI-Prolog, built to WebAssembly, with clpfd, CHR, tabling, `library(pcre)` and `library(unicode)`. A run answers
 every query that is written `?- Goal.`, as a table.
@@ -1061,7 +1061,7 @@ every query that is written `?- Goal.`, as a table.
 - **Input:** `read/1`; arguments in the flag `argv`.
 - **Tests:** plunit: `test(Name, Answer == Expected) :- …` between `begin_tests` and `end_tests`.
 - **Libraries:** [packs and modules of your own](nix.md#prolog).
-- **Download:** 2.1 MB.
+- **Download:** 2.3 MB.
 
 <a id="smtlib"></a>
 ### SMT-LIB

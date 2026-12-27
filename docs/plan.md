@@ -924,7 +924,21 @@ SWI-Prolog 10.1.21, a development release).
   `WASM_TAIL_CALL` (off upstream; the tail-call VM is slower, by upstream's own measurement). A threaded build (later, after the framework's
   threads variants and someone getting `MULTI_THREADED` to work on Emscripten upstream).
 
-Moving the version: `version` and `hash` in `_prolog/swipl.nix`, and the README's size.
+Moving the version: `version` and `hash` in `_prolog/swipl.nix`, the number that the example `unicode` prints
+(`unicode.expected`), and the version and size in `docs/languages.md` and the README.
+
+**Amended 2026-12-27.** SWI-Prolog 11.0.4, still the stable line. `foreach/2` no longer succeeds where the
+instances of its goal disagree: `foreach(member(X, [1,2]), Z = g(X))` fails, where it answered `Z = g(X)`. A tabled
+predicate that keeps the best answer (`min`, `max`, a lattice) no longer ends before it has found it. A cut in a
+predicate tabled as `monotonic` has a message that says why it is not allowed. The editor checks a program with
+`:- if($(Goal))` at once: `library(sandbox)`, which it asks whether the condition is safe, went round in it for 100
+seconds. `tty_size/2` is not in the build, as SWI-Prolog now leaves it out for WebAssembly; there was no
+terminal to ask before either.
+
+The patch of `'$stage_id'` is still needed, as `boot/init.pl` has the random number as before, and so is what
+`runner.pl` does about `library(wasm)` and about an `include` of a file that is not there: without either the old
+faults come back. Nothing is held back. The download is as large as before. It is 2.3 MB, not the 2.1 MB that the
+documents said: the image is stored with gzip (1.22 MB), and the older figure counted it with brotli.
 
 ### L27. Agda 2.9.0, built from its release (2026-12-18)
 

@@ -43,11 +43,11 @@
 # Emscripten's runtime and the MiniLZ4 in it MIT, musl MIT.
 { pkgs }:
 let
-  version = "11.0.3";
+  version = "11.0.4";
 
   src = pkgs.fetchurl {
     url = "https://www.swi-prolog.org/download/stable/src/swipl-${version}.tar.gz";
-    hash = "sha256-3gStUugNiaPq4a0gXsCvdWHZBYutEUi8DheSmt0aJwc=";
+    hash = "sha256-0l2wSfWIRsXD+u0ZUBwMAE0TxWisW24XmDV++sZpC7Y=";
   };
 
   inherit (pkgs) emscripten;

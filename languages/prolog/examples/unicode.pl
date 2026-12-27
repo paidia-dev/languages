@@ -11,5 +11,5 @@
 ?- forall(member(C, `λ→`),
           ( unicode_name(C, Name), format("~c  ~w~n", [C, Name]) )).
 
-% The version as a number: 110003 is 11.0.3.
+% The version as a number: 110004 is 11.0.4.
 ?- current_prolog_flag(version, V), V >= 110000.

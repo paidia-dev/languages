@@ -10,4 +10,4 @@ D	Codes
 true.
 ?- current_prolog_flag(version, V), V >= 110000.
 V
-110003
+110004
