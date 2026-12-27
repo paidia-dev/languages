@@ -19,7 +19,7 @@
   jdk25_headless,
 }:
 let
-  teavmVersion = "0.17.0";
+  teavmVersion = "0.17.1";
   maven = "https://repo.maven.apache.org/maven2";
   jars =
     lib.mapAttrsToList (
@@ -99,6 +99,7 @@ let
       '';
 in
 {
+  inherit teavmVersion;
   rars = simulator rec {
     name = "rars";
     rev = "bd1909ca135712fe3e62c38df64419291058671b";

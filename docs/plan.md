@@ -3353,7 +3353,7 @@ without the window.
 | Part | Whose |
 |---|---|
 | Text to machine code, what is wrong with a text, what each instruction and system call does, the texts on instructions | RARS 1.6 and MARS 4.5, in their maintained form without a window, `Specy/rars` and `Specy/mars` (MIT), of 2026-11-10, with the patches below |
-| Java to JavaScript | TeaVM 0.17.0 (Apache-2.0), with the class library it brings |
+| Java to JavaScript | TeaVM 0.17.1 (Apache-2.0), with the class library it brings |
 | The workers, the messages in other words, the outputs, the texts on directives, registers and system calls, the grammars | this package (`languages/mars/`), shared by both but for a dialect each (`riscv.ts`, `mips.ts`) |
 
 - **Why the maintained form.** It has what a page needs: a class that JavaScript calls, input that

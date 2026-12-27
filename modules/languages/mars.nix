@@ -347,6 +347,15 @@ in
         version = simulators.mars.rev;
         branch = "main";
       };
+      toolchains.teavm-js = {
+        source = "https://github.com/konsoletyper/teavm";
+        languages = [
+          "riscv"
+          "mips"
+        ];
+        version = simulators.teavmVersion;
+        tag = "*";
+      };
 
       packages = packages // {
         rars-simulator = simulators.rars;
