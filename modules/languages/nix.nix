@@ -204,7 +204,8 @@ let
         nix-nixpkgs-lib
         nix-workers
         ;
-      inherit (nix-evaluator) version;
+      # Upstream's: nixpkgs adds `+<n>' for the patches that it puts on top.
+      version = lib.head (lib.splitString "+" nix-evaluator.version);
 
       nameOf =
         library:
