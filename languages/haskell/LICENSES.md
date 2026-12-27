@@ -19,7 +19,7 @@ in Haskell, are in `haskell.THIRD-PARTY-NOTICES.txt`. The parts and their licenc
 | `browser_wasi_shim` (bundled into `ghc.mjs`; `LICENSE-MIT`, `LICENSE-APACHE`) | MIT OR Apache-2.0 |
 | `dyld.mjs`, `prelude.mjs`, `post-link.mjs` (bundled into `ghc.mjs`) | GHC's (BSD-3-Clause) |
 | `worker.js` and the rest of this package | MIT OR Apache-2.0 |
-| The grammar (`haskell.tmLanguage.LICENSE.md`) | BSD-3-Clause, MIT |
+| The grammar, language-haskell's (`haskell.tmLanguage.LICENSE`) | BSD-3-Clause |
 
 The package's own code is MIT OR Apache-2.0; the other parts keep their licences.
 

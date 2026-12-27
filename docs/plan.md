@@ -5733,6 +5733,11 @@ with a library whose notice was missing, and most of those with a `license` that
   The worker puts `()` in place of the word at the cursor, then leaves out the declarations where GHC's errors
   are, at last all but the imports (`languages/haskell/completing.ts`). After `M.` it offers what `M` names
   there, and nothing else; an unqualified word gets no name that is in scope only with a qualifier.
+- **Haskell's grammar is language-haskell's own** (2026-12-27), at a commit, in place of Shiki's older copy of it. `\cases`,
+  `type data`, package imports, a GADT whose `where` has a line to itself and several declarations on a line are
+  coloured as what they are.
+- **Haskell's WASI shim is the one that GHC's own scripts load today** (2026-12-27): a file has the time at which it was
+  written (`getModificationTime` said 1970), and a small write to a file no longer copies it whole.
 - **A wait that nothing ends is heard in Haskell.** `newEmptyMVar >>= takeMVar` and `atomically retry` ran
   until the host's time limit: a native runtime collects garbage when every thread waits, and so finds them,
   but this one returns to JavaScript first. The driver looks ten times a second and collects itself.

@@ -3,8 +3,8 @@
 #   packages.haskell          the package directory: manifest.json, the worker,
 #                             GHC 9.14 as WebAssembly (the GHC API, its
 #                             libraries and interface files), the driver
-#                             module, Shiki's Haskell grammar with its
-#                             licence, the licence notes and the examples.
+#                             module, the grammar with its licence, the
+#                             licence notes and the examples.
 #                             `engines.haskell pkgs { libraries }'.
 #   engines.haskell pkgs { id ? ; name ? ; aliases ? ; libraries ? ; sources ? { }; language ? "GHC2024"; extensions ? [ ]; fileName ? "Main.hs" }
 #                             the package with packages of your own to import,
@@ -28,6 +28,9 @@
 #   packages.haskell-ghc      the native GHC nearest to the one the page runs, the
 #                             newest release of its branch, for a site's own checks
 #   packages.haskell-workers  worker.js and ghc.mjs, bundled
+#   packages.haskell-grammar  the TextMate grammar of haskell/language-haskell, whose
+#                             newer syntax Shiki's does not know, from its YAML as JSON,
+#                             and its licence
 #   checks.haskell-compile    the Compile output against that native GHC:
 #                             `ghc -c -v0 -Wall', byte for byte
 #   checks.haskell-local      linear-base and a local package, in a run, hover
@@ -60,12 +63,12 @@
 # packages. The rootfs (_haskell/rootfs.nix) is these, trimmed as GHC's own
 # packaging script trims them.
 #
-# Pinned by hash: ghc-wasm-meta-haskell's commit (nix/inputs/flake.nix) and the WASI shim that
-# dyld.mjs fetched from a CDN at run time (haskell-wasm/browser_wasi_shim,
-# commit f340f01; MIT OR Apache-2.0). The shim is bundled by Vite from its
-# source; it is not an npm dependency of this repository. The parts are GHC's,
-# the boot libraries', wasi-libc's, libc++'s and libffi's
-# (languages/haskell/LICENSES.md).
+# Pinned by hash: ghc-wasm-meta-haskell's commit (nix/inputs/flake.nix), the
+# grammar's (BSD-3-Clause), and that of the WASI shim that dyld.mjs fetched
+# from a CDN at run time (haskell-wasm/browser_wasi_shim, commit 2f86b49; MIT OR
+# Apache-2.0). The shim is bundled by Vite from its source; it is not an npm
+# dependency of this repository. The parts are GHC's, the boot libraries',
+# wasi-libc's, libc++'s and libffi's (languages/haskell/LICENSES.md).
 #
 # To move to a newer compiler: move ghc-wasm-meta-haskell in nix/inputs/flake.nix, then run
 # `nix flake check': the driver is rebuilt against the new `ghc' package.
@@ -105,7 +108,7 @@ let
     ) "haskell: fileName is a .hs or .lhs file without a directory, not \"${fileName}\"";
     let
       system = pkgs.stdenv.hostPlatform.system;
-      inherit (self.packages.${system}) haskell-workers;
+      inherit (self.packages.${system}) haskell-grammar haskell-workers;
 
       local =
         name: source:
@@ -157,8 +160,7 @@ let
         cp -r ${rootfs}/. $out/
         cp ${haskell-workers}/{worker.js,ghc.mjs} $out/
         chmod -R u+w $out
-        cp ${../../languages/haskell/haskell.tmLanguage.json} $out/haskell.tmLanguage.json
-        cp ${../../languages/haskell/haskell.tmLanguage.LICENSE.md} $out/haskell.tmLanguage.LICENSE.md
+        cp ${haskell-grammar}/* $out/
         cp ${../../languages/haskell/LICENSES.md} $out/LICENSES.md
         cp ${licences}/* $out/
         cp ${
@@ -217,6 +219,8 @@ in
     let
       toolchain = import ./_haskell/toolchain.nix { inherit inputs pkgs; };
 
+      grammarRev = "455c8fa1d5cb52198f177a89a2fcb82c2e7f9491";
+
       # What a native check of the package needs (the engine's `passthru.native').
       inherit (config.packages.haskell) native;
 
@@ -252,14 +256,39 @@ in
         languages = [ "haskell" ];
         tag = "ghc-*-release";
       };
+      toolchains.haskell-grammar = {
+        source = "https://github.com/haskell/language-haskell";
+        languages = [ "haskell" ];
+        version = grammarRev;
+        branch = "master";
+      };
 
       packages = {
         haskell-shim = pkgs.fetchFromGitHub {
           owner = "haskell-wasm";
           repo = "browser_wasi_shim";
-          rev = "f340f01bec8e6b630d1863a75651c6705adaf070";
-          hash = "sha256-JRAVKfgI7+clUN+XUxOMOAc81lTta52MxxIVgMIqGrQ=";
+          rev = "2f86b49dce50916e2984029c535321e34b234229";
+          hash = "sha256-tfq0gNw1wFMNALVAXzUg6CMRbvxNjM95bwp4Ncv4+W8=";
         };
+
+        haskell-grammar =
+          pkgs.runCommand "haskell-grammar"
+            {
+              nativeBuildInputs = [ pkgs.yq-go ];
+              yaml = pkgs.fetchurl {
+                url = "https://raw.githubusercontent.com/haskell/language-haskell/${grammarRev}/syntaxes/haskell.YAML-tmLanguage";
+                hash = "sha256-imMXz1k7NSCV/uyhRkpAz8LPT/9YuB2jcGEpbN5q5dA=";
+              };
+              licence = pkgs.fetchurl {
+                url = "https://raw.githubusercontent.com/haskell/language-haskell/${grammarRev}/LICENSE";
+                hash = "sha256-RQ2t0iO+yP9etwFlvcBH6CcexlwskL/yLurFYj4zpWU=";
+              };
+            }
+            ''
+              mkdir $out
+              yq -p=yaml -o=json '.' $yaml > $out/haskell.tmLanguage.json
+              cp $licence $out/haskell.tmLanguage.LICENSE
+            '';
 
         haskell-workers = config.npmTask {
           name = "haskell-workers";
