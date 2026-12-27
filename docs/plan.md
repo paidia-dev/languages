@@ -5631,6 +5631,11 @@ with a library whose notice was missing, and most of those with a `license` that
   its diagrams in 30 bits by itself, so two patches are gone. Many of its packages are now directories of the
   compiler's repository (`x-subpath`), which opam-nix does not read: `_oxcaml/toolchain.nix` enters them.
   `Stdlib_stable` and `Stdlib_upstream_compatible` are linked, for functions on unboxed numbers.
+  **Amended 2026-12-27.** `opam-nix` (`afacdaa`) and the official opam repository (`fc21be1`) are at their newest
+  commits. The solution is the one of before, with the same 171 derivations, so the package did not change. OxCaml's
+  own repository has nothing after 5.4.0-ox9. opam-nix does not read `x-subpath` yet, so what enters those
+  directories stays. `wasm_of_ocaml-open-lib.patch` is in js_of_ocaml's development version, after 6.5.0, and goes
+  once OxCaml has a release with it.
 - **`[@zero_alloc]` gets a warning** in OxCaml. Only the native compiler checks it, and a page runs bytecode.
   OxCaml's alert on `Effect.perform`, that it may fail on js_of_ocaml, is off: with `--effects=cps` it works.
 - **Standard ML** has more of the Basis library, written in the language itself (`languages/sml/basis.ts`), and

@@ -71,10 +71,11 @@
     # OxCaml's toolchain (modules/languages/oxcaml.nix). nixpkgs has none of
     # it: OxCaml ships as an opam repository layered over the official one,
     # and tweag's opam-nix runs opam's own solver over both. Each is pinned
-    # to the commit the toolchain was built from; moving one is a decision
-    # (the solve and the compiler build again), not an update.
+    # to the commit the toolchain was built from; moving one is a decision,
+    # not an update: it solves again, and every package whose version or
+    # definition changed is built again, the compiler too.
     opam-nix = {
-      url = "github:tweag/opam-nix/c6a5487ee20d976bb4eb08c0c92a693178206eb4";
+      url = "github:tweag/opam-nix/afacdaa239bad57648936ab76c2015bd64d2ef76";
       inputs = {
         nixpkgs.follows = "nixpkgs";
         nixpkgs-llvm17.follows = "nixpkgs";
@@ -85,7 +86,7 @@
     };
 
     opam-repository = {
-      url = "github:ocaml/opam-repository/da01f8fcf288d1fb5e87ecc68850f0c4b113f901";
+      url = "github:ocaml/opam-repository/fc21be1736ddee401a775b775d6af99b33480b96";
       flake = false;
     };
 

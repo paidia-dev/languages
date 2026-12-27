@@ -355,17 +355,17 @@
         "opam2json": "opam2json"
       },
       "locked": {
-        "lastModified": 1789633723,
-        "narHash": "sha256-QfbCEvTKWnyMICHDA4rpq/GxtfhMNIlddUpF3Y85FIc=",
+        "lastModified": 1795775740,
+        "narHash": "sha256-ET4+jT53xUDH3CGorf9I0bcBJ+VIYqC3nFdbosOXXNI=",
         "owner": "tweag",
         "repo": "opam-nix",
-        "rev": "c6a5487ee20d976bb4eb08c0c92a693178206eb4",
+        "rev": "afacdaa239bad57648936ab76c2015bd64d2ef76",
         "type": "github"
       },
       "original": {
         "owner": "tweag",
         "repo": "opam-nix",
-        "rev": "c6a5487ee20d976bb4eb08c0c92a693178206eb4",
+        "rev": "afacdaa239bad57648936ab76c2015bd64d2ef76",
         "type": "github"
       }
     },
@@ -388,17 +388,17 @@
     "opam-repository": {
       "flake": false,
       "locked": {
-        "lastModified": 1798130602,
-        "narHash": "sha256-wAADygJDz8B/inpmJT9SF4ui+byjM1rG+441m7J5vag=",
+        "lastModified": 1798375661,
+        "narHash": "sha256-vhviDHY6x13JKaZ3dDKgZB7dc6N955vi0Rwg8i8gZ3U=",
         "owner": "ocaml",
         "repo": "opam-repository",
-        "rev": "da01f8fcf288d1fb5e87ecc68850f0c4b113f901",
+        "rev": "fc21be1736ddee401a775b775d6af99b33480b96",
         "type": "github"
       },
       "original": {
         "owner": "ocaml",
         "repo": "opam-repository",
-        "rev": "da01f8fcf288d1fb5e87ecc68850f0c4b113f901",
+        "rev": "fc21be1736ddee401a775b775d6af99b33480b96",
         "type": "github"
       }
     },
