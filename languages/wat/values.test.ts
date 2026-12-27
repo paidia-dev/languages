@@ -66,6 +66,12 @@ test.each([
   ["table index is out of bounds", "table.set", "out of bounds table access"],
   ["index out of bounds", "i32.load", "out of bounds memory access"],
   ["indirect call to null", "call_indirect", "uninitialized element"],
+  ["indirect call signature mismatch", "call_indirect", "indirect call type mismatch"],
+  [
+    "function signature mismatch",
+    "call_indirect",
+    "uninitialized element or indirect call type mismatch",
+  ],
   ["call_indirect to a null table entry", "", "uninitialized element"],
   ["dereferencing a null pointer", "struct.get", "null structure reference"],
   ["array.get to a null reference", "", "null array reference"],

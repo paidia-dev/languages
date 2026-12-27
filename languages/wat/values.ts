@@ -79,7 +79,8 @@ const TRAPS: [RegExp, string][] = [
     "integer overflow or invalid conversion to integer",
   ],
   [/integer overflow|result unrepresentable/i, "integer overflow"],
-  [/null function or function signature/i, "uninitialized element or indirect call type mismatch"],
+  // V8's, for an empty entry too.
+  [/function signature mismatch/i, "uninitialized element or indirect call type mismatch"],
   [/signature.*match/i, "indirect call type mismatch"],
   [/illegal cast|bad cast|cast failure|failed to cast/i, "cast failure"],
   [/call stack|too much recursion|stack overflow/i, "call stack exhausted"],
