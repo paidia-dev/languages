@@ -12,10 +12,10 @@
 # the new Shiki was built with (`devDependencies' or the catalog of its repository, at that tag).
 { pkgs }:
 let
-  shiki = "4.6.1";
+  shiki = "4.8.2";
   tmGrammars = pkgs.fetchzip {
-    url = "https://registry.npmjs.org/tm-grammars/-/tm-grammars-1.32.22.tgz";
-    hash = "sha256-ppePYcq2a8G+E5XFF7Gjn8n3/8plh9b4TAb60Q2FPtE=";
+    url = "https://registry.npmjs.org/tm-grammars/-/tm-grammars-1.34.0.tgz";
+    hash = "sha256-7J7O5K4sTek5fQrCIxMP/4Vd5ibXAb2Qdcw4i5ZKlaw=";
   };
   locked =
     (builtins.fromJSON (builtins.readFile ../../package-lock.json))

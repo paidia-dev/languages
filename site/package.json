@@ -9,6 +9,6 @@
     "@paidia/core": "file:.paidia-core",
     "@paidia/protocol": "file:.paidia-protocol",
     "@paidia/worker": "file:.paidia-worker",
-    "astro": "7.5.2"
+    "astro": "7.5.3"
   }
 }

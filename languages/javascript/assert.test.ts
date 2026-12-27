@@ -60,10 +60,12 @@ const VALUES: [unknown, unknown][] = [
 test("two values are equal where Node.js's assert says so", () => {
   const names = ["equal", "strictEqual", "deepEqual", "deepStrictEqual"] as const;
   const not = ["notEqual", "notStrictEqual", "notDeepEqual", "notDeepStrictEqual"] as const;
-  for (const [ours, nodes] of [
+  type Compares = Record<(typeof names | typeof not)[number], (a: unknown, b: unknown) => void>;
+  const pairs: [ours: Compares, nodes: Compares][] = [
     [assert, nodeAssert],
     [strict, nodeStrict],
-  ] as const)
+  ];
+  for (const [ours, nodes] of pairs)
     for (const name of [...names, ...not])
       for (const [i, [a, b]] of VALUES.entries())
         expect([name, i, holds(() => ours[name](a, b))]).toEqual([
