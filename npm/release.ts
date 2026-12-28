@@ -151,6 +151,9 @@ export interface Staged {
 /** The dist-tag of every version, as the workflow gives it: none here is a prerelease. */
 const DIST_TAG = "latest";
 
+/** The version of the empty package that holds a new name until its first version is published (docs/npm.md). */
+const STAND_IN = "0.0.0-name";
+
 /** The integrity of an archive, as npm shows it for a published version (`dist.integrity`). */
 export const integrity = (bytes: Uint8Array): string =>
   `sha512-${createHash("sha512").update(bytes).digest("base64")}`;
@@ -158,9 +161,10 @@ export const integrity = (bytes: Uint8Array): string =>
 /**
  * What waits on npm against what was built here. `same` are the versions of the tag whose staged
  * archive is the one built, with the id to approve, and `done` the ones that are published with it
- * already. `wrong` is what must not be approved: a version of the tag that is neither, or whose archive
- * or dist-tag differs, and a staged version of a language that the tag does not publish. `published` gives the
- * integrity of a version on npm, if it is there.
+ * already. `standIns` hold new names, and are rejected after the first version is published: npm drops a
+ * name of which nothing waits and nothing is published. `wrong` is what must not be approved: a version of
+ * the tag that is neither, or whose archive or dist-tag differs, and another staged version of a language.
+ * `published` gives the integrity of a version on npm, if it is there.
  */
 export function staged(
   rows: readonly [id: string, row: Row][],
@@ -168,9 +172,10 @@ export function staged(
   archive: (id: string, version: string) => Uint8Array | undefined,
   download: (stage: string) => Uint8Array,
   published: (spec: string) => string | undefined,
-): { same: string[]; done: string[]; wrong: string[] } {
+): { same: string[]; done: string[]; standIns: string[]; wrong: string[] } {
   const same: string[] = [];
   const done: string[] = [];
+  const standIns: string[] = [];
   const wrong: string[] = [];
   const expected = new Set<string>();
   for (const [id, row] of rows) {
@@ -194,11 +199,12 @@ export function staged(
         else wrong.push(`${spec} ${item.id}: its archive is not the one built here`);
   }
   for (const item of items)
-    if (item.packageName.startsWith("@paidia/lang-") && !expected.has(item.id))
-      wrong.push(
-        `${item.packageName}@${item.version} ${item.id}: staged, and the tag publishes no such version`,
-      );
-  return { same, done, wrong };
+    if (item.packageName.startsWith("@paidia/lang-") && !expected.has(item.id)) {
+      const line = `${item.packageName}@${item.version} ${item.id}`;
+      if (item.version === STAND_IN) standIns.push(line);
+      else wrong.push(`${line}: staged, and the tag publishes no such version`);
+    }
+  return { same, done, standIns, wrong };
 }
 
 /** A release on GitHub: its text, the names of its files, and its `SHA512SUMS` if it has one. */
@@ -367,7 +373,7 @@ if (import.meta.main) {
         },
         { text: notes(going), sums: sumsOf(built, archive) },
       );
-      const { same, done, wrong } = staged(
+      const { same, done, standIns, wrong } = staged(
         going,
         JSON.parse(npm(scratch, "stage", "list", "--json")) as Staged[],
         (id, version) => {
@@ -389,6 +395,10 @@ if (import.meta.main) {
       );
       for (const spec of done) console.log(`${spec}: published already`);
       for (const line of same) console.log(line);
+      for (const line of standIns)
+        console.log(
+          `${line}: holds the name; reject it once a version of the package is published`,
+        );
       wrong.push(...problems);
       for (const problem of wrong) console.error(problem);
       if (wrong.length > 0) process.exitCode = 1;

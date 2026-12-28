@@ -5495,8 +5495,13 @@ names, at its address on registry.npmjs.org or crates.io, with its hash, or it i
 the project.
 
 **Amended 2026-12-27: a name is made by an empty stand-in.** The archives themselves were to be staged by hand first, and rejected, so
-that the workflow could stage them again with npm's provenance. They are 1.5 GB, and npm's pages do not say whether a version that
+that the workflow could stage them again with npm's provenance. They are 0.5 GB, and npm's pages do not say whether a version that
 was rejected can be staged again. A stand-in with a version of its own makes the name as well (`docs/npm.md`, "Before the first release").
+
+**Amended 2026-12-28: a stand-in is rejected last, and a tag is signed.** The stand-ins were to be rejected before the tag was pushed.
+In the framework's first release npm then dropped the names, and their trusted publishers with them: a name lives only while something of
+the package waits or is published (npm's pages do not say so). So they go once the first version is published, and `npm-staged` lists them
+apart from what is wrong. A release's tag is a signed one (`git tag -s`), as the framework's are; `jj tag set` makes one without a signature.
 
 ### L75. The lock moves to framework 41bdb99: how each language is typed (2026-12-25)
 

@@ -170,7 +170,12 @@ describe("what waits on npm for approval", () => {
     );
 
   it("is approved only where its archive is the one built here", () => {
-    expect(compare([lua])).toEqual({ same: ["@paidia/lang-lua@1.0.0 1"], done: [], wrong: [] });
+    expect(compare([lua])).toEqual({
+      same: ["@paidia/lang-lua@1.0.0 1"],
+      done: [],
+      standIns: [],
+      wrong: [],
+    });
     expect(compare([lua], "other").wrong).toEqual([
       "@paidia/lang-lua@1.0.0 1: its archive is not the one built here",
     ]);
@@ -182,6 +187,7 @@ describe("what waits on npm for approval", () => {
     expect(compare([{ ...lua, tag: "next" }])).toEqual({
       same: [],
       done: [],
+      standIns: [],
       wrong: ["@paidia/lang-lua@1.0.0 1: its dist-tag is next, not latest"],
     });
     expect(compare([untagged]).wrong).toEqual([
@@ -193,6 +199,7 @@ describe("what waits on npm for approval", () => {
     expect(compare([], "", "built")).toEqual({
       same: [],
       done: ["@paidia/lang-lua@1.0.0"],
+      standIns: [],
       wrong: [],
     });
     expect(compare([], "", "other").wrong).toEqual([
@@ -209,6 +216,18 @@ describe("what waits on npm for approval", () => {
     expect(compare(more).wrong).toEqual([
       "@paidia/lang-lua@9.0.0 2: staged, and the tag publishes no such version",
     ]);
+  });
+
+  it("may be the stand-in that holds a new name", () => {
+    const standIn = { ...lua, id: "2", version: "0.0.0-name", tag: "next" };
+    expect(compare([lua, standIn])).toEqual({
+      same: ["@paidia/lang-lua@1.0.0 1"],
+      done: [],
+      standIns: ["@paidia/lang-lua@0.0.0-name 2"],
+      wrong: [],
+    });
+    // It takes no version's place.
+    expect(compare([standIn]).wrong).toEqual(["@paidia/lang-lua@1.0.0: not staged"]);
   });
 });
 

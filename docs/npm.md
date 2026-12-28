@@ -31,18 +31,26 @@ A release is the maintainer's to make: it pushes a tag and publishes.<!-- unpubl
      published yet.
 2. Read the diff, run `check`, commit, and push `main`. Run `cache-push`, as the
    workflow takes the engines from the cache.
-3. Push the tag at that commit. `.github/workflows/release.yml` builds the packages again and compares
-   them with their rows. A reviewer lets the job `publish` run, which stages them on npm. Nobody can install a
+3. Make a signed tag at that commit and push it. (`jj tag set` makes one without a signature.)
+
+   ```bash
+   git tag -s npm-2027-01-31 -m "Paidia languages, 2027-01-31" <commit>
+   git push origin refs/tags/npm-2027-01-31
+   ```
+
+   `.github/workflows/release.yml` builds the packages again and compares them with their rows. A reviewer lets the job `publish` run, which stages them on npm. Nobody can install a
    staged version yet. The last job makes a draft of the release on GitHub, which readers do not see.
 4. When all three jobs are done, at the tag's commit, logged in to npm and to GitHub (`gh auth login`), run
    `npm-staged npm-2027-01-31`. It downloads each staged archive and the draft, and compares them with what
    is built here. It ends with 0 only when all of this holds:
    - Every version of the tag is staged under the dist-tag `latest`, or published already, with the archive
-     built here. No other version of a language waits. (npmjs.com shows a SHA-1 for a staged version, and
+     built here. No other version of a language waits, but for the [stand-ins](#before-the-first-release) that hold
+     new names. (npmjs.com shows a SHA-1 for a staged version, and
      no sha512 to compare with `INTEGRITY`.)
    - The draft has the text and the `SHA512SUMS` that are made here, and no other file.
-5. Only if it ends with 0: approve on npmjs.com the versions it lists. npm asks for the second factor, and
-   takes up to 100 versions at once.
+5. Only if it ends with 0: approve on npmjs.com the versions it lists, and no stand-in. npm asks for the second
+   factor, and takes up to 100 versions at once. Its page shows ten until you press "Load more". If it says
+   that the batch is still active, run `npm-staged` again: it says which versions are published.
 6. Then publish the draft, with the button on its page or with this:
 
    ```bash
@@ -88,8 +96,11 @@ maintainer's computer, with npm 11.15 or newer:
    done
    ```
 
-   Why not the archives themselves: they are 1.5 GB, and npm's pages do not say whether a version that was
+   Why not the archives themselves: they are 0.5 GB, and npm's pages do not say whether a version that was
    rejected can be staged again.
+
+   **Reject no stand-in yet.** npm drops a name, and the trust of the next step with it, once nothing of the
+   package waits and nothing is published.
 
 3. Trust the workflow for each name. npm asks for the second factor once, and "skip for the next 5 minutes"
    covers the rest:
@@ -102,13 +113,21 @@ maintainer's computer, with npm 11.15 or newer:
    done
    ```
 
-4. Reject the stand-ins, on npmjs.com. `npm-staged` names one that is left.
-5. On GitHub, make the environment `npm` with the maintainer as required reviewer and the tags `npm-*`
+4. On GitHub, make the environment `npm` with the maintainer as required reviewer and the tags `npm-*`
    alone, and a tag ruleset on `npm-*`. The head of the workflow lists these settings.
-6. Push the tag, compare, approve the versions and publish the draft, the steps 3 to 6 of a release, within
-   two days of step 3 here. `npm-staged` has to end with 0 this time. npm drops a trusted publisher whose
-   first publish does not succeed within two days, and its page does not say that staging alone counts.
-7. Two texts say that nothing of this has run, and `npm-release` leaves them, as they are true up to
+5. Push the tag, compare and approve the versions, the steps 3 to 5 of a release, within two days of step 3
+   here. npm drops a trusted publisher whose first publish does not succeed within two days, and its page does
+   not say that staging alone counts.
+6. Now reject the stand-ins, on npmjs.com. `npm-staged` lists the ones that are left. When it lists none, publish
+   the draft, step 6 of a release.
+7. Let no token publish. This is "Require two-factor authentication and disallow tokens" in a package's settings
+   on npmjs.com, and the workflow still publishes:
+
+   ```bash
+   for id in $(node npm/release.ts list npm-2027-01-31); do npm access set mfa=publish "@paidia/lang-$id"; done
+   ```
+
+8. Two texts say that nothing of this has run, and `npm-release` leaves them, as they are true up to
    here. Change them by hand: "Not run yet" at the head of `.github/workflows/release.yml`, and above, after the
    steps of a release, that `npm-staged` has run against stand-ins only.
 
@@ -203,8 +222,7 @@ It gets its package from the list of ids. What you add:
 1. Stage an empty stand-in, with the commands in step 2 of [the first release](#before-the-first-release). In the
    loop, write the new id in place of `$(node npm/release.ts list …)`, as in `for id in lua; do`.
 2. Trust the workflow for the name, with the commands in step 3 there and the same change.
-3. Reject the stand-in on npmjs.com.
 
 Then go on with step 3 of the release, within two days: npm drops a trusted publisher whose first publish does not
-succeed by then. `npm-staged` runs once, in step 4 of the release, when the workflow has staged every package of the
-tag. It has to end with 0, and names a stand-in that is left.
+succeed by then. Reject the stand-in only after step 5 of the release, when the language's first version is published.
+Then shut out tokens for the new name, with the command in step 7 there.

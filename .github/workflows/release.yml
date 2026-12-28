@@ -32,7 +32,7 @@
 #
 # A release, step by step (the commands are in docs/npm.md, "A release"):
 #   1. the commit with the rows of npm/releases.json, checked, on main
-#   2. its tag, pushed; a reviewer lets the job `publish' run
+#   2. its tag, signed and pushed; a reviewer lets the job `publish' run
 #   3. when all three jobs are done, on a machine of the maintainer's and at the tag's commit:
 #      `npm-staged <tag>'. It downloads each staged archive and the draft, and compares them with what is
 #      built there (npm shows no sha512 of a staged version)
