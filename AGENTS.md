@@ -62,7 +62,7 @@ the store (L9, L10).
    `style` attributes, inline scripts only by hash, never `'unsafe-eval'` or `'wasm-unsafe-eval'` (these only in the
    sandbox frame's own).
 6. **Latest standard.** Each language defaults to its newest edition or standard.
-7. **Licence: MIT OR Apache-2.0** for this repository's own code. A bundled toolchain keeps its own licences, and
+7. **Licence: MIT OR Apache-2.0** for this repository's own code, 0BSD for `templates/`, which people copy (L96). A bundled toolchain keeps its own licences, and
    a package's `license` reads `(MIT OR Apache-2.0) AND <the toolchain's>`. A file derived from another project (a
    patch of its source, a vendored file) keeps that project's licence, noted in `REUSE.toml` and beside it. Before
    you add a dependency, a vendored file or a toolchain, read `.claude/rules/licences.md`: it lists what is
@@ -102,6 +102,7 @@ What one file holds is in its header comment.
 | `modules/dev/` | the dev shell, the formatter, the checks, the site, the browser tests |
 | `nix/inputs/` | the partition's inputs and their lock |
 | `site/` | the demo site: Astro, on the framework's npm package |
+| `templates/site/` | the template of `nix flake init -t github:paidia-dev/languages`: a site to copy, with a flake of its own. `checks.site-template` builds it. 0BSD |
 | `tests/` | the browser tests: a spec for each language, under its id or its directory's name, and what they share. A spec asks what a browser decides; the rest is checked under Node.js (L94) |
 | `npm/` | the npm packages `@paidia/lang-<id>`: their contents, checks, sizes and release (`docs/npm.md`) |
 | `docs/` | for a site's author `languages.md` (an entry for each language) and `nix.md`; for whoever works here `guide.md`, `npm.md` and `plan.md`; `logo/`, drawn by Paidia's `docs/logo/make.py --all` |

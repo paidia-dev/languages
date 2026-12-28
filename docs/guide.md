@@ -356,6 +356,9 @@ its npm packages changed, also write the npm locks again, at the root and in `si
   opam repositories, Rust's toolchains, GHC's WebAssembly backend. `nix flake update --flake ./nix/inputs` moves the second, and `up`
   both.
 - **The site of examples** is `site/`, built by `nix build .#site`.
+- **The template for a site** is `templates/site/`. `checks.site-template` builds it with this repository's languages, so change it
+  with whatever it uses. To try it as a user does, run `nix flake init -t path:<this repository>` in an empty directory, and there
+  each command with `--override-input languages path:<this repository>`.
 - **The binary cache.** The maintainer runs `cache-push` after `main` has moved. It pushes what a site fetches: the packages, and the
   parts that a package with libraries is built from. Then it checks that each path is there, and names any that is not. It needs a
   Cachix token with write access, in `CACHIX_AUTH_TOKEN` or stored with `cachix authtoken`. `cache-push --list` needs none: it prints

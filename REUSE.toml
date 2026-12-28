@@ -10,6 +10,13 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 The Paidia contributors"
 SPDX-License-Identifier = "MIT OR Apache-2.0"
 
+# The template for a site, made to be copied.
+[[annotations]]
+path = "templates/**"
+precedence = "override"
+SPDX-FileCopyrightText = "2026 The Paidia contributors"
+SPDX-License-Identifier = "0BSD"
+
 # Patches of the OCaml toolchain's runtime sources: js_of_ocaml and wasm_of_ocaml (LGPL-2.1
 # with the linking exception).
 [[annotations]]

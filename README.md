@@ -157,7 +157,14 @@ nix run github:paidia-dev/paidia -- site public/paidia --base /paidia/ result re
 Then go on with steps 2 and 3 above. The [binary cache](docs/nix.md#the-binary-cache) saves you the building.
 <!-- /unpublished -->
 
-In a flake built with flake-parts, import this flake's module and enable the languages:
+A template starts a site, with the binary cache, checks and a page with two playgrounds. In an empty directory:
+
+```bash
+nix flake init -t github:paidia-dev/languages
+nix run
+```
+
+In a flake that you have, built with flake-parts, import this flake's module and enable the languages:
 
 ```nix
 imports = [ inputs.languages.flakeModules.default ];
@@ -171,14 +178,15 @@ perSystem.paidia.languages = {
 ```
 
 `nix build .#playgrounds` builds the directory that the site serves. [docs/nix.md](docs/nix.md) has the whole
-flake, a page to go with it, the binary cache that saves you hours of building, and the libraries of each language.
+flake, a page to go with it, how to publish, the binary cache that saves you hours of building, and the libraries of
+each language.
 
 ## Documentation
 
 | You want to | Read |
 |---|---|
 | know what a language can do | [docs/languages.md](docs/languages.md) |
-| add libraries, or build a site with Nix | [docs/nix.md](docs/nix.md) |
+| build a site with Nix, or add libraries | [docs/nix.md](docs/nix.md) |
 | set up a site, its pages and its server | Paidia's [documentation](https://github.com/paidia-dev/paidia#readme) |
 | add a language here, or move one to a new version | [docs/guide.md](docs/guide.md) |
 | publish the npm packages | [docs/npm.md](docs/npm.md) |
@@ -206,5 +214,6 @@ MIT OR Apache-2.0, at your option: `LICENSE-MIT`, `LICENSE-APACHE`.
 - **A bundled toolchain** keeps its own licences, listed in the package's `license` (a bundle's own code is
   `MIT OR Apache-2.0`). The texts lie beside its files. Where a licence asks for the source, `<name>.SOURCE.txt`
   says where it is.
+- **`templates/`,** which is made to be copied, is under 0BSD: a copy owes nothing, not even a notice.
 - **A file derived from another project,** such as a patch of a toolchain or a vendored file, keeps that project's
   licence, noted in `REUSE.toml` or beside it.

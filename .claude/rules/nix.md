@@ -18,10 +18,10 @@ The dendritic pattern: flake-parts, one module per concern, in two parts.
   flake-parts at the root's revisions.
 - **Where a module goes.** A file directly in `modules/` is evaluated by the root and by the
   partition, so it may use nixpkgs, flake-parts and the framework only (`lib`,
-  `flakeModules.default`, `node-modules.nix`). A module that names another input goes in `modules/languages/` (a language package and its
+  `flakeModules.default`, `templates.nix`, `node-modules.nix`). A module that names another input goes in `modules/languages/` (a language package and its
   engine) or `modules/dev/` (dev shell, formatter, checks, the site). `packages`, `checks`,
-  `devShells`, `apps`, `formatter` and `engines` come from the partition; `lib` and
-  `flakeModules` from the root, so a root module reads a language through `inputs.self.engines`.
+  `devShells`, `apps`, `formatter` and `engines` come from the partition; `lib`,
+  `flakeModules` and `templates` from the root, so a root module reads a language through `inputs.self.engines`.
   The framework's `lib` is `cp` in a module's arguments (`modules/flake-module.nix`).
 - **One concern per file.** Every `.nix` file under those directories is a flake-parts
   module, found by the lister in `flake.nix`. A path segment starting with `_` is skipped: a

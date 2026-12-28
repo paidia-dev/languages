@@ -6425,6 +6425,24 @@ two archives are 3.14 and 10.84 MB. What a page downloads, with the later part a
 31.4 + 22.0, C++ 21.3 + 17.1 for 21.9 + 22.6, Scala 13.2 + 10.9 for 18.4 + 15.4, Rocq 10.2 + 17.0 for 14.2 + 24.7,
 Idris 2 7.0 for 10.8, Elixir 3.8 for 4.8. The rule stands: brotli too finds more in an archive that stores its files.
 
+### L96. A template starts a site that is built with Nix (2026-12-28)
+
+`nix flake init -t github:paidia-dev/languages` writes a small site: a flake, a page with two playgrounds, a README
+(`templates/site/`). `nix run` serves it, `nix flake check` checks it as its host does, and `nix build` is what one publishes.
+Before, a user put a flake together from `docs/nix.md` and copied the playgrounds into the site by hand, so that no check
+saw the whole.
+
+- **Here, not in the framework,** whose template is for a language of one's own (its D32). A site needs languages, and
+  the framework names none.
+- **Plain pages, no site generator.** They need nothing but Nix, and the parts around them stay the same for any generator:
+  its output takes the place of `./pages`. The template's README shows it for Hugo.
+- **Only languages as they are,** so the first `nix run` downloads all of them on each of the three systems (L97). The site's
+  own module stands beside the code of a playground.
+- **The policy stands in the page,** as a `<meta>` element, because that works on every host, also one that sends no headers.
+- **0BSD,** as the framework's templates: what people copy should ask nothing of them. The rest stays MIT OR Apache-2.0.
+- **`checks.site-template` builds it from its own flake,** with this repository as the input `languages`, runs its checks and
+  starts its server. It needs no network and compiles no language.
+
 ### L97. A site takes the finished package on every machine, whatever its nixpkgs (2026-12-28)
 
 The binary cache holds what one `x86_64-linux` machine built (L7). A site on a Mac or on ARM asked for the packages of

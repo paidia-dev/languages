@@ -31,7 +31,7 @@
 #
 # Elsewhere: docs-languages (docs-languages.nix), cache-parts (cache.nix), claude-hooks (claude-hooks.nix), e2e-<browser> (e2e.nix), npm (npm.nix),
 # outdated (outdated.nix),
-# site (site.nix), playgrounds, flake-module, flake-module-names, flake-module-merge and
+# site (site.nix), site-template (site-template.nix), playgrounds, flake-module, flake-module-names, flake-module-merge and
 # partition-pins (playgrounds.nix), module-sources (engine-arguments.nix), and
 # each language's own (modules/languages/<id>.nix).
 {

@@ -1,0 +1,7 @@
+/* SPDX-License-Identifier: 0BSD */
+body {
+  margin: auto;
+  max-width: 45rem;
+  padding: 1rem;
+  font-family: system-ui, sans-serif;
+}

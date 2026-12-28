@@ -1,0 +1,34 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: 0BSD -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <!-- What this page may load. It governs only what comes after it, so it stays first. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-src 'self'; img-src 'self' blob:">
+    <meta name="viewport" content="width=device-width">
+    <meta name="color-scheme" content="light dark">
+    <title>My site</title>
+    <link rel="stylesheet" href="paidia/element/static.css">
+    <link rel="stylesheet" href="style.css">
+    <script type="module" src="paidia/element/define.js"></script>
+  </head>
+  <body>
+    <h1>My site</h1>
+    <p>Change this program and press Run. It runs in your browser.</p>
+    <paidia-playground language="lua" precompute>
+      <pre><code>for n = 1, 5 do
+  print(n, n * n)
+end</code></pre>
+    </paidia-playground>
+    <p>This one uses a module of the site's own, which you can open above the code.</p>
+    <paidia-playground language="python" precompute notes>
+      <pre><code>from shapes import area
+
+print(area(2, 3))</code></pre>
+      <template data-file="shapes.py">def area(width, height):
+    return width * height
+</template>
+    </paidia-playground>
+    <footer><a href="paidia/licenses.txt">Licences of the playgrounds</a></footer>
+  </body>
+</html>
