@@ -171,6 +171,9 @@ package. `packages.playgrounds` itself is no longer pushed: it is a second copy 
 (491 MB compressed), which a machine that has the packages writes in seconds. A push of everything is
 about 0.9 GB compressed.
 
+**Amended 2026-12-28 (L97).** A site takes a language without arguments from the cache with any nixpkgs and on any
+machine. Only one with arguments needs this flake's nixpkgs.
+
 ### L8. opam sources come from opam's archive cache first (2026-12-04)
 
 The OxCaml toolchain's scope (`modules/languages/_oxcaml/toolchain.nix`) fetches every source,
@@ -6421,3 +6424,23 @@ WebAssembly (the framework's D19), so the gzip figures above are from before. Py
 two archives are 3.14 and 10.84 MB. What a page downloads, with the later part after the plus sign: Haskell 36 MB for 53, Go 27.3 + 13.5 for
 31.4 + 22.0, C++ 21.3 + 17.1 for 21.9 + 22.6, Scala 13.2 + 10.9 for 18.4 + 15.4, Rocq 10.2 + 17.0 for 14.2 + 24.7,
 Idris 2 7.0 for 10.8, Elixir 3.8 for 4.8. The rule stands: brotli too finds more in an archive that stores its files.
+
+### L97. A site takes the finished package on every machine, whatever its nixpkgs (2026-12-28)
+
+The binary cache holds what one `x86_64-linux` machine built (L7). A site on a Mac or on ARM asked for the packages of
+its own system, and one with a nixpkgs of its own for others again. Neither was in the cache: such a Mac had 624
+derivations to build for Python, Haskell, OCaml and R, compilers included. Yet a package is JavaScript, WebAssembly and
+data, names nothing of the store (L6), and is the same for every reader.
+
+- **The site's module takes `packages.x86_64-linux.<id>` of this flake,** built with this flake's nixpkgs, for a language
+  to which the site gives no argument. With an `id`, `name` or `aliases` of the site's it is that package renamed. The Mac
+  above now has ten small derivations left, those of the page's own scripts. On `x86_64-linux` with this flake's
+  nixpkgs the derivation is the one from before, so the cache holds nothing more.
+- **With libraries or another argument** the package is built on the site's machine, as before. That is tried on
+  `x86_64-linux` alone, which `docs/nix.md` says.
+- **The price:** a machine of another system without the cache gets an error that asks for an `x86_64-linux` builder,
+  where it would have built compilers for hours, which nobody had tried.
+- **Not `packages.<system>.<id>`,** which stays what it says: that system's build. `engines.<id>` does too.
+- **Not `lean` and `rocq-server`,** which are not in the cache. **Not `oxcaml` on another system:** evaluating its
+  package runs opam's solver, as a derivation of `x86_64-linux`. It is the one package of which that holds.
+- **Held by `checks.site-packages`,** which evaluates a site on each system.

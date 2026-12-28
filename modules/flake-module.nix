@@ -11,6 +11,9 @@
 #         paidia.languages.lua = { libraries = [ "inspect" ]; sources.mine = ./mine; };
 #       build the languages in this repository. A site that took its engines
 #       from the framework's own flake module imports this one instead.
+#       A language without arguments of its own is `packages.x86_64-linux.<id>' on every
+#       machine, with this flake's own nixpkgs, whatever the site's is: a package holds
+#       the same files everywhere, and the binary cache has them of that system alone (L97).
 #   engines.<id> pkgs { id ? ; name ? ; aliases ? ; libraries ? ; sources ? ; … }
 #       How a language's package is made with arguments (modules/languages/
 #       <id>.nix, partitioned).
@@ -30,11 +33,34 @@
 {
   inputs,
   lib,
+  packageIds,
   ...
 }:
 let
   self = inputs.self;
   titles = import ./languages/_titles.nix { inherit lib; };
+
+  # The engine of a site: the finished package, unless the site gives an argument that the build takes.
+  # `lean' and `rocq-server' are not in the cache, so they are built as ever. So is `oxcaml' on another
+  # system: evaluating its package runs opam's solver, which a machine of that system cannot (opam-nix).
+  siteEngine =
+    id: engine: pkgs: args:
+    let
+      identity = lib.intersectAttrs (lib.genAttrs [ "id" "name" "aliases" ] (_: null)) args;
+      finished = self.packages.x86_64-linux.${id};
+      # OCaml's engine keeps this alias under another name too.
+      kept = lib.optionalAttrs (id == "ocaml") { aliases = [ "ml" ]; };
+    in
+    if
+      !lib.elem id packageIds
+      || (id == "oxcaml" && pkgs.stdenv.hostPlatform.system != "x86_64-linux")
+      || removeAttrs args (lib.attrNames identity) != { }
+    then
+      engine pkgs args
+    else if identity == { } then
+      finished
+    else
+      inputs.paidia.lib.renamePackage pkgs finished ({ inherit id; } // kept // identity);
 in
 {
   imports = [ inputs.flake-parts.flakeModules.flakeModules ];
@@ -149,7 +175,7 @@ in
         key = "languages/flakeModules.default";
         imports = [ inputs.paidia.flakeModules.default ];
         perSystem = {
-          paidia.engines = self.engines;
+          paidia.engines = lib.mapAttrs siteEngine self.engines;
         };
       };
     };

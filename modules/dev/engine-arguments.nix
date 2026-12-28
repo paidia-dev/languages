@@ -11,7 +11,17 @@
 #                           needs comes with it once; a name that is not
 #                           there, or there twice, is an error
 #                           (languages/_libraries.nix)
-{ lib, ... }:
+#   checks.site-packages    a site that imports flakeModules.default, on every
+#                           system: a language without arguments is the package
+#                           that the binary cache has, one with a name of the
+#                           site's is that package renamed, and one with a
+#                           library is built (docs/plan.md L97)
+{
+  inputs,
+  lib,
+  packageIds,
+  ...
+}:
 {
   perSystem =
     { pkgs, ... }:
@@ -95,6 +105,64 @@
           ] { };
         assert !builds [ "b" ] { a = source; };
         pkgs.runCommand "check-library-arguments" { } "touch $out";
+
+      checks.site-packages =
+        let
+          inherit (inputs) self;
+          finished = self.packages.x86_64-linux;
+          # OxCaml's package cannot be evaluated for one system on another (modules/flake-module.nix).
+          ids = lib.remove "oxcaml" packageIds;
+          site =
+            (inputs.flake-parts.lib.mkFlake
+              {
+                inputs = {
+                  inherit (inputs) nixpkgs flake-parts;
+                  self = {
+                    outPath = ./.;
+                    inputs = { };
+                  };
+                };
+              }
+              {
+                debug = true;
+                inherit (import ../systems.nix) systems;
+                imports = [ self.flakeModules.default ];
+                perSystem =
+                  { system, ... }:
+                  {
+                    _module.args.pkgs = inputs.nixpkgs.legacyPackages.${system};
+                    paidia.languages =
+                      lib.genAttrs ids (_: {
+                        enable = true;
+                      })
+                      // {
+                        renamed = {
+                          engine = "ocaml";
+                          name = "Renamed";
+                        };
+                        with-library = {
+                          engine = "lua";
+                          libraries = [ "inspect" ];
+                        };
+                      };
+                  };
+              }
+            ).allSystems;
+          inputsOf = package: lib.attrNames (builtins.getContext package.drvAttrs.buildCommand);
+          holds =
+            system: given:
+            let
+              packages = given.paidia.languagePackages;
+              own = self.packages.${system};
+            in
+            lib.all (id: packages.${id}.drvPath == finished.${id}.drvPath) ids
+            && lib.elem finished.ocaml.drvPath (inputsOf packages.renamed)
+            && packages.renamed.aliasesJson == builtins.toJSON [ "ml" ]
+            && packages.with-library.system == system
+            && packages.with-library.drvPath != own.lua.drvPath;
+        in
+        assert lib.all (system: lib.assertMsg (holds system site.${system}) system) (lib.attrNames site);
+        pkgs.runCommand "check-site-packages" { } "touch $out";
 
       checks.module-sources =
         assert lib.assertMsg (got == want) "module names: ${builtins.toJSON got}";

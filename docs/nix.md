@@ -69,11 +69,8 @@ server serves it. The module imports Paidia's own, so every option of `paidia` i
 ### The binary cache
 
 The public cache <https://paidia.cachix.org> holds the package of every language, built from `main`. With it a
-site downloads the packages, instead of building compilers for hours. Two things are needed:
-
-- The site's nixpkgs follows that of this flake, as above.
-- The cache is in the Nix configuration, in the flake or in CI (`cachix/cachix-action` with `name: paidia`, no
-  token):
+site downloads the packages, instead of building compilers for hours. Name it in the Nix configuration, in the flake
+or in CI (`cachix/cachix-action` with `name: paidia`, no token):
 
 ```nix
 nixConfig = {
@@ -81,6 +78,20 @@ nixConfig = {
   extra-trusted-public-keys = [ "paidia.cachix.org-1:8nN9nLJeh2GZU7xmBZT16aSqcBaI2wGMNZHVew72TIM=" ];
 };
 ```
+
+What the cache saves you depends on what your site asks for:
+
+| Your site has | On Linux with an Intel or AMD processor | On a Mac, or Linux on ARM |
+|---|---|---|
+| languages as they are, also with another `id`, `name` or `aliases` | they are downloaded | they are downloaded: a package holds the same files on every machine |
+| a language with libraries, sources or [another setting](#other-settings-of-a-language) of yours | your machine builds it, [in minutes for most](#how-long-the-build-takes) | your machine builds it with its compilers, which can take hours. Nobody has tried this |
+
+- **OxCaml** is the exception: a Mac builds it, and so does Linux on ARM.
+- **Your own nixpkgs** does for languages as they are. For one with libraries let it follow that of this flake, as
+  above, or your machine builds the compilers too. Never let this flake follow yours: then nothing is in the cache.
+- **On a Mac without the cache** the build ends with an error that asks for a machine of the kind `x86_64-linux`. So it
+  does with a commit of `main` that is not in the cache yet.
+- **A Mac can leave the libraries to Linux.** Build the site in CI on Linux, or give Nix a Linux builder.
 
 ## Add libraries
 
@@ -108,7 +119,7 @@ takes. This holds for them:
 - **Several modules of your flake** can each add to both arguments. Lists are joined, and so are attribute sets,
   by name. It is an error if two modules set the same name, or both set an argument that is no such collection, such as
   Haskell's `language`. Haskell's `extensions` are joined too.
-- **Without either argument** the package is the one from the binary cache.
+- **Without either argument** the package is the one from [the binary cache](#the-binary-cache).
 
 More holds for Fortran, Gleam, Go, JavaScript, Lean, Lua, Prolog, Rocq, Ruby, Scala, Scheme, SQL, TypeScript and
 Zig:
