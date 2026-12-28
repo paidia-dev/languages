@@ -1,6 +1,6 @@
-# Publishes the npm packages of the languages (docs/npm.md, docs/plan.md L74). Not run yet: the author
-# makes each name on npm first, and sets its trusted publisher (this repository, this file's name, the
-# environment `npm').
+# Publishes the npm packages of the languages (docs/npm.md, docs/plan.md L74). The author
+# makes the name of a new package on npm first, and sets its trusted publisher (this repository, this
+# file's name, the environment `npm').
 #
 # Starts on a tag that the author pushes, `npm-<date>' (npm-2027-01-31, and npm-2027-01-31.2 for the
 # second of a day), and on nothing else. The tag publishes the rows of npm/releases.json whose

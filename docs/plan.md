@@ -5503,6 +5503,11 @@ In the framework's first release npm then dropped the names, and their trusted p
 the package waits or is published (npm's pages do not say so). So they go once the first version is published, and `npm-staged` lists them
 apart from what is wrong. A release's tag is a signed one (`git tag -s`), as the framework's are; `jj tag set` makes one without a signature.
 
+**Amended 2026-12-28: the first release, `npm-2026-12-28`.** All 65 packages went out this way: the build took six minutes, the staging
+seven. The command line asks for the second factor for each version that is approved or rejected, so both go through a batch on npmjs.com.
+"Disallow tokens" is not set on the packages: that takes a confirmation for each, and npm ends direct publishing with tokens that skip the
+second factor for everybody on 2027-02-28 (github.blog, changelog of 2026-12-14).
+
 ### L75. The lock moves to framework 41bdb99: how each language is typed (2026-12-25)
 
 - **Lock.** `paidia` moves to the framework's `41bdb99`, and both npm locks are written again: the command

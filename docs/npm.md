@@ -44,8 +44,9 @@ A release is the maintainer's to make: it pushes a tag and publishes.
      no sha512 to compare with `INTEGRITY`.)
    - The draft has the text and the `SHA512SUMS` that are made here, and no other file.
 5. Only if it ends with 0: approve on npmjs.com the versions it lists, and no stand-in. npm asks for the second
-   factor, and takes up to 100 versions at once. Its page shows ten until you press "Load more". If it says
-   that the batch is still active, run `npm-staged` again: it says which versions are published.
+   factor once for a batch of up to 100 versions, and on the command line (`npm stage approve`) for each version. Its
+   page shows ten until you press "Load more", and a version that npm still checks cannot be chosen yet. If the page
+   cannot confirm that all went through, run `npm-staged` again: it says which versions are published.
 6. Then publish the draft, with the button on its page or with this:
 
    ```bash
@@ -53,8 +54,7 @@ A release is the maintainer's to make: it pushes a tag and publishes.
    ```
 
 `npm-staged` reads `npm stage list --json` and what `npm stage download` writes, by the code of npm 11.19,
-and the draft with `gh release view` and `gh release download`. It has run against stand-ins for both only.
-The versions and the draft of the first tag are the first real ones: look at its output for them with care.
+and the draft with `gh release view` and `gh release download`.
 
 ### If npm refuses a package
 
@@ -113,18 +113,8 @@ maintainer's computer, with npm 11.15 or newer:
 5. Push the tag, compare and approve the versions, the steps 3 to 5 of a release, within two days of step 3
    here. npm drops a trusted publisher whose first publish does not succeed within two days, and its page does
    not say that staging alone counts.
-6. Now reject the stand-ins, on npmjs.com. `npm-staged` lists the ones that are left. When it lists none, publish
-   the draft, step 6 of a release.
-7. Let no token publish. This is "Require two-factor authentication and disallow tokens" in a package's settings
-   on npmjs.com, and the workflow still publishes:
-
-   ```bash
-   for id in $(node npm/release.ts list npm-2027-01-31); do npm access set mfa=publish "@paidia/lang-$id"; done
-   ```
-
-8. Two texts say that nothing of this has run, and `npm-release` leaves them, as they are true up to
-   here. Change them by hand: "Not run yet" at the head of `.github/workflows/release.yml`, and above, after the
-   steps of a release, that `npm-staged` has run against stand-ins only.
+6. Now reject the stand-ins, on npmjs.com, as one batch. `npm-staged` lists the ones that are left. When it lists
+   none, publish the draft, step 6 of a release.
 
 ## What there is
 
@@ -220,4 +210,3 @@ It gets its package from the list of ids. What you add:
 
 Then go on with step 3 of the release, within two days: npm drops a trusted publisher whose first publish does not
 succeed by then. Reject the stand-in only after step 5 of the release, when the language's first version is published.
-Then shut out tokens for the new name, with the command in step 7 there.
