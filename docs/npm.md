@@ -5,10 +5,6 @@ licences. Each language that runs in the browser is a package `@paidia/lang-<id>
 and `lean` run on a site's own server and have none. How a site uses a package is in the
 [README](../README.md#with-npm), and the reasons are in [plan.md](plan.md), L74.
 
-<!-- unpublished -->
-Nothing is published yet: the first release comes with Paidia 1.0.0.
-<!-- /unpublished -->
-
 - [A release](#a-release), and [what to do if npm refuses a package](#if-npm-refuses-a-package)
 - [Before the first release](#before-the-first-release)
 - [What there is](#what-there-is) to build
@@ -19,8 +15,7 @@ Nothing is published yet: the first release comes with Paidia 1.0.0.
 
 ## A release
 
-A release is the maintainer's to make: it pushes a tag and publishes.<!-- unpublished --> The first time,
-[make the names on npm](#before-the-first-release) before step 3.<!-- /unpublished -->
+A release is the maintainer's to make: it pushes a tag and publishes.
 
 1. `npm-release npm-2027-01-31` builds all packages and writes a row for each that changed, with the tag
    that publishes it.

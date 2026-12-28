@@ -111,8 +111,7 @@ own, or several packages of one language. The playgrounds are the same.
 ### With npm
 
 Each language that runs in the browser is an npm package, such as `@paidia/lang-python` or
-`@paidia/lang-ocaml`.<!-- unpublished --> They come out with Paidia 1.0.0. **Until then nothing is on npm, and
-the way is Nix.**<!-- /unpublished -->
+`@paidia/lang-ocaml`.
 
 1. In the site's project, install the framework and a language, and write the directory that the site
    serves:
@@ -144,18 +143,6 @@ packages from a CDN, with no build at all, read its
 over its limit of 150 MiB for a package.
 
 ### With Nix
-
-<!-- unpublished -->
-**To try it today,** without a flake of your own: build the languages, here Python and OCaml, and write the directory
-that the site serves.
-
-```bash
-nix build github:paidia-dev/languages#python github:paidia-dev/languages#ocaml
-nix run github:paidia-dev/paidia -- site public/paidia --base /paidia/ result result-1
-```
-
-Then go on with steps 2 and 3 above. The [binary cache](docs/nix.md#the-binary-cache) saves you the building.
-<!-- /unpublished -->
 
 A template starts a site, with the binary cache, checks and a page with two playgrounds. In an empty directory:
 

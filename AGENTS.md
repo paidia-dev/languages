@@ -134,6 +134,5 @@ Run them inside the dev shell (direnv loads it; otherwise `nix develop -c <cmd>`
 
 Every language in README's table is built and checked in three browsers; Scala in two, as WebKit runs it too
 slowly (L30). Lean and `rocq-server` run native on a remote only (L23, L46) and have no page on the site. The npm
-packages are built and checked; `npm/releases.json` names the published ones.<!-- unpublished --> There are none
-yet: the first release is the author's, with the framework's 1.0.0.<!-- /unpublished --> Nothing further is planned;
+packages are built and checked; `npm/releases.json` names the published ones. Nothing further is planned;
 fix-ups come as consuming sites report them.
