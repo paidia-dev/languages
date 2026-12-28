@@ -4,7 +4,9 @@ For the author of a site that is built with Nix: how to choose languages, give t
 own, and offer several packages of one language. A site without Nix takes the
 [npm packages](../README.md#with-npm), which hold each language as it is, without added libraries.
 
-- [Put languages on a site](#put-languages-on-a-site)
+- [Put languages on a site](#put-languages-on-a-site): from [the template](#from-the-template), or
+  [in a flake that you have](#in-a-flake-that-you-have); then on [GitHub Pages](#on-github-pages) or
+  [a server with NixOS](#on-a-server-with-nixos)
 - [Add libraries](#add-libraries), then [language by language](#libraries-language-by-language)
 - [Several packages of one language](#several-packages-of-one-language)
 - [Other settings of a language](#other-settings-of-a-language)
@@ -14,57 +16,158 @@ own, and offer several packages of one language. A site without Nix takes the
 
 ## Put languages on a site
 
-In a flake built with flake-parts, import this flake's module and enable languages by their names:
+### From the template
+
+The template is a small site that builds and passes its checks as it is. In an empty directory:
+
+```bash
+nix flake init -t github:paidia-dev/languages
+nix run
+```
+
+Nix asks whether to allow the settings of the new flake, which name [the binary cache](#the-binary-cache). Answer `y`.
+The site is then at <http://127.0.0.1:4310>. Its `README.md` goes on from there: a page, a language, a library, a site
+generator, and publishing.
+
+### In a flake that you have
+
+These are the parts of the template, for a flake built with flake-parts. The pages are in `public/`:
 
 ```nix
 {
   inputs.languages.url = "github:paidia-dev/languages";
+  inputs.paidia.follows = "languages/paidia";
   # The nixpkgs of the languages, so that their packages come from the binary cache (below).
   inputs.nixpkgs.follows = "languages/nixpkgs";
   inputs.flake-parts.follows = "languages/flake-parts";
   outputs = inputs: inputs.flake-parts.lib.mkFlake { inherit inputs; } {
     imports = [ inputs.languages.flakeModules.default ];
     systems = [ "x86_64-linux" ];
-    perSystem.paidia.languages = {
-      python.enable = true;
-      ocaml.enable = true;
-    };
+    perSystem =
+      { config, pkgs, ... }:
+      let
+        inherit (config.packages) playgrounds;
+        pages = inputs.paidia.lib.mkPages pkgs {
+          site = ./public;
+          inherit playgrounds;
+        };
+      in
+      {
+        paidia = {
+          languages.python.enable = true;
+          languages.ocaml.enable = true;
+          base = "/paidia/";
+          host = "cloudflare"; # or netlify, nginx, caddy, apache, none
+          site = config.packages.default;
+        };
+        packages.default = pkgs.runCommand "site" { } ''
+          cp -r --no-preserve=mode ${pages} $out
+          cp -r --no-preserve=mode ${playgrounds} $out/paidia
+          cp $out/paidia/headers/_headers $out
+        '';
+      };
   };
 }
 ```
 
-`nix build .#playgrounds` then builds the directory that your site serves. Copy it to where your server finds it as
-`/paidia/`, here below `public/`:
+- **`packages.playgrounds`** comes from the module: the directory with the languages, the sandbox and the elements.
+- **`mkPages`** runs every playground of the pages, and stops the build at one that fails. It writes the output of each one
+  with `precompute` into its page. For a site generator, `site` is the derivation that runs it.
+- **`packages.default`** is the whole site, with the playgrounds where `base` says. `_headers` is for Cloudflare and Netlify.
+  For Apache, copy `headers/htaccess` to `$out/paidia/.htaccess` in its place.
+- **`nix flake check`** checks the finished site as `host` serves it, because `paidia.site` names it.
 
-```bash
-nix build .#playgrounds
-mkdir -p public
-cp -rL --no-preserve=mode result public/paidia
-```
-
-A page then loads the elements from there, and has a playground of each language, here `public/index.html`:
+A page loads the elements from `/paidia/`, here `public/index.html`:
 
 ```html
 <!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-src 'self'; img-src 'self' blob:">
     <title>Hello</title>
+    <link rel="stylesheet" href="/paidia/element/static.css">
     <script type="module" src="/paidia/element/define.js"></script>
   </head>
   <body>
-    <paidia-playground language="python">print("hello")</paidia-playground>
-    <paidia-playground language="ocaml">print_endline "hello"</paidia-playground>
+    <paidia-playground language="python" precompute><pre><code>print("hello")</code></pre></paidia-playground>
+    <paidia-playground language="ocaml"><pre><code>print_endline "hello"</code></pre></paidia-playground>
   </body>
 </html>
 ```
 
-To look at it, `python3 -m http.server -d public` serves it at `http://localhost:8000/`. Paidia's
-[sites.md](https://github.com/paidia-dev/paidia/blob/main/docs/sites.md) goes on with the page.
+To look at the site with its headers:
 
-Its [building.md](https://github.com/paidia-dev/paidia/blob/main/docs/building.md#with-nix) says what is in it and
-which options there are, and [hosts.md](https://github.com/paidia-dev/paidia/blob/main/docs/hosts.md) how each web
-server serves it. The module imports Paidia's own, so every option of `paidia` is there.
+```bash
+nix build
+nix run github:paidia-dev/paidia -- test-server result --mode site
+```
+
+Paidia's [sites.md](https://github.com/paidia-dev/paidia/blob/main/docs/sites.md) goes on with the page. Its
+[building.md](https://github.com/paidia-dev/paidia/blob/main/docs/building.md#with-nix) says what is in the directory and
+which options there are. The module imports Paidia's own, so every option of `paidia` is there.
+
+### On GitHub Pages
+
+GitHub Pages sends no headers, so set `host = "none";`. In the repository's settings, under Pages, choose "GitHub
+Actions" as the source. Then this workflow, `.github/workflows/pages.yml`, checks and publishes the default package of
+the flake at each push:
+
+```yaml
+name: Pages
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+      - run: nix flake check --accept-flake-config
+      - run: nix build --accept-flake-config
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: result/
+      - id: pages
+        uses: actions/deploy-pages@v5
+```
+
+A project's site is served below its name, as `/my-site/`. Write the addresses in the pages without the first slash,
+`paidia/element/define.js`, as the template does.
+
+### On a server with NixOS
+
+Set `host = "caddy";`. With the site's flake as the input `my-site` of the server's, and `inputs` in its `specialArgs`:
+
+```nix
+{ inputs, pkgs, ... }:
+let
+  site = inputs.my-site.packages.${pkgs.stdenv.hostPlatform.system}.default;
+in
+{
+  services.caddy = {
+    enable = true;
+    virtualHosts."example.org".extraConfig = ''
+      root * ${site}
+      encode zstd gzip
+      import ${site}/paidia/headers/Caddyfile
+      file_server
+    '';
+  };
+  networking.firewall.allowedTCPPorts = [ 80 443 ];
+}
+```
+
+Paidia's [hosts.md](https://github.com/paidia-dev/paidia/blob/main/docs/hosts.md) has nginx, which takes
+`headers/nginx.conf` in the same way, and every other host.
 
 ### The binary cache
 
@@ -692,7 +795,8 @@ them:
 }
 ```
 
-`nix build .#playgrounds` builds it. It is copied and used [in the same way](#put-languages-on-a-site).
+`nix build .#playgrounds` builds it. The rest of the site is made [as above](#in-a-flake-that-you-have). A check of it is
+`paidia.lib.checkSite pkgs { site = …; base = "/paidia/"; host = "cloudflare"; }`.
 
 ## Check your code natively
 

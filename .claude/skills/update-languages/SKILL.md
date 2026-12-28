@@ -44,7 +44,7 @@ Then ask, all at once; none of these changes anything:
 | Paidia and the other flake inputs | `nix flake update --output-lock-file <temporary file>`, and with `--flake ./nix/inputs`: compare each with the lock here |
 | npm | `npm outdated`, at the root and in `site/`. It respects the age gate of `.npmrc` |
 | Node.js | the framework's `modules/_lib/nodejs.nix`: the same line here (`rg "nodejs(-slim)?_[0-9]"`) |
-| actions | `https://github.com/<owner>/<name>/releases.atom`, for each `uses:` in `.github/workflows/` (the API allows 60 questions an hour) |
+| actions | `https://github.com/<owner>/<name>/releases.atom`, for each `uses:` in `.github/workflows/`, and in the workflow of `docs/nix.md`, which names major versions (the API allows 60 questions an hour) |
 
 If you were only asked what is outdated, report the list with step 2 and stop.
 
