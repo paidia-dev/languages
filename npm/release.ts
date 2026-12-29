@@ -253,8 +253,8 @@ export function releaseProblems(
 }
 
 /**
- * The text of a release on GitHub, a row for each package: about 7,000 characters with all 65, of the
- * 125,000 that GitHub takes.
+ * The text of a release on GitHub, a row for each package: about 110 characters each, of the 125,000 that
+ * GitHub takes.
  */
 export const notes = (rows: readonly [id: string, row: Row][]) => `| Package | Version | Holds |
 |---|---|---|

@@ -156,7 +156,8 @@ const list = (files: readonly string[]) => files.map((file) => `\`${file}\``).jo
 
 export function readme(name: string, version: string, built: Built, facts: Facts): string {
   const { manifest } = built;
-  const megabytes = Math.round(built.bytes / 1e6);
+  const size = built.bytes / 1e6;
+  const megabytes = size < 1 ? size.toFixed(1) : Math.round(size);
   const notices = built.files.filter((file) => isNotice(file) && !isSource(file));
   const sources = built.files.filter(isSource);
   const tag = facts.row?.package === built.path ? facts.row.release : "main";
