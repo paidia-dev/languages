@@ -46,7 +46,7 @@ current Chrome, Edge, Firefox and Safari unless the last column says otherwise.
 | [Catala](docs/languages.md#catala) | `catala` | Catala's own interpreter | 1.1 MB | A law and its program in one text; shows which article gave a value |
 | [Cedar](docs/languages.md#cedar) | `cedar` | Cedar | 1.1 MB | Rules on who may do what, tried on a table of requests |
 | [Chess](docs/languages.md#chess) | `chess` | chess.js | 0.06 MB | Games in PGN and positions in FEN, drawn as a board; no engine |
-| [Clingo](docs/languages.md#clingo) | `clingo` | clingo | 0.7 MB | 60 seconds and 1 GB |
+| [Clingo](docs/languages.md#clingo) | `clingo` | clingo | 0.7 MB | Answer sets as tables and graphs; 60 seconds and 1 GB |
 | [ClojureScript](docs/languages.md#clojurescript) | `clojurescript` | ClojureScript's own compiler | 0.5 MB | Not Clojure on the JVM |
 | [Common Lisp](docs/languages.md#common-lisp) | `common-lisp` | ECL | 1.3 MB | No threads and no ASDF |
 | [CSS](docs/languages.md#css) | `css` | The browser | 0.2 MB | Draws a page as the reader types |

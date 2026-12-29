@@ -1,6 +1,7 @@
 import type { Item } from "@paidia/protocol";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { Found, type Report } from "./found.ts";
+import { graph } from "./graph.ts";
 import { argumentsOf, failure } from "./solve.ts";
 
 beforeEach(() => void vi.useFakeTimers());
@@ -350,4 +351,79 @@ test("a status is a failure by what it says and by whether clingo came to its en
   expect([1, 10, 11, 20, 30].map((status) => failure(status, true))).not.toContain(true);
   expect([33, 65, 128].map((status) => failure(status, true))).not.toContain(false);
   expect([0, 1, 3].map((status) => failure(status, false))).toEqual([false, true, true]);
+});
+
+describe("the graph of an answer set", () => {
+  const drawn = (...atoms: string[]) => graph(atoms)?.data;
+
+  test("has the atoms of clingraph, and a plain edge(X,Y) once where it is there both ways", () => {
+    expect(
+      drawn(
+        "node(a)",
+        'node("Bad \\"Ems\\"",g)',
+        "edge((a,b),g)",
+        "edge(c,b)",
+        "edge(b,c)",
+        "edge((0,0),(0,1))",
+        "other(a,b)",
+        'attr(node,a,label,"A\\nlast")',
+        "attr(node,b,color,red)",
+        "attr(node,b,fillcolor,red)",
+        "attr(node,b,style,filled)",
+        "attr(edge,(a,b),label,7)",
+        "attr(edge,(b,c),penwidth,2)",
+      ),
+    ).toEqual({
+      layout: "layered",
+      directed: false,
+      nodes: [
+        { id: "a", label: "A\nlast" },
+        { id: '"Bad \\"Ems\\""', label: 'Bad "Ems"' },
+        { id: "b", label: "b (red)", strong: true },
+        { id: "c", label: "c" },
+        { id: "(0,0)", label: "(0,0)" },
+        { id: "(0,1)", label: "(0,1)" },
+      ],
+      edges: [
+        { from: "a", to: "b", label: "7" },
+        { from: "c", to: "b", strong: true },
+        { from: "(0,0)", to: "(0,1)" },
+      ],
+    });
+  });
+
+  test("has arrows where the program asks for them, and nothing stands out where all would", () => {
+    const all = ["edge(a,b)", "edge(b,a)", "attr(node,a,style,bold)", "attr(node,b,style,bold)"];
+    expect(drawn(...all, "attr(graph_edges,default,dir,forward)")).toEqual({
+      layout: "layered",
+      nodes: [
+        { id: "a", label: "a" },
+        { id: "b", label: "b" },
+      ],
+      edges: [
+        { from: "a", to: "b" },
+        { from: "b", to: "a" },
+      ],
+    });
+  });
+
+  test("is a step for each answer set, opens at the best, and is a sentence where there is none", () => {
+    const graphs = (reports: Report[]) => {
+      let last: Item | undefined;
+      const emit = (part: string, items: Item[]) => {
+        if (part === "graph") last = items.at(-1);
+      };
+      const found = new Found({ emit }, "");
+      for (const report of reports) found.add(report);
+      found.finish();
+      return last?.data as string | { start?: number; more?: boolean; steps: { title: string }[] };
+    };
+    const [first, best] = costing(3, 2).map((one) => ({ ...one, atoms: ["edge(a,b)"] }));
+    expect(graphs([first as Answer, best as Answer, end({ optimum: true })])).toMatchObject({
+      start: 1,
+      steps: [{ title: "Answer 1 (cost 3)" }, { title: "Answer 2 (cost 2)" }],
+    });
+    expect(graphs([answer(1), end({})])).toMatch(/^No graph: /);
+    expect(graphs([end({ result: "unsat", complete: true })])).toMatch(/^No answer set/);
+  });
 });

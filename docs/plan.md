@@ -48,7 +48,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Fortran (after the split) | L54 |
 | Shell (after the split) | L39 |
 | SMT-LIB (after the split) | L40 |
-| clingo, MiniZinc (after the split) | L55 |
+| clingo, MiniZinc (after the split) | L55; answer sets as graphs L147 |
 | Rzk (after the split) | L57 |
 | Twelf (after the split) | L57 |
 | Java (after the split) | L38 |
@@ -4157,7 +4157,7 @@ MiniZinc 2.11.1 with four solvers inside: Gecode 6.6.2, Chuffed 0.14.0, HiGHS 1.
   | `optimization` | each better cost, with its time and the bound | `optimization` | each better objective, with its time |
   | `statistics` | `--stats` | `statistics` | the compiler's and the solver's |
   | `ground` | the ground program (`--text`), a run of its own | `flatzinc` | the model the solver is given |
-  | | | `drawing` | what the model draws (L130) |
+  | `graph` | each answer set as a graph (L147) | `drawing` | what the model draws (L130) |
 
   A table has at most 1,000 rows, fewer where they are wide, and says what is left out. Where the
   last row is the best one, it is always there.
@@ -7356,3 +7356,19 @@ Ruby's Steps look like Python's (L141). They come from Ruby's own `TracePoint`.
 - **Two names of one text are not marked.** A text can be changed in Ruby, but most are only handed on, and the note would
   stand at each call.
 - **Trace points say nothing of the body of `def twice(n) = 2 * n`.** Prism does: the call is then the place.
+
+### L147. Clingo: answer sets as graphs (2026-12-29)
+
+- **The atoms are clingraph's** (`node/1`, `edge/1`, `attr/4`), the usual way to draw an answer set, so that a program
+  written for it draws here too. clingraph itself needs Python and Graphviz. What is ours reads three predicates and gives
+  the framework's own graph (`languages/clingo/graph.ts`).
+- **Also a plain `edge(X,Y)`,** which most programs about graphs have: they are drawn without a line more. An edge that is
+  there both ways is one line.
+- **The atoms that the program shows,** as with clingraph, so `#show` decides here as in every other output. A term is
+  enough: `#show attr(node,X,style,bold) : station(X).` leaves the rules alone.
+- **Lines without arrows,** which is clingraph's default. It takes arrows as an argument of its command. Here the program
+  asks for them, by Graphviz's attribute `dir`.
+- **No colours but the page's.** A colour is a word behind the label, which is also read aloud, and what is bold or
+  filled stands out. If all is, nothing does.
+- **A step for each answer set,** open at the best one of an optimization. While it searches, the best so far is shown.
+- **Left out:** Graphviz's other attributes and its layouts, several graphs by name, templates in labels, and animations.

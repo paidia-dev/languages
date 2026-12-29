@@ -1,10 +1,11 @@
 /**
- * What a run of clingo found, as the items of three outputs: the answer sets, the way of an
- * optimization to its best one, and the statistics. It is told what playground.cpp reports. A
+ * What a run of clingo found, as the items of four outputs: the answer sets, as tables and as graphs, the way
+ * of an optimization to its best one, and the statistics. It is told what playground.cpp reports. A
  * sentence here says no more than clingo reported: after a run that ended early, or after several
  * calls of `solve`, less is known.
  */
 import type { Item } from "@paidia/protocol";
+import { traceItem } from "@paidia/worker";
 import type { Sink } from "../shared-run.ts";
 import {
   type Cell,
@@ -20,6 +21,7 @@ import {
   table,
 } from "../show.ts";
 import { compareTerms, readAtom } from "./atoms.ts";
+import { graph } from "./graph.ts";
 
 /** A report about the answer sets. */
 export type Report =
@@ -71,6 +73,12 @@ const REDRAW_MS = 500;
 /** More predicates than this share a column. */
 const MAX_COLUMNS = 8;
 
+/** The outputs that a run fills beside the command's text. */
+type Shows = "answers" | "graph" | "optimization" | "statistics";
+
+const NO_GRAPH =
+  "No graph: it is drawn from the atoms node(X) and edge(X,Y) that the program shows. attr(node,X,label,L) and attr(edge,(X,Y),label,L) give a label, attr(node,X,style,bold) makes a node stand out.";
+
 /** Atoms in one cell, as many as fit. */
 function cut(atoms: string[]): string {
   const all = atoms.join(" ");
@@ -80,7 +88,7 @@ function cut(atoms: string[]): string {
 }
 
 export class Found {
-  readonly #sink: Pick<Sink<"answers" | "optimization" | "statistics">, "emit">;
+  readonly #sink: Pick<Sink<Shows>, "emit">;
   readonly #maximises: boolean;
   /** Whether the program has something to optimize. */
   readonly #optimizes: boolean;
@@ -99,10 +107,7 @@ export class Found {
   #timer: ReturnType<typeof setTimeout> | undefined;
 
   /** `program`: its text, with the reader's input. */
-  constructor(
-    sink: Pick<Sink<"answers" | "optimization" | "statistics">, "emit">,
-    program: string,
-  ) {
+  constructor(sink: Pick<Sink<Shows>, "emit">, program: string) {
     this.#sink = sink;
     this.#maximises = /#maximi[sz]e/.test(program);
     this.#optimizes = /#(min|max)imi[sz]e|:~/.test(program);
@@ -160,7 +165,27 @@ export class Found {
 
   #draw(): void {
     if (this.#last) this.#sink.emit("answers", [this.#table(this.#answers.shown(this.#leads))]);
+    // The best so far, until the end has them all.
+    if (this.#leads) this.#sink.emit("graph", this.#graphs(this.#last ? [this.#last] : []));
     if (this.#wayTotal > 0) this.#sink.emit("optimization", [this.#wayTable()]);
+  }
+
+  /** The graph of each answer set that has one, a step for each; it opens at the best. */
+  #graphs(answers: readonly Answer[]): Item[] {
+    const steps = answers.flatMap(({ atoms = [], costs, number, step }) => {
+      const item = graph(atoms);
+      const call = this.#calls > 1 ? `Call ${step}, answer` : "Answer";
+      const title = `${call} ${number}${costs ? ` (cost ${shortened(costs.join(" "), 40)})` : ""}`;
+      return item ? [{ title, items: [item] }] : [];
+    });
+    const [one] = steps.at(-1)?.items ?? [];
+    if (!one) return [];
+    const start = this.#leads ? steps.length - 1 : 0;
+    const trace = traceItem(steps, { more: answers.length < this.#total, start });
+    const kept = (trace.data as { steps: unknown[] }).steps.length;
+    // Of a search with more steps than a page takes there is the best alone.
+    const isAlone = steps.length === 1 || (this.#leads && kept < steps.length);
+    return [{ ...(isAlone ? one : trace), id: "graph", op: "replace" }];
   }
 
   /** One row for each answer set: its cost, and the atoms of each predicate in a column. */
@@ -264,6 +289,10 @@ export class Found {
       note([this.#says(why), ...(last ? rowsOf(rows, this.#total, this.#leads) : [])].join(" ")),
       ...(last && (this.#total === 1 || this.#leads) ? relations(last) : []),
     ]);
+    // Of consequences only the last have a meaning.
+    const graphs = this.#graphs(last?.of ? [last] : this.#answers.shown(this.#leads));
+    const none = note(last ? NO_GRAPH : this.#says(why));
+    this.#sink.emit("graph", graphs.length > 0 ? graphs : [none]);
     this.#sink.emit("optimization", [note(this.#best(why))]);
     // clingo prints statistics after an error too: all are 0 if it solved nothing.
     const statistics = failed && this.#total === 0 ? "" : this.#statistics.trim();

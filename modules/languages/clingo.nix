@@ -23,9 +23,9 @@
 # Two workers (the framework's docs/protocol.md §3), both on the same module:
 #   lsp   clingo reads the program and grounds nothing: its own syntax errors
 #         and unsafe variables.
-#   run   the program, on Run. Four outputs show one run of the command: its
-#         text, the answer sets, the way to an optimum, the statistics. A fifth
-#         shows the ground program.
+#   run   the program, on Run. Five outputs show one run of the command: its
+#         text, the answer sets, as tables and as graphs, the way to an optimum,
+#         the statistics. A sixth shows the ground program.
 # The run worker starts one more worker for each run, solver.js: clingo holds its
 # thread until it ends, and only the end of a worker stops it at any point.
 #
@@ -65,7 +65,7 @@ let
   table = "application/vnd.playground.table+json";
   marks = "application/vnd.playground.diagnostics+json";
 
-  # The four parts of one run (languages/clingo/solve.ts), each useful alone, and
+  # The five parts of one run (languages/clingo/solve.ts), each useful alone, and
   # the ground program (a run of its own).
   output =
     {
@@ -119,6 +119,15 @@ let
       ];
     }
     {
+      id = "graph";
+      title = "Graph";
+      kinds = [
+        "application/vnd.playground.trace+json"
+        "application/vnd.playground.graph+json"
+        "text/plain"
+      ];
+    }
+    {
       id = "optimization";
       title = "Optimization";
       kinds = [
@@ -156,6 +165,11 @@ let
       shows = [ "answers" ];
     }
     {
+      name = "Fire stations, as a graph";
+      file = "stations";
+      shows = [ "graph" ];
+    }
+    {
       name = "Planning, step by step";
       file = "planning";
       shows = [ "answers" ];
@@ -191,7 +205,7 @@ let
       inherit (pkgs.clingo) version;
       source = {
         name = "Clingo";
-        description = "Answer set programming with clingo in your browser: grounding, search and optimization, its answer sets as tables, and its errors as you type. The input is a second file of facts or rules, the arguments are clingo's own. #script takes Lua, not Python. One thread, 1 GB of memory, and 60 seconds unless --time-limit says otherwise; #include finds only <incmode>.";
+        description = "Answer set programming with clingo in your browser: grounding, search and optimization, its answer sets as tables and graphs, and its errors as you type. The input is a second file of facts or rules, the arguments are clingo's own. #script takes Lua, not Python. One thread, 1 GB of memory, and 60 seconds unless --time-limit says otherwise; #include finds only <incmode>.";
         inherit version outputs;
         aliases = [
           "asp"

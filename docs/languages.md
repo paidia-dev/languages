@@ -1081,8 +1081,13 @@ clingo, for answer set programming, built to WebAssembly.
 
 - **Editor:** clingo reads the program: its own syntax errors and unsafe variables; hover, completion and
   definitions of the program's predicates and of clingo's directives.
-- **Outputs:** Output, the command's text; Answer sets, each as a table; Optimization, the way to an optimum;
-  Statistics; Ground program.
+- **Outputs:** Output, the command's text; Answer sets, each as a table; Graph, each answer set drawn; Optimization, the way
+  to an optimum; Statistics; Ground program.
+- **Graph:** the atoms that [clingraph](https://clingraph.readthedocs.io) draws, as far as the program shows them (`#show`):
+  `node(X)`, `edge((X,Y))`, and `attr(node,X,NAME,VALUE)` or `attr(edge,(X,Y),NAME,VALUE)` for how one looks; also a plain
+  `edge(X,Y)`. The attribute `label` is the text, a colour is written behind it as a word, and `style` (`bold`, `filled`) and
+  `penwidth` make a node or an edge stand out. `attr(graph_edges,default,dir,forward)` gives all edges arrows. Other
+  attributes are ignored.
 - **Input:** a second file of facts and rules; the arguments are clingo's options, such as `--opt-mode=optN`.
 - **Parameters:** `models`, how many answer sets (0 for all); `seconds`, the most that a run may take.
 - **Limits:** one thread, 1 GB of memory, and 60 seconds unless `seconds` or `--time-limit` says otherwise. A search that

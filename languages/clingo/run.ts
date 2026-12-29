@@ -1,6 +1,6 @@
 /**
- * The run worker of the Clingo package: clingo.wasm on the reader's program, on Run. Four outputs
- * show one run of clingo (solve.ts), a fifth the ground program. The reader's input is a second
+ * The run worker of the Clingo package: clingo.wasm on the reader's program, on Run. Five outputs
+ * show one run of clingo (solve.ts), a sixth the ground program. The reader's input is a second
  * file of the program, such as the facts of an instance, and the arguments are clingo's own
  * options.
  */
