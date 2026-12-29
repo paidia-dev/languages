@@ -1,0 +1,7 @@
+Policy	Effect	Principals	Actions	Resources
+“friends look at open photos”	permit	none	none	none
+“owners look at all of theirs”	permit	none	none	none
+4:9 error: attribute `privat` on entity type `Photo` not found
+did you mean `private`?
+7:30 error: unrecognized action `Action::"views"`
+did you mean `Action::"view"`?

@@ -1,0 +1,38 @@
+[
+  {
+    "name": "Alice edits her photo",
+    "request": {
+      "principal": "User::\"alice\"",
+      "action": "Action::\"edit\"",
+      "resource": "Photo::\"beach.jpg\""
+    },
+    "decision": "allow"
+  },
+  {
+    "name": "Bob, a friend, looks at the beach",
+    "request": {
+      "principal": "User::\"bob\"",
+      "action": "Action::\"view\"",
+      "resource": "Photo::\"beach.jpg\""
+    },
+    "decision": "allow"
+  },
+  {
+    "name": "Bob does not see the diary",
+    "request": {
+      "principal": "User::\"bob\"",
+      "action": "Action::\"view\"",
+      "resource": "Photo::\"diary.jpg\""
+    },
+    "decision": "deny"
+  },
+  {
+    "name": "Carol is no friend",
+    "request": {
+      "principal": "User::\"carol\"",
+      "action": "Action::\"view\"",
+      "resource": "Photo::\"beach.jpg\""
+    },
+    "decision": "deny"
+  }
+]

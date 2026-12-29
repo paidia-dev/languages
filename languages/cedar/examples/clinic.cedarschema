@@ -1,0 +1,13 @@
+entity Patient;
+entity Doctor { treats: Set<Patient> };
+entity Record { patient: Patient };
+
+action read appliesTo {
+  principal: [Doctor, Patient],
+  resource: [Record],
+};
+action change appliesTo {
+  principal: [Doctor],
+  resource: [Record],
+  context: { address: ipaddr },
+};

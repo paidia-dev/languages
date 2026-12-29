@@ -1,0 +1,26 @@
+User::"bob" -> Group::"friends" in
+Photo::"beach.jpg" -> User::"alice" owner
+Photo::"beach.jpg" -> Album::"summer" in
+Photo::"diary.jpg" -> User::"alice" owner
+User::"carol"
+Photo::"beach.jpg"
+private: false
+Photo::"diary.jpg"
+private: true
+// A site for photos.
+entity Group;
+entity User in [Group];
+entity Album;
+entity Photo in [Album] {
+  owner: User,
+  private: Bool,
+};
+
+action view, edit, delete appliesTo {
+  principal: [User],
+  resource: [Photo],
+  context: {
+    // Whether the user has signed in with a second factor.
+    mfa?: Bool,
+  },
+};

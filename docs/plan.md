@@ -68,6 +68,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Formulas (LaTeX) | L103 |
 | Molecules (SMILES) | L104 |
 | OpenQASM, Q# | L105 |
+| Cedar | L109 |
 
 The partition for the inputs and the engine vocabulary are D70; the split itself is D72.
 
@@ -6733,3 +6734,23 @@ an exercise is tested.
 - **Left out:** resource estimates; layouts for machines of neutral atoms; projects of several files; a value for an
   OpenQASM `input`; steps that follow the editor's cursor.
 - **Sizes.** 1.8 MB to download and 8 MB as an npm package, each.
+
+### L109. Cedar: policies tried on requests (2026-12-29)
+
+The package `cedar` takes policies, and says for a table of requests what they allow, which policy decided, and what a
+schema finds in them. Cedar does all of it: its authorizer, its validator, its formatter and its language server.
+
+- **A build of our own of Cedar's source,** not the npm package `@cedar-policy/cedar-wasm`, which has no hover, no
+  completion and no fixes. Cedar's language server has them in functions that any program may call, but no build for a
+  browser. A crate of 40 lines gives out both, as a member of Cedar's workspace. It downloads 5 % more than npm's.
+- **The forms are Cedar's own:** the files and the tests are those of its command line, so what a reader learns
+  here works there. One thing is added: `requests.json` can have a list of requests.
+- **A world to begin with:** policies alone decide nothing, so without files there is a small site for photos. A page's own
+  schema or entities replace all of it, as half of one world does not fit the other.
+- **Why a row is denied is told in full:** a policy that fails for a request, say at a missing attribute, does not
+  count for Cedar. The table says so, since it is what a beginner overlooks.
+- **Nesting:** Cedar's parser calls itself for each parenthesis. The module has 16 MB of stack, and a text that needs more
+  gets a message and a new instance.
+- **Some 550 lines are ours** with their comments, without the checks: the outputs (`worker.ts`), the files
+  (`world.ts`) and the module's start and types (`engine.ts`).
+- **Left out:** templates and their links; schemas in JSON; Cedar's symbolic analysis, which needs an SMT solver.

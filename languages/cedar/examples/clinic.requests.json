@@ -1,0 +1,29 @@
+[
+  {
+    "principal": "Doctor::\"ito\"",
+    "action": "Action::\"read\"",
+    "resource": "Record::\"r1\""
+  },
+  {
+    "principal": "Doctor::\"ito\"",
+    "action": "Action::\"read\"",
+    "resource": "Record::\"r2\""
+  },
+  {
+    "principal": "Patient::\"ben\"",
+    "action": "Action::\"read\"",
+    "resource": "Record::\"r2\""
+  },
+  {
+    "principal": "Doctor::\"ito\"",
+    "action": "Action::\"change\"",
+    "resource": "Record::\"r1\"",
+    "context": { "address": { "__extn": { "fn": "ip", "arg": "10.1.2.3" } } }
+  },
+  {
+    "principal": "Doctor::\"ito\"",
+    "action": "Action::\"change\"",
+    "resource": "Record::\"r1\"",
+    "context": { "address": { "__extn": { "fn": "ip", "arg": "192.0.2.7" } } }
+  }
+]

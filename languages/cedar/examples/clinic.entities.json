@@ -1,0 +1,19 @@
+[
+  { "uid": { "type": "Patient", "id": "ana" }, "attrs": {}, "parents": [] },
+  { "uid": { "type": "Patient", "id": "ben" }, "attrs": {}, "parents": [] },
+  {
+    "uid": { "type": "Doctor", "id": "ito" },
+    "attrs": { "treats": [{ "__entity": { "type": "Patient", "id": "ana" } }] },
+    "parents": []
+  },
+  {
+    "uid": { "type": "Record", "id": "r1" },
+    "attrs": { "patient": { "__entity": { "type": "Patient", "id": "ana" } } },
+    "parents": []
+  },
+  {
+    "uid": { "type": "Record", "id": "r2" },
+    "attrs": { "patient": { "__entity": { "type": "Patient", "id": "ben" } } },
+    "parents": []
+  }
+]

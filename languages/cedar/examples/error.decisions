@@ -1,0 +1,13 @@
+Decision	Principal	Action	Resource	Context	Decided by
+deny	User::"alice"	Action::"view"	Photo::"diary.jpg"		no policy permits it
+deny	User::"alice"	Action::"edit"	Photo::"beach.jpg"		no policy permits it
+deny	User::"alice"	Action::"delete"	Photo::"beach.jpg"		no policy permits it
+deny	User::"alice"	Action::"delete"	Photo::"beach.jpg"	{mfa: true}	no policy permits it
+deny	User::"bob"	Action::"view"	Photo::"beach.jpg"		no policy permits it; “friends look at open photos” does not count: `Photo::"beach.jpg"` does not have the attribute `privat`
+deny	User::"bob"	Action::"view"	Photo::"diary.jpg"		no policy permits it; “friends look at open photos” does not count: `Photo::"diary.jpg"` does not have the attribute `privat`
+deny	User::"bob"	Action::"edit"	Photo::"beach.jpg"		no policy permits it
+deny	User::"carol"	Action::"view"	Photo::"beach.jpg"		no policy permits it
+4:9 error: attribute `privat` on entity type `Photo` not found
+did you mean `private`?
+7:30 error: unrecognized action `Action::"views"`
+did you mean `Action::"view"`?

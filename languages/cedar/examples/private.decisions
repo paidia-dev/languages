@@ -1,0 +1,9 @@
+Decision	Principal	Action	Resource	Context	Decided by
+allow	User::"alice"	Action::"view"	Photo::"diary.jpg"		“everybody looks at photos”
+deny	User::"alice"	Action::"edit"	Photo::"beach.jpg"		no policy permits it
+deny	User::"alice"	Action::"delete"	Photo::"beach.jpg"		no policy permits it
+deny	User::"alice"	Action::"delete"	Photo::"beach.jpg"	{mfa: true}	no policy permits it
+allow	User::"bob"	Action::"view"	Photo::"beach.jpg"		“everybody looks at photos”
+deny	User::"bob"	Action::"view"	Photo::"diary.jpg"		“private photos”
+deny	User::"bob"	Action::"edit"	Photo::"beach.jpg"		no policy permits it
+allow	User::"carol"	Action::"view"	Photo::"beach.jpg"		“everybody looks at photos”

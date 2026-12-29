@@ -346,6 +346,7 @@ export const TEXTS: Readonly<Record<string, RegExp>> = {
     /Yves Codet.{1,400}freely use, copy, modify and\/or distribute this file/,
   "LicenseRef-W3C-Document": /W3C.{1,20}Document/i,
   MIT: /Permission is hereby granted, free of charge, to any person obtaining a copy/i,
+  "MIT-0": /furnished to do so\. THE SOFTWARE IS PROVIDED/i,
   "MIT-Wu": /Tom Wu/,
   "MPL-2.0": /Mozilla Public License,? Version 2\.0/i,
   "OFL-1.1": /SIL OPEN FONT LICENSE Version 1\.1/,

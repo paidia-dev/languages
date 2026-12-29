@@ -38,7 +38,7 @@ your own, see [nix.md](nix.md).
 - [Science and formulas](#science-and-formulas):
   [Formulas (LaTeX)](#latex-math), [Molecules (SMILES)](#smiles), [OpenQASM](#openqasm), [Q#](#qsharp)
 - [Data, rules and messages](#data-rules-and-messages):
-  [GitHub Actions](#github-actions), [MessageFormat 2](#messageformat)
+  [Cedar](#cedar), [GitHub Actions](#github-actions), [MessageFormat 2](#messageformat)
 
 Then, for all languages: [input, files, sessions and tests](#input-files-sessions-and-tests), and
 [titles in the reader's language](#in-the-readers-language).
@@ -1394,6 +1394,29 @@ random numbers each time.
 
 ## Data, rules and messages
 
+<a id="cedar"></a>
+### Cedar
+
+`cedar` · 4.16.0
+
+[Cedar](https://www.cedarpolicy.com/) is a language for rules on who may do what. Each policy permits or forbids, and
+Cedar decides a request by all of them: one that forbids wins, and without one that permits the answer is no. A page
+without files has a small site for photos to write policies for, with three users, two photos and a schema.
+
+- **Editor:** Cedar's own language server: errors in the policies and what the schema finds in them, such as an
+  attribute that no photo has, with quick fixes; hover; completion by the schema; formatting.
+- **Outputs:** Decisions, a table of the requests, each allowed or denied, with the policies that decided; Policies,
+  the users, actions and things that each policy can be about by the schema; Entities, the users and things as a
+  drawing, then the schema. A row leads to its policy in the text. All three follow the reader's typing.
+- **Files:** `schema.cedarschema`, `entities.json` and `requests.json`, as Cedar's command line reads them.
+  `requests.json` has one request or a list of them. A page with a schema or entities of its own has nothing of the
+  photo site.
+- **Tests:** a list in JSON, as for `cedar run-tests`: each has a `name`, a `request` and the `decision`, `allow` or
+  `deny`. It can also have `entities`, and in `reason` the `@id` of policies that must have decided.
+- **Limits:** no templates, which are policies with a `?principal` to fill in. The schema is in Cedar's own form, not
+  in JSON.
+- **Download:** 1.1 MB.
+
 <a id="github-actions"></a>
 ### GitHub Actions
 
@@ -1549,6 +1572,7 @@ under Files works on one file. Lean and Rocq with MathComp need a server of your
 | [C#](#csharp) | yes | yes | | | | |
 | [C++](#cpp) | yes | yes | with JSPI | yes | | |
 | [Calculi](#calculus) | | | | | | |
+| [Cedar](#cedar) | | | | yes | yes | |
 | [Chess](#chess) | | | | | | |
 | [Clingo](#clingo) | yes | yes | | | | |
 | [ClojureScript](#clojurescript) | yes | yes | | | yes | |

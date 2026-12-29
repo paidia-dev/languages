@@ -1,0 +1,6 @@
+Decision	Principal	Action	Resource	Context	Decided by
+allow	Doctor::"ito"	Action::"read"	Record::"r1"		“doctors read what they treat”
+deny	Doctor::"ito"	Action::"read"	Record::"r2"		no policy permits it
+allow	Patient::"ben"	Action::"read"	Record::"r2"		“patients read their own”
+allow	Doctor::"ito"	Action::"change"	Record::"r1"	{address: ip("10.1.2.3")}	“changes only from the clinic”
+deny	Doctor::"ito"	Action::"change"	Record::"r1"	{address: ip("192.0.2.7")}	no policy permits it

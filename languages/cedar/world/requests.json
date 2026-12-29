@@ -1,0 +1,43 @@
+[
+  {
+    "principal": "User::\"alice\"",
+    "action": "Action::\"view\"",
+    "resource": "Photo::\"diary.jpg\""
+  },
+  {
+    "principal": "User::\"alice\"",
+    "action": "Action::\"edit\"",
+    "resource": "Photo::\"beach.jpg\""
+  },
+  {
+    "principal": "User::\"alice\"",
+    "action": "Action::\"delete\"",
+    "resource": "Photo::\"beach.jpg\""
+  },
+  {
+    "principal": "User::\"alice\"",
+    "action": "Action::\"delete\"",
+    "resource": "Photo::\"beach.jpg\"",
+    "context": { "mfa": true }
+  },
+  {
+    "principal": "User::\"bob\"",
+    "action": "Action::\"view\"",
+    "resource": "Photo::\"beach.jpg\""
+  },
+  {
+    "principal": "User::\"bob\"",
+    "action": "Action::\"view\"",
+    "resource": "Photo::\"diary.jpg\""
+  },
+  {
+    "principal": "User::\"bob\"",
+    "action": "Action::\"edit\"",
+    "resource": "Photo::\"beach.jpg\""
+  },
+  {
+    "principal": "User::\"carol\"",
+    "action": "Action::\"view\"",
+    "resource": "Photo::\"beach.jpg\""
+  }
+]
