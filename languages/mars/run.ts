@@ -10,7 +10,7 @@
  * - `check` compares what the program left with the page's tests (../expectations.ts).
  * - `registers` and `memory` show what the document's last run left; asked again, or alone, they run
  *   the program themselves (../last-run.ts), and also say what ended it.
- * - `steps` runs the program again, an instruction at a time, and shows what each did (steps.ts).
+ * - `steps` runs the program again, an instruction at a time, and shows the machine after each (steps.ts).
  * - `listing` shows the encoded program; it runs nothing.
  *
  * How a program takes turns with the others and ends is in execute.ts.
@@ -140,13 +140,16 @@ function start(config: Config): Server {
       memory: (context) => after("memory", context, (left) => left.memory()),
       steps: (context) =>
         runs.again(context, async ({ argv }, read) => {
-          const { document, signal } = context;
+          const { document, signal, host } = context;
           const simulator = idle ?? fresh();
           idle = undefined;
-          const { message, ...answer } = await steps(simulator, { dialect, ...document }, argv, {
-            read,
-            signal,
-          });
+          const { message, ...answer } = await steps(
+            simulator,
+            { dialect, ...document },
+            argv,
+            { read, signal },
+            host.kinds,
+          );
           if (message === undefined || !failed(message)) idle = simulator;
           return answer;
         }),

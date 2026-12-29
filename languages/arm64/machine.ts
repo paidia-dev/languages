@@ -10,6 +10,7 @@
  * and a stack, at whose end `sp` starts. Every other register starts at 0.
  */
 import type { Decoded, SimTool } from "./asim.ts";
+import type { Store } from "../steps.ts";
 import type { Program } from "./assembler.ts";
 import { MACOS, MACOS_SVC } from "./messages.ts";
 
@@ -36,13 +37,6 @@ export interface Verified {
   address: number;
   expected: number;
   found: number;
-}
-
-/** A store of the program, and the number that stood there before. */
-export interface Store {
-  address: number;
-  size: number;
-  before: bigint;
 }
 
 const STACK = 64 * 1024;
@@ -118,30 +112,12 @@ export function machineOn(SimTool: SimTool) {
     /** Every store since this was last emptied, for one who watches the program's steps. */
     stores: Store[] | undefined;
 
-    /** The number that stands at an address, with its sign; 0 outside the memory. */
-    #at(address: number, size: number): bigint {
-      const { memory } = this;
-      if (!memory || address + size > memory.byteLength) return 0n;
-      if (size === 8) return memory.getBigInt64(address, true);
-      if (size === 4) return BigInt(memory.getInt32(address, true));
-      return BigInt(size === 2 ? memory.getInt16(address, true) : memory.getInt8(address));
-    }
-
-    /** The stores since the last call, and what stands there now. */
-    stored(): (Store & { after: bigint })[] {
-      const stores = this.stores ?? [];
-      this.stores = [];
-      return stores.map((store) => ({ ...store, after: this.#at(store.address, store.size) }));
-    }
-
     /** Stores what a call read; no cache counts it, as no instruction of the program wrote it. */
     fill(address: number, bytes: Uint8Array) {
       this.#check(address, bytes.length);
-      for (const [i, byte] of bytes.entries()) {
-        this.stores?.push({ address: address + i, size: 1, before: this.#at(address + i, 1) });
-        this.memory?.setUint8(address + i, byte);
-      }
+      for (const [i, byte] of bytes.entries()) this.memory?.setUint8(address + i, byte);
       this.writes.fill(1, address, address + bytes.length);
+      this.stores?.push({ address, size: bytes.length, each: 1 });
     }
 
     #check(address: number, size: number) {
@@ -159,31 +135,27 @@ export function machineOn(SimTool: SimTool) {
 
     override write_bigint8(address: number, value: bigint) {
       this.#check(address, 1);
-      const before = this.stores && this.#at(address, 1);
       super.write_bigint8(address, value);
       this.writes[address] = 1;
-      this.stores?.push({ address, size: 1, before: before ?? 0n });
+      this.stores?.push({ address, size: 1 });
     }
     override write_bigint16(address: number, value: bigint) {
       this.#check(address, 2);
-      const before = this.stores && this.#at(address, 2);
       super.write_bigint16(address, value);
       this.writes[address] = 2;
-      this.stores?.push({ address, size: 2, before: before ?? 0n });
+      this.stores?.push({ address, size: 2 });
     }
     override write_bigint32(address: number, value: bigint) {
       this.#check(address, 4);
-      const before = this.stores && this.#at(address, 4);
       super.write_bigint32(address, value);
       this.writes[address] = 4;
-      this.stores?.push({ address, size: 4, before: before ?? 0n });
+      this.stores?.push({ address, size: 4 });
     }
     override write_bigint64(address: number, value: bigint) {
       this.#check(address, 8);
-      const before = this.stores && this.#at(address, 8);
       super.write_bigint64(address, value);
       this.writes[address] = 8;
-      this.stores?.push({ address, size: 8, before: before ?? 0n });
+      this.stores?.push({ address, size: 8 });
     }
   }
 
@@ -321,14 +293,22 @@ export function machineOn(SimTool: SimTool) {
     }
 
     /** What the program stored since this was last asked. The first call begins to note it. */
-    stored() {
-      return (this.memory as WatchedMemory).stored();
+    stored(): Store[] {
+      const memory = this.memory as WatchedMemory;
+      const { stores = [] } = memory;
+      memory.stores = [];
+      return stores;
+    }
+
+    /** The lowest address of the stack. It ends with the memory. */
+    get stack(): number {
+      return this.#stack;
     }
 
     /** The label at `address` or the nearest before it in its section, as `name+4`. */
     labelAt(address: number): string {
-      const { labels, sections, image } = this.#program;
-      if (address >= image.length) return "(the stack)";
+      const { labels, sections } = this.#program;
+      if (address >= this.#stack) return "(the stack)";
       const base = sections.findLast((s) => s.start <= address)?.start ?? 0;
       const near = labels.findLast(([, at]) => at <= address && at >= base);
       if (!near) return "";

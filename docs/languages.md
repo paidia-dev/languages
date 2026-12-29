@@ -834,7 +834,9 @@ database in memory and shows each query's result as a table.
 ## Assembly and compiler languages
 
 Each of the assembly languages shows the registers, the flags where the processor has them, and the memory that
-the program wrote. The tests of an exercise [have a form of their own](#tests-of-an-assembly-program).
+the program wrote. The output Steps, of all but x86-64, runs the program an instruction at a time, for the first thousand, and shows the
+registers, the stack and the memory after each, with what it changed. The tests of an exercise
+[have a form of their own](#tests-of-an-assembly-program).
 
 <a id="arm64"></a>
 ### ARM assembly (A64)
@@ -846,8 +848,7 @@ branches of A64, a console for text and keys, and Linux's calls `read`, `write` 
 
 - **Editor:** LLVM's assembler: errors; hover and completion for instructions, directives, registers and the
   program's names; definitions.
-- **Outputs:** Output; Registers; Memory; Steps, the first thousand, each with what it changed; Machine code,
-  beside its lines.
+- **Outputs:** Output; Registers; Memory; [Steps](#assembly-and-compiler-languages); Machine code, beside its lines.
 - **Input:** Linux's `read`, for a line; `mrs x0, console`, for a key. A program can also wait for a line from
   the reader. A program gets no arguments.
 - **Tests:** a line for each thing that the program leaves, such as `x0 = 9`.
@@ -864,8 +865,7 @@ double precision. `.set noreorder` gives branches their delay slots.
 
 - **Editor:** MARS's own assembler: errors; hover and completion for instructions, directives, registers, system
   calls and the program's names; definitions.
-- **Outputs:** Output; Registers; Memory; Steps, the first thousand, each with what it changed; Machine code,
-  beside its lines.
+- **Outputs:** Output; Registers; Memory; [Steps](#assembly-and-compiler-languages); Machine code, beside its lines.
 - **Input:** system calls, for a number, a character, a line or bytes. The number of arguments is in `$a0`,
   the address of their list in `$a1`. A program can also wait for a line from the reader.
 - **Tests:** a line for each thing that the program leaves, such as `$t0 = 9`.
@@ -882,8 +882,7 @@ multiplication, atomics, floating point and the common bit instructions.
 
 - **Editor:** RARS's own assembler: errors; hover and completion for instructions, directives, registers, system
   calls and the program's names; definitions.
-- **Outputs:** Output; Registers; Memory; Steps, the first thousand, each with what it changed; Machine code,
-  beside its lines.
+- **Outputs:** Output; Registers; Memory; [Steps](#assembly-and-compiler-languages); Machine code, beside its lines.
 - **Input:** system calls, for a number, a character, a line or bytes. The number of arguments is in `a0`, the
   address of their list in `a1`. A program can also wait for a line from the reader.
 - **Tests:** a line for each thing that the program leaves, such as `a0 = 9`.

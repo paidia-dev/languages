@@ -9,10 +9,24 @@ import type { CacheShape } from "./assembler.ts";
 /** An instruction as ASim decoded it. */
 export interface Decoded {
   opcode: string;
+  /** What runs it, by the name ASim has for the class. */
+  iclass?: string;
   /** The immediate of `hlt`, `brk` and `svc`. */
   j: number | bigint;
   /** The register `br`, `blr` and `ret` read, or a load's or store's address comes from. */
   n: number;
+  /** The second register it reads, and the one it writes; 32 and 33 are not the program's. */
+  m?: number;
+  dest?: number;
+  /** The register that a load or a store moves, and the second of a pair. */
+  d: number;
+  e: number;
+  /** What it adds to its address, and when: 1 for a pair, or 2 for a single one, is after it moved. */
+  offset: bigint;
+  s: number;
+  osel: number;
+  /** By how many bits it shifts the register that it adds, where `osel` is 4. */
+  shamt: bigint;
   /** The size of what a load or store moves, by codes of the instruction. */
   x: number;
   z: number;

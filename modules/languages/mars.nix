@@ -88,7 +88,7 @@ let
       kinds = [
         "text/x-ansi"
         "text/plain"
-        "application/vnd.playground.table+json"
+        "application/vnd.playground.state+json"
         "application/vnd.playground.trace+json"
       ];
       timeoutMs = runLimit;

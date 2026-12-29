@@ -109,40 +109,44 @@ function expect(name: string, condition: boolean, detail: () => unknown) {
 
 // The steps.
 {
-  const of = await program(readFileSync(join(dir, "examples/factorial.s"), "utf8"))("steps");
-  const pushes = of.steps.filter((step) => step.startsWith("stp "));
-  expect(
-    "the factorial's steps: sp moves by 16 at each stp",
-    of.status === "ok" &&
-      pushes.length === 45 &&
-      pushes.every((step) => {
-        const [, from, to] = /\| sp (\d+) (\d+) 0x/.exec(step) ?? [];
-        return Number(from) - Number(to) === 16;
-      }),
-    () => pushes,
-  );
   const small = await program(`        ldr x1, there
         subs x1, x1, #5
         b.eq on
         nop
-on:     strh w1, [sp, #-16]!
+on:     bl keep
         mrs x2, console
         msr console, x2
         udiv x3, x1, x1
         hlt #1
+keep:   str x30, [sp, #-16]!
+        mov x0, #40
+        adr x4, there
+        add x4, x4, #4
+        strh w0, [x4]
+        ldr x30, [sp], #16
+        ret
+        .data
 there:  .quad 5
 `)("steps");
   expect(
     "a step has its statement, what changed, what it printed, where it goes, and the end",
     small.steps.join("\n") ===
       [
-        "ldr x1, there | x1 0 5 0x5",
-        "subs x1, x1, #5 | x1 5 0 0x0 | Z 0 1  | C 0 1 ",
+        "ldr x1, there | x1: 5, was 0",
+        "subs x1, x1, #5 | x1: 0, was 5 | flags: Z C, was none",
         "b.eq on | Goes on at line 5.",
-        "strh w1, [sp, #-16]! | sp 69680 69664 0x11020 | 0x11020 (the stack) 0 0 0x0000",
-        "mrs x2, console | Nothing changes.",
+        "bl keep | x30: 0x14 (on+4), was 0 | Goes on at line 10.",
+        // 40 is a number here, though also the address of `keep`, and the address stays one on the stack.
+        "str x30, [sp, #-16]! | sp: 0x11040, was 0x11050 | 0x11040: 0x14 (on+4), new | 0x11048: 0, new",
+        "mov x0, #40 | x0: 40, was 0",
+        "adr x4, there | x4: 0x40 (there), was 0",
+        "add x4, x4, #4 | x4: 0x44 (there+4), was 0x40",
+        "strh w0, [x4] | 0x44 there+4: 40, was 0",
+        "ldr x30, [sp], #16 | sp: 0x11050, was 0x11040",
+        "ret | Goes on at line 6.",
+        "mrs x2, console",
         'msr console, x2 | Prints "\\u0000".',
-        "udiv x3, x1, x1 | Nothing changes.",
+        "udiv x3, x1, x1",
         "hlt #1 | Stopped by `hlt #1` on line 9.\n",
       ].join("\n"),
     () => small,
@@ -152,8 +156,8 @@ there:  .quad 5
   )("steps");
   expect(
     "the steps of a macro are told apart",
-    macro.steps[0]?.startsWith("two x3 (1/2) | x3 0 1") === true &&
-      macro.steps[1]?.startsWith("two x3 (2/2) | x3 1 2") === true,
+    macro.steps[0] === "two x3 (1/2) | x3: 1, was 0" &&
+      macro.steps[1] === "two x3 (2/2) | x3: 2, was 1",
     () => macro.steps,
   );
   const endless = await program("loop: add x0, x0, #1\nb loop\n")("steps");
@@ -173,7 +177,7 @@ hlt #0
   const steps = (await read("steps")).steps;
   expect(
     "the steps read what the run was given",
-    steps[0] === "mrs x0, console | x0 0 107 0x6b" && steps[1] === 'msr console, x0 | Prints "k".',
+    steps[0] === "mrs x0, console | x0: 107, was 0" && steps[1] === 'msr console, x0 | Prints "k".',
     () => steps,
   );
 }

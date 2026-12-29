@@ -3,9 +3,13 @@
  * Below it, what the two dialects share: most directives, the calls that print and read, and how
  * a floating-point number is shown.
  */
+import type { StateCell } from "@paidia/protocol";
 import type { Instruction, Program, Simulator } from "./simulator.ts";
 
 export type Cell = string | number;
+
+/** What a register for floating-point numbers holds: one of double or single precision, or a whole one. */
+export type Precision = "d" | "s" | "w";
 
 export interface Help {
   forms: string[];
@@ -65,13 +69,12 @@ export interface Dialect {
   /** The columns after the name, and what stands there. */
   floatingColumns: string[];
   floatingCells(program: Program): { zero: boolean; cells: Cell[] }[];
-  /**
-   * What an instruction made of a register for floating-point numbers, of its cells: the value, empty
-   * for the second half of one, and its bits.
-   */
-  floatingValue(cells: Cell[], statement: string): [value: Cell, bits: Cell | null];
   /** Their bits: 32, or 64 where a number of double precision is in it, or in it and the next one. */
   floatingBits(program: Program): { bits: bigint; width: 32 | 64 }[];
+  /** What an encoded instruction puts into which of them, where the bits do not tell. */
+  puts?(statement: string): { register: number; what: Precision } | undefined;
+  /** The two halves of a product, and the flags of a comparison. */
+  more?(program: Program): { halves: [name: string, bits: bigint][]; flags: StateCell[] };
   /** The encoded branches that hold a distance, the jumps that hold an address. */
   branches: RegExp;
   jumps: RegExp;

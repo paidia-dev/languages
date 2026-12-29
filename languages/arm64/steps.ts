@@ -1,42 +1,85 @@
-/** Watches a program's steps (../steps.ts) on the machine: its registers, flags and memory. */
-import { type Change, type Step, Steps } from "../steps.ts";
+/** Watches a program's steps (../steps.ts) on the machine. */
+import {
+  flags,
+  type Look,
+  number,
+  type Place,
+  parts,
+  type Seen,
+  type Step,
+  Steps,
+} from "../steps.ts";
+import type { Decoded } from "./asim.ts";
 import type { Program } from "./assembler.ts";
 import type { Outcome } from "./execute.ts";
 import type { Machine } from "./machine.ts";
-import { hex, whole } from "./show.ts";
 
 const FLAGS = ["N", "Z", "C", "V"];
+const [LINK, SP] = [30, 31];
+const WORD = 8;
 
-/** The machine's state between two instructions. */
-const state = (machine: Machine) => ({
-  registers: Array.from(machine.register_file.slice(0, 32)),
-  flags: machine.nzcv,
-});
+/**
+ * Which registers and places in the memory hold an address. A number alone does not tell, as ASim's memory starts at
+ * 0: 12 may be a count, or the instruction at 12. So this follows them from where they are made (`adr`, `bl`, `sp`,
+ * `ldr x0, =label`, `.quad label`), over sums, copies, loads and stores.
+ */
+class Addresses {
+  readonly #registers = new Set([SP]);
+  readonly #places = new Set<number>();
 
-function changes(machine: Machine, before: ReturnType<typeof state>): Change[] {
-  const after = state(machine);
-  const found = after.registers.flatMap((value, i): Change[] => {
-    const old = before.registers[i] ?? 0n;
-    if (value === old) return [];
-    const signed = (bits: bigint) => whole(BigInt.asIntN(64, bits));
-    return [
-      [i === 31 ? "sp" : `x${i}`, signed(old), signed(value), hex(BigInt.asUintN(64, value))],
-    ];
-  });
-  for (const [i, name] of FLAGS.entries()) {
-    const [old, now] = [before.flags, after.flags].map((all) => (all >> (3 - i)) & 1);
-    if (old !== now) found.push([name, old ?? 0, now ?? 0, null]);
+  constructor({ image, labels }: Program, text: string) {
+    const lists = text.match(/\.(?:quad|xword|dword|8byte)\s.*/g) ?? [];
+    const names = new Set(lists.join(" ").match(/(?<![\w.$])[A-Za-z_.$][\w.$]*/g));
+    const made = new Set(labels.flatMap(([name, at]) => (names.has(name) ? [BigInt(at)] : [])));
+    const view = new DataView(image.buffer, image.byteOffset, image.length);
+    if (made.size > 0)
+      for (let at = 0; at + WORD <= image.length; at += WORD)
+        if (made.has(view.getBigUint64(at, true))) this.#places.add(at);
   }
-  for (const { address, size, before, after } of machine.stored()) {
-    const label = machine.labelAt(address);
-    found.push([
-      label ? `${hex(address)} ${label}` : hex(address),
-      whole(before),
-      whole(after),
-      hex(BigInt.asUintN(8 * size, after), 2 * size),
-    ]);
+
+  has(register: number | undefined): boolean {
+    return register !== undefined && this.#registers.has(register);
   }
-  return found;
+
+  isAt(place: number): boolean {
+    return this.#places.has(place);
+  }
+
+  #set(register: number | undefined, isAddress: boolean) {
+    if (register === undefined) return;
+    if (isAddress) this.#registers.add(register);
+    else this.#registers.delete(register);
+  }
+
+  /** Follows an instruction that ran. `before` are the registers as it found them. */
+  follow(info: Decoded, before: readonly bigint[], isLabel: boolean) {
+    const { iclass, opcode, dest, n, m } = info;
+    if (iclass === "ldst" || iclass === "ldstp") this.#moves(info, before);
+    else if (iclass === "adr") this.#set(dest, true);
+    else if (opcode === "bl" || opcode === "blr") this.#set(LINK, true);
+    else if (opcode === "svc") this.#set(0, false);
+    else if (iclass === "ldr_literal") this.#set(dest, isLabel);
+    else if (/^(adds?|orr|and|csel)$/.test(opcode)) this.#set(dest, this.has(n) || this.has(m));
+    else if (/^subs?$/.test(opcode)) this.#set(dest, this.has(n) && !this.has(m));
+    else this.#set(dest, false);
+  }
+
+  #moves(
+    { iclass, opcode, d, e, n, m = 0, s, osel, offset, shamt }: Decoded,
+    before: readonly bigint[],
+  ) {
+    let to = before[n] ?? 0n;
+    // `[x0], #8` adds after it; `[x0, w1, uxtw]` is not followed.
+    if (iclass === "ldstp" ? s !== 1 : osel < 2) to += offset;
+    if (iclass === "ldst" && osel === 4) to += (before[m] ?? 0n) << shamt;
+    const isFollowed = iclass === "ldstp" || osel < 3 || osel === 4;
+    for (const [i, register] of (iclass === "ldstp" ? [d, e] : [d]).entries()) {
+      const at = Number(BigInt.asUintN(64, to)) + WORD * i;
+      if (opcode.startsWith("ld")) this.#set(register, isFollowed && this.#places.has(at));
+      else if (this.has(register) && isFollowed) this.#places.add(at);
+      else this.#places.delete(at);
+    }
+  }
 }
 
 /** Runs the program an instruction at a time, to its end or until there are steps enough. */
@@ -47,19 +90,61 @@ export async function watch(
   line: (at: number) => string,
   firstLine: number,
 ): Promise<{ steps: Steps; outcome?: Outcome }> {
-  const steps = new Steps();
   const lines = text.split("\n");
-  /** The addresses of the instructions that a statement has: that of a macro may have several. */
-  const together = new Map<number, number[]>();
-  for (const [at, index] of program.code) {
-    const made = together.get(index);
-    if (made) made.push(at);
-    else together.set(index, [at]);
-  }
+  const labels = new Set(program.labels.map(([name]) => name));
+  const part = parts(program.code);
+  const top = machine.writes.length;
+  const addresses = new Addresses(program, text);
+
+  const known = new Map<bigint, Place>();
+  const place = (bits: bigint): Place => {
+    let found = known.get(bits);
+    if (!found) {
+      const at = Number(bits);
+      const index = program.code.get(at);
+      const range = index === undefined ? undefined : program.rangeOf(index);
+      found = {
+        name: at < machine.stack ? machine.labelAt(at) : "",
+        range: range && range.start.line >= firstLine ? range : undefined,
+      };
+      known.set(bits, found);
+    }
+    return found;
+  };
+  const look: Look = {
+    word: WORD,
+    top,
+    bottom: machine.stack,
+    read(address, size) {
+      const { memory } = machine.memory;
+      return memory
+        ? new Uint8Array(memory.buffer, memory.byteOffset + address, size).slice()
+        : new Uint8Array(size);
+    },
+    initial(address, size) {
+      const bytes = new Uint8Array(size);
+      bytes.set(program.image.subarray(address, address + size));
+      return bytes;
+    },
+    label: (address) => machine.labelAt(address),
+    leads: (bits, at) => (addresses.isAt(at) ? place(bits) : undefined),
+  };
+  const seen = (): Seen => ({
+    registers: [
+      ...machine.register_file.slice(0, SP + 1).map((bits, i) => ({
+        name: i === SP ? "sp" : `x${i}`,
+        ...number(bits, 64, addresses.has(i) ? place(BigInt.asUintN(64, bits)) : undefined),
+      })),
+      flags(FLAGS.filter((_, i) => (machine.nzcv >> (FLAGS.length - 1 - i)) & 1)),
+    ],
+    sp: Number(machine.register_file[SP]),
+  });
+
+  const steps = new Steps(look, seen());
   machine.stored();
   while (!steps.full) {
     const at = Number(machine.pc);
-    const before = state(machine);
+    const before = machine.register_file.slice();
     let end = machine.step();
     if (end === "input") {
       const given = await io.read();
@@ -71,22 +156,24 @@ export async function watch(
     const outcome = end === "input" ? undefined : end;
     const index = program.code.get(at);
     const range = index === undefined ? undefined : program.rangeOf(index);
-    const made = together.get(index ?? -1) ?? [];
-    const which = made.length > 1 ? ` (${made.indexOf(at) + 1}/${made.length})` : "";
     // A program that went where no instruction is has taken no step there.
     if (range || !outcome) {
       const next = Number(machine.pc);
+      const statement = range
+        ? (lines[range.start.line] ?? "").slice(range.start.character, range.end.character)
+        : "nop";
+      const info = machine.inst_decode[at / 4];
+      if (info)
+        addresses.follow(info, before, labels.has(/=\s*([\w.$]+)/.exec(statement)?.[1] ?? ""));
       const step: Step = {
-        title: range
-          ? `${(lines[range.start.line] ?? "").slice(range.start.character, range.end.character)}${which}`
-          : "nop",
-        changes: changes(machine, before),
+        title: `${statement}${part(at)}`,
+        stores: machine.stored(),
         printed: machine.printed(),
         next: outcome || next === at + 4 ? undefined : line(next),
       };
       if (range && range.start.line >= firstLine) step.range = range;
       else if (range) step.title = `${line(at)}: ${step.title}`;
-      steps.add(step);
+      steps.add(step, seen());
     }
     if (outcome) return { steps, outcome };
   }

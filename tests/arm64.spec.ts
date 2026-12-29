@@ -38,3 +38,20 @@ test("ARM assembly runs, and is checked as it is typed", async ({ page }) => {
   await page.keyboard.insertText(".text\nldrs");
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 30_000 });
 });
+
+test("a step shows the registers after it, and marks the one it changed", async ({ page }) => {
+  await openHarness(page);
+  await page.evaluate(async (code) => {
+    await window.harness.load("arm64");
+    await window.harness.playground("arm64", "steps", { code });
+  }, PROGRAM);
+  const playground = page.locator("#steps");
+  await playground.getByRole("button", { name: "Run" }).click();
+  await playground.getByRole("tab", { name: "Steps" }).click();
+  await playground.getByRole("button", { name: "Next" }).click();
+  // `x1` keeps the 6 of the first step.
+  await expect(playground.locator(".pg-state-value").nth(1)).toHaveText("6");
+  const changed = playground.locator(".pg-state-changed");
+  await expect(changed.locator(".pg-state-name")).toHaveText("x2");
+  await expect(changed.locator(".pg-state-value")).toHaveText("7");
+});

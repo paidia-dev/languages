@@ -9,7 +9,7 @@ const FROM = 0x10000000;
 const TO = 0x7ffffffc;
 const KERNEL_FROM = 0x90000000;
 const KERNEL_TO = 0xfffefffc;
-const HEAP = 0x10040000;
+export const HEAP = 0x10040000;
 const STACK = 0x70000000;
 
 const PAGE = 1024;
@@ -18,7 +18,7 @@ const MAX_ROWS = 256;
 const MAX_TEXT = 16;
 
 /** Set in a mark of `Written` if the store was one of a floating-point number. */
-const FLOAT = 16;
+export const FLOAT = 16;
 export const SIZE = 15;
 
 /** The instructions whose stores need a look at the instruction: the observer says only 4 bytes. */
@@ -132,21 +132,18 @@ export class Written {
   }
 }
 
-/** Where a program can have written before it starts: its arguments, above the stack's start. */
-export const TOP = TO;
-
-/** Names an address by the label at or before it. */
-export function names(program: Program): (address: number) => string {
+/** Names an address by the label at or before it, among those of the data or of the code. */
+export function names(program: Program, code = false): (address: number) => string {
   const values = program.getSymbolValues();
   const labels = Array.from(program.getSymbolNames(), (name, i) => ({
     name,
     address: (values[4 * i] ?? 0) >>> 0,
     data: values[4 * i + 1] === 1,
   }))
-    .filter(({ data }) => data)
+    .filter(({ data }) => data !== code)
     .sort((a, b) => b.address - a.address);
   return (address) => {
-    if (address < KERNEL_FROM) {
+    if (!code && address < KERNEL_FROM) {
       if (address >= STACK) return "stack";
       if (address >= HEAP) return "heap";
     }

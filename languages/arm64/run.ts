@@ -8,7 +8,7 @@
  * - `check` compares what the program left with the page's tests (../expectations.ts).
  * - `registers` and `memory` show the machine the document's last run left; asked again, or alone,
  *   they run the program themselves (../last-run.ts).
- * - `steps` runs the program again, an instruction at a time, and shows what each did (steps.ts).
+ * - `steps` runs the program again, an instruction at a time, and shows the machine after each (steps.ts).
  * - `listing` shows the assembled program; it runs nothing.
  *
  * How a program takes turns with the others and ends is in execute.ts.
@@ -211,7 +211,7 @@ async function start(): Promise<Server> {
   }
 
   function steps(context: ProduceContext) {
-    const { document, signal } = context;
+    const { document, signal, host } = context;
     const { text, firstLine } = document;
     const { problems, program } = assembler.assemble(text);
     if (!program) return { status: "error" as const, items: errors(problems, firstLine) };
@@ -226,10 +226,10 @@ async function start(): Promise<Server> {
         line,
         firstLine,
       );
-      if (!outcome) return { status: "ok" as const, items: steps.items(true) };
+      if (!outcome) return { status: "ok" as const, items: steps.items(true, host.kinds) };
       const { status, items } = report({ program, machine, outcome }, firstLine);
       steps.end(items);
-      return { status, items: steps.items(false) };
+      return { status, items: steps.items(false, host.kinds) };
     });
   }
 

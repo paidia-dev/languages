@@ -6221,6 +6221,7 @@ after it, the quickest of 40 answers), `rocq-server-examples` and `rocq-examples
   program runs again for it, an instruction at a time, on the input that the last run was given, and
   stops after the 1,000 steps that a trace holds. x86-64 has none: Blink cannot stop after an
   instruction here.
+  **Amended 2026-12-29 (L98).** Each step shows the whole state of the machine.
 
 ### L91. The files beside the code are read in more languages (2026-12-26)
 
@@ -6473,3 +6474,25 @@ data, names nothing of the store (L6), and is the same for every reader.
 - **Not `lean` and `rocq-server`,** which are not in the cache. **Not `oxcaml` on another system:** evaluating its
   package runs opam's solver, as a derivation of `x86_64-linux`. It is the one package of which that holds.
 - **Held by `checks.site-packages`,** which evaluates a site on each system.
+
+### L98. A step of an assembly program shows the whole machine (2026-12-29)
+
+A step of L93 was a table of what the instruction changed. To see the stack at the tenth step a reader had to add up
+the nine before it, though the registers and the stack at one moment are what courses in assembly draw. The framework
+has a kind for that now, the state of a program (its D256). `languages/steps.ts` makes it for the three packages, and
+each package tells it the registers and what lies in the memory.
+
+- **Registers:** all of them, and the flags that are set. `zero` is left out, as it cannot change. The registers for
+  floating-point numbers and vectors are there if the run uses them.
+- **The stack:** from the stack pointer to where the stack began, in words. At most 16 are shown, and 64 compared with the
+  step before, so that a place that comes back into view after a return is not told as new. `argc` and `argv` are not
+  shown: they stood there before the program began.
+- **The memory:** the last 16 places outside the stack that the program wrote. A place that this step wrote says what it
+  was, also if that is the same.
+- **A group is there in every step or in none.** Which groups a run uses is known only at its end, so the steps are
+  finished then. Nothing on the page moves when a group gets its first value.
+- **Numbers are decimal, addresses hexadecimal** with their label. The place that a return address leads to is marked in the
+  code. On RISC-V and MIPS a number is an address if it lies in the program's code, data or stack. ASim's memory
+  starts at 0, where 12 may be a count or an instruction, so on ARM the steps follow the addresses from where they
+  are made (`adr`, `bl`, `ldr x0, =label`, `.quad label`) through copies, sums, loads and stores.
+- **An older page,** which does not list the kind, gets what changed as lines of text.

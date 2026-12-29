@@ -1,148 +1,169 @@
-/** Watches a program's steps (../steps.ts) in the simulator: its registers, flags and memory. */
-import type { Item } from "@paidia/protocol";
-import { type Change, type Printed, type Step, Steps } from "../steps.ts";
+/** Watches a program's steps (../steps.ts) in the simulator. */
+import type { Item, StateCell } from "@paidia/protocol";
+import {
+  type Look,
+  number,
+  type Place,
+  type Printed,
+  parts,
+  real,
+  type Seen,
+  type Store,
+  Steps,
+} from "../steps.ts";
 import type { Problem } from "./assemble.ts";
-import { type Dialect, hex } from "./dialect.ts";
+import type { Dialect, Precision } from "./dialect.ts";
 import type { Console } from "./execute.ts";
-import { cells, names, SIZE, TOP, whole } from "./memory.ts";
+import { FLOAT, HEAP, names, SIZE } from "./memory.ts";
 import { errors, lineOf, report, run, type Status, type Watch } from "./program.ts";
 import { statementOn } from "./scan.ts";
 import { readable, title } from "./show.ts";
-import { layout, type Program, type Simulator } from "./simulator.ts";
+import { KIND, layout, type Program, type Simulator } from "./simulator.ts";
 
-const STACK = "sp";
+const PAGE = 4096;
+/** How much of the heap and of the stack a number may point into. More would take common numbers for addresses. */
+const ROOM = 2 ** 20;
+/** Where `gp` points. */
+const GLOBAL = 0x10008000;
 
-/** What stands in the memory where the program wrote nothing yet. */
-function start(program: Program, sp: number): Map<number, number> {
-  const bytes = new Map<number, number>();
-  const read = (address: number, length: number) => {
-    const found = program.readMemoryBytes(address, length);
-    for (let i = 0; i < length; i++) bytes.set(address + i, (found[i] ?? 0) & 255);
+/** What gives a part of the data as it is now, before the program runs. */
+function start(program: Program, items: ReturnType<typeof layout>): Look["initial"] {
+  const pages = new Map<number, Uint8Array>();
+  for (const { address, length, kind } of items)
+    if (kind === KIND.data)
+      for (let at = address - (address % PAGE); at < address + length; at += PAGE)
+        if (!pages.has(at)) pages.set(at, Uint8Array.from(program.readMemoryBytes(at, PAGE)));
+  return (address, size) => {
+    const from = address % PAGE;
+    return pages.get(address - from)?.slice(from, from + size) ?? new Uint8Array(size);
   };
-  for (const { address, length } of layout(program)) read(address, length);
-  // The program's arguments.
-  if (sp < TOP) read(sp, TOP - sp);
-  return bytes;
 }
 
-class Watching implements Watch {
-  readonly steps = new Steps();
-  readonly #program: Program;
-  readonly #dialect: Dialect;
-  readonly #text: string;
-  readonly #firstLine: number;
-  readonly #statements: Map<number, { line: number; encoded: string }>;
-  /** How many instructions a line has. */
-  readonly #ofLine = new Map<number, number>();
-  readonly #name: (address: number) => string;
-  readonly #memory: Map<number, number>;
-  #stores: Change[] = [];
-  #printed: Printed[] = [];
-  #at: number;
-  #before: ReturnType<Watching["state"]> | undefined;
+/** Watches a program that has not started. */
+function watch(program: Program, dialect: Dialect, text: string, firstLine: number) {
+  const width = dialect.width(text);
+  const items = layout(program);
+  const [label, labelOfCode] = [names(program), names(program, true)];
+  const statements = new Map(
+    Array.from(program.getCompiledStatements(), (one) => {
+      const line = one.sourceLine - 1;
+      const encoded = readable(one, dialect);
+      return [one.address, { line, encoded, ...statementOn(text, line) }] as const;
+    }),
+  );
+  // `li`, `la` and their like are several instructions.
+  const part = parts(new Map(Array.from(statements, ([at, { line }]) => [at, line])));
+  const stack = dialect.whole.findIndex(([name]) => name === "sp" || name === "$sp");
+  const top = Number(BigInt.asUintN(32, dialect.bits(program)[stack] ?? 0n));
 
-  constructor(program: Program, dialect: Dialect, text: string, firstLine: number) {
-    this.#program = program;
-    this.#dialect = dialect;
-    this.#text = text;
-    this.#firstLine = firstLine;
-    this.#at = program.programCounter;
-    this.#name = names(program);
-    const sp = dialect.whole.findIndex((names) => names.some((n) => n.replace("$", "") === STACK));
-    this.#memory = start(program, Number(BigInt.asUintN(32, dialect.bits(program)[sp] ?? 0n)));
-    this.#statements = new Map(
-      Array.from(program.getCompiledStatements(), (one) => {
-        const line = one.sourceLine - 1;
-        this.#ofLine.set(line, (this.#ofLine.get(line) ?? 0) + 1);
-        return [one.address, { line, encoded: readable(one, dialect) }];
+  const known = new Map<bigint, Place | undefined>();
+  const find = (address: number): Place | undefined => {
+    const own = statements.get(address);
+    // A call at the end of the code also has an address to come back to.
+    if (own || statements.has(address - 4)) {
+      const isReaders = own && own.line >= firstLine;
+      return { name: labelOfCode(address), range: isReaders ? own.range : undefined };
+    }
+    const isData = items.some(
+      ({ address: at, length, kind }) =>
+        kind !== KIND.code && address >= at && address <= at + length,
+    );
+    if (isData) return { name: label(address) };
+    const isElsewhere = [HEAP, top - ROOM].some((at) => address >= at && address <= at + ROOM);
+    return isElsewhere || address === GLOBAL ? {} : undefined;
+  };
+  const leads = (bits: bigint) => {
+    if (!known.has(bits)) known.set(bits, find(Number(bits)));
+    return known.get(bits);
+  };
+
+  /** What was put into a register for floating-point numbers last. */
+  const put = new Map<number, Precision>();
+  const floating = (): StateCell[] =>
+    dialect.floatingBits(program).flatMap(({ bits, width }, i) => {
+      // The second half of a number in two registers.
+      if (dialect.puts && i % 2 === 1 && put.get(i - 1) === "d") return [];
+      const what = put.get(i) ?? (width === 64 ? "d" : "s");
+      const value = what === "w" ? number(bits, 32) : { value: real(bits, what === "d" ? 64 : 32) };
+      return [{ name: title(dialect.floating[i] ?? []), ...value }];
+    });
+  const seen = (): Seen => {
+    const all = dialect.bits(program);
+    // The first is always 0.
+    const registers = all.slice(1).map(
+      (bits, i): StateCell => ({
+        name: title(dialect.whole[i + 1] ?? []),
+        ...number(bits, width, leads(BigInt.asUintN(width, bits))),
       }),
     );
-  }
-
-  state() {
+    const { halves = [], flags = [] } = dialect.more?.(program) ?? {};
+    for (const [name, bits] of halves) registers.push({ name, ...number(bits, 32) });
     return {
-      whole: this.#dialect.bits(this.#program),
-      floating: this.#dialect.floatingCells(this.#program),
-      rest: new Map(this.#dialect.rest(this.#program, "")),
+      registers,
+      others: [{ title: "Floating point", cells: [...floating(), ...flags] }],
+      sp: Number(BigInt.asUintN(32, all[stack] ?? 0n)),
     };
-  }
+  };
 
-  print(stream: Printed["stream"], text: string) {
-    this.#printed.push({ stream, text });
-  }
+  const steps = new Steps(
+    {
+      word: width === 64 ? 8 : 4,
+      top,
+      bottom: top - ROOM,
+      read: (address, size) => Uint8Array.from(program.readMemoryBytes(address, size)),
+      initial: start(program, items),
+      label,
+      leads,
+    },
+    seen(),
+  );
 
-  stored(address: number, mark: number) {
-    const size = mark & SIZE;
-    const old = Uint8Array.from({ length: size }, (_, i) => this.#memory.get(address + i) ?? 0);
-    const now = Uint8Array.from(this.#program.readMemoryBytes(address, size));
-    for (const [i, byte] of now.entries()) this.#memory.set(address + i, byte);
-    const [digits, value] = cells(now, mark);
-    this.#stores.push([
-      `${hex(address)} ${this.#name(address)}`.trim(),
-      cells(old, mark)[1],
-      value,
-      digits,
-    ]);
-  }
-
-  step(): boolean {
-    this.note();
-    this.#at = this.#program.programCounter;
-    this.#before = this.state();
-    return !this.steps.full;
-  }
-
+  let stores: Store[] = [];
+  let printed: Printed[] = [];
+  /** The instruction that runs. */
+  let at: number | undefined;
   /** Notes the instruction that was run last; `ended`: the program goes on nowhere. */
-  note(ended = false) {
-    const before = this.#before;
-    const statement = this.#statements.get(this.#at);
-    this.#before = undefined;
+  const note = (ended = false) => {
     // A program that ran past its last instruction has taken no step there.
-    if (!before || !statement) return;
-    const { line, encoded } = statement;
-    const { text, range } = statementOn(this.#text, line);
-    const next = this.#program.programCounter;
-    const own = line >= this.#firstLine;
-    const step: Step = {
-      // `li`, `la` and their like are several instructions.
-      title: [
-        own ? "" : `${lineOf(this.#program, this.#at, this.#firstLine)}: `,
-        (this.#ofLine.get(line) ?? 0) > 1 ? `${text}: ${encoded}` : text,
-      ].join(""),
-      changes: [...this.#changes(before, encoded), ...this.#stores],
-      printed: this.#printed,
-      next:
-        ended || next === this.#at + 4 ? undefined : lineOf(this.#program, next, this.#firstLine),
-    };
-    if (own) step.range = range;
-    this.steps.add(step);
-    this.#stores = [];
-    this.#printed = [];
-  }
-
-  #changes(before: ReturnType<Watching["state"]>, encoded: string): Change[] {
-    const dialect = this.#dialect;
-    const width = dialect.width(this.#text);
-    const after = this.state();
-    const found = after.whole.flatMap((bits, i): Change[] => {
-      const old = before.whole[i] ?? 0n;
-      if (bits === old) return [];
-      const signed = (value: bigint) => whole(BigInt.asIntN(width, value));
-      const name = title(dialect.whole[i] ?? []);
-      return [[name, signed(old), signed(bits), hex(BigInt.asUintN(width, bits), width / 4)]];
-    });
-    for (const [i, { cells }] of after.floating.entries()) {
-      const [value, bits] = dialect.floatingValue(cells, encoded);
-      const [old, was] = dialect.floatingValue(before.floating[i]?.cells ?? [], encoded);
-      if (value === "" || (value === old && bits === was)) continue;
-      found.push([title(dialect.floating[i] ?? []), old, value, bits]);
-    }
-    for (const name of new Set([...before.rest.keys(), ...after.rest.keys()])) {
-      const [old = 0, now = 0] = [before.rest.get(name), after.rest.get(name)];
-      if (old !== now) found.push([name, old, now, null]);
-    }
-    return found;
-  }
+    const statement = at === undefined ? undefined : statements.get(at);
+    if (at === undefined || !statement) return;
+    const { line, encoded, text, range } = statement;
+    const puts = dialect.puts?.(encoded);
+    if (puts) put.set(puts.register, puts.what);
+    const isReaders = line >= firstLine;
+    const next = program.programCounter;
+    steps.add(
+      {
+        title: [
+          isReaders ? "" : `${lineOf(program, at, firstLine)}: `,
+          part(at) ? `${text}: ${encoded}` : text,
+        ].join(""),
+        ...(isReaders ? { range } : {}),
+        stores,
+        printed,
+        next: ended || next === at + 4 ? undefined : lineOf(program, next, firstLine),
+      },
+      seen(),
+    );
+    at = undefined;
+    stores = [];
+    printed = [];
+  };
+  const watching: Watch = {
+    stored: (address, mark) =>
+      stores.push({ address, size: mark & SIZE, isReal: (mark & FLOAT) > 0 }),
+    step() {
+      note();
+      at = program.programCounter;
+      return !steps.full;
+    },
+  };
+  return {
+    steps,
+    watching,
+    note,
+    print: (stream: Printed["stream"], text: string) => printed.push({ stream, text }),
+  };
 }
 
 /** Runs a program an instruction at a time, to its end or until there are steps enough. */
@@ -151,34 +172,31 @@ export async function steps(
   { dialect, text, firstLine }: { dialect: Dialect; text: string; firstLine: number },
   argv: string[],
   io: Omit<Console, "write">,
+  /** The kinds of items that the page shows. */
+  kinds: readonly string[],
 ): Promise<{ status: Status; items: Item[]; message?: string }> {
-  let watching: Watching | undefined;
+  let made: ReturnType<typeof watch> | undefined;
   const ran: Problem[] | Awaited<ReturnType<typeof run>> = await run(
     simulator,
     dialect,
     text,
     argv,
-    { ...io, write: (stream, printed) => watching?.print(stream, printed) },
+    { ...io, write: (stream, printed) => made?.print(stream, printed) },
     (program) => {
-      const made = new Watching(program, dialect, text, firstLine);
-      watching = made;
-      return {
-        stored: (address, mark) => made.stored(address, mark),
-        step: () => made.step(),
-      };
+      made = watch(program, dialect, text, firstLine);
+      return made.watching;
     },
   );
   if (Array.isArray(ran)) return { status: "error", items: errors(ran, firstLine) };
   const { outcome } = ran;
   const { status, items } = report(ran, dialect, text, firstLine);
-  const seen = watching?.steps;
-  if (!seen || outcome.by === "nothing") return { status, items };
-  if (outcome.by === "stopped") return { status: "ok", items: seen.items(true) };
-  watching?.note(true);
-  seen.end(items);
+  if (!made || outcome.by === "nothing") return { status, items };
+  if (outcome.by === "stopped") return { status: "ok", items: made.steps.items(true, kinds) };
+  made.note(true);
+  made.steps.end(items);
   return {
     status,
-    items: seen.items(false),
+    items: made.steps.items(false, kinds),
     ...(outcome.by === "fault" ? { message: outcome.message } : {}),
   };
 }

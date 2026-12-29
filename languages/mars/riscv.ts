@@ -205,7 +205,6 @@ export const riscv: Dialect = {
       return { zero: high === 0 && low === 0, cells: [`0x${digits}`, ...value] };
     });
   },
-  floatingValue: ([bits = "", value = ""]) => [value, bits],
   floatingBits(run) {
     const halves = run.getFloatingPointRegistersValues();
     return FLOATING.map((_, i) => {

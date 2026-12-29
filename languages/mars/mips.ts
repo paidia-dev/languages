@@ -11,6 +11,7 @@ import {
   double,
   hex,
   joined,
+  type Precision,
   type Refusal,
   range,
   single,
@@ -170,11 +171,6 @@ export const mips: Dialect = {
       };
     });
   },
-  // A double is in two registers, and its value with the first.
-  floatingValue: ([bits = "", single = "", double = ""], statement) =>
-    /^\S*(?:\.d\b|dc1\b)/.test(statement) && !/^cvt\.[sw]\.d/.test(statement)
-      ? [double, null]
-      : [single, bits],
   floatingBits(run) {
     const bits = run.getCoprocessor1Values();
     // A double is in two of them, the low half in the first.
@@ -183,6 +179,24 @@ export const mips: Dialect = {
       width: 32,
     }));
   },
+  puts(statement) {
+    const [, name = "", first, second] =
+      /^(\S+)\s+\$f?(\w+)(?:,\$f(\d+))?/.exec(statement.trim()) ?? [];
+    if (name === "mtc1") return { register: Number(second), what: "w" };
+    // `cvt.d.w` makes a double of a whole number.
+    const what = { lwc1: "s", ldc1: "d" }[name] ?? /^(?!c\.)[a-z]+\.([dsw])/.exec(name)?.[1];
+    return what ? { register: Number(first), what: what as Precision } : undefined;
+  },
+  more: (run) => ({
+    halves: [
+      ["hi", BigInt(run.getHi())],
+      ["lo", BigInt(run.getLo())],
+    ],
+    flags: Array.from(run.getConditionFlags(), (flag, i) => ({
+      name: `flag ${i}`,
+      value: String(flag),
+    })),
+  }),
   branches: /^b(?!reak)\w+$/,
   jumps: /^j(al)?$/,
   target: (address, distance) => address + 4 + 4 * distance,

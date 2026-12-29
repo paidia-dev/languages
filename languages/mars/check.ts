@@ -152,18 +152,6 @@ const same = (name: string, got: unknown, wanted: unknown) =>
 
 // The steps.
 {
-  const of = await program(readFileSync(join(dir, "examples/factorial.s"), "utf8"))("steps");
-  const moves = of.steps.filter((step) => /^addiu? \$?sp, /.test(step));
-  expect(
-    "the factorial's steps: sp moves where the program says",
-    of.status === "ok" &&
-      moves.length > 4 &&
-      moves.every((step) => {
-        const [, by, from, to] = /sp, (-?\d+) \| \$?sp \S+ (\d+) (\d+) 0x/.exec(step) ?? [];
-        return Number(to) - Number(from) === Number(by);
-      }),
-    () => moves,
-  );
   const small = await program(
     either(
       `        .data
@@ -173,13 +161,19 @@ wide:   .double 1.5
         lw t1, there
         beq t1, t1, on
         nop
-on:     sh t1, -4(sp)
+on:     jal keep
         fld ft0, wide, t0
-        fsd ft0, wide, t0
+        la t0, wide
+        fsd ft0, 0(t0)
         li a7, 1
-        li a0, 3
+        li a0, -3
         ecall
         ebreak
+keep:   addi sp, sp, -4
+        sw ra, 0(sp)
+        lw ra, 0(sp)
+        addi sp, sp, 4
+        ret
 `,
       `        .data
 there:  .word 5
@@ -188,15 +182,21 @@ wide:   .double 1.5
         lw $t1, there
         beq $t1, $t1, on
         nop
-on:     sh $t1, -4($sp)
+on:     jal keep
         l.d $f0, wide
         s.d $f0, wide
         li $v0, 1
-        li $a0, 3
+        li $a0, -3
         syscall
         mult $a0, $a0
+        c.eq.d $f0, $f0
         li $v0, 10
         syscall
+keep:   addi $sp, $sp, -4
+        sw $ra, 0($sp)
+        lw $ra, 0($sp)
+        addi $sp, $sp, 4
+        jr $ra
 `,
     ),
   )("steps");
@@ -205,33 +205,45 @@ on:     sh $t1, -4($sp)
     small.steps,
     either(
       [
-        "lw t1, there: auipc x6,0xfc10 | t1 (x6) 0 268500992 0x10010000",
-        "lw t1, there: lw x6,0(x6) | t1 (x6) 268500992 5 0x00000005",
+        "lw t1, there: auipc x6,0xfc10 | t1 (x6): 0x10010000 (there), was 0",
+        "lw t1, there: lw x6,0(x6) | t1 (x6): 5, was 0x10010000",
         "beq t1, t1, on | Goes on at line 8.",
-        "sh t1, -4(sp) | 0x7fffeff8 stack 0 5 0x0005",
-        "fld ft0, wide, t0: auipc x5,0xfc10 | t0 (x5) 0 268501012 0x10010014",
-        "fld ft0, wide, t0: fld f0,-12(x5) | ft0 (f0) 0 1.5 0x3ff8000000000000",
-        "fsd ft0, wide, t0: auipc x5,0xfc10 | t0 (x5) 268501012 268501020 0x1001001c",
-        "fsd ft0, wide, t0: fsd f0,-20(x5) | 0x10010008 wide 1.5 1.5 0x3ff8000000000000",
-        "li a7, 1 | a7 (x17) 0 1 0x00000001",
-        "li a0, 3 | a0 (x10) 0 3 0x00000003",
-        'ecall | Prints "3".',
-        "ebreak | Stopped by `ebreak` on line 14.\n",
+        "jal keep | ra (x1): 0x400014 (on+4), was 0 | Goes on at line 16.",
+        "addi sp, sp, -4 | sp (x2): 0x7fffeff8, was 0x7fffeffc | 0x7fffeff8: 0, new",
+        "sw ra, 0(sp) | 0x7fffeff8: 0x400014 (on+4), was 0",
+        "lw ra, 0(sp)",
+        "addi sp, sp, 4 | sp (x2): 0x7fffeffc, was 0x7fffeff8",
+        "ret | Goes on at line 9.",
+        "fld ft0, wide, t0: auipc x5,0xfc10 | t0 (x5): 268501012 (0x10010014), was 0",
+        "fld ft0, wide, t0: fld f0,-12(x5) | ft0 (f0): 1.5, was 0.0",
+        "la t0, wide: auipc x5,0xfc10 | t0 (x5): 268501020 (0x1001001c), was 268501012",
+        "la t0, wide: addi x5,x5,-20 | t0 (x5): 0x10010008 (wide), was 268501020",
+        "fsd ft0, 0(t0) | 0x10010008 wide: 1.5, was 1.5",
+        "li a7, 1 | a7 (x17): 1, was 0",
+        "li a0, -3 | a0 (x10): -3 (0xfffffffd), was 0",
+        'ecall | Prints "-3".',
+        "ebreak | Stopped by `ebreak` on line 15.\n",
       ],
       [
-        "lw $t1, there: lui $1,0x1001 | $at ($1) 0 268500992 0x10010000",
-        "lw $t1, there: lw $9,0($1) | $t1 ($9) 0 5 0x00000005",
+        "lw $t1, there: lui $1,0x1001 | $at ($1): 0x10010000 (there), was 0",
+        "lw $t1, there: lw $9,0($1) | $t1 ($9): 5, was 0",
         "beq $t1, $t1, on | Goes on at line 8.",
-        "sh $t1, -4($sp) | 0x7fffeff8 stack 0 5 0x0005",
-        "l.d $f0, wide: lui $1,0x1001 | Nothing changes.",
-        "l.d $f0, wide: ldc1 $f0,8($1) | $f0 0 1.5 ",
-        "s.d $f0, wide: lui $1,0x1001 | Nothing changes.",
-        "s.d $f0, wide: sdc1 $f0,8($1) | 0x10010008 wide 1.5 1.5 0x3ff8000000000000",
-        "li $v0, 1 | $v0 ($2) 0 1 0x00000001",
-        "li $a0, 3 | $a0 ($4) 0 3 0x00000003",
-        'syscall | Prints "3".',
-        "mult $a0, $a0 | lo 0x00000000 0x00000009 ",
-        "li $v0, 10 | $v0 ($2) 1 10 0x0000000a",
+        "jal keep | $ra ($31): 0x400014 (on+4), was 0 | Goes on at line 18.",
+        "addi $sp, $sp, -4 | $sp ($29): 0x7fffeff8, was 0x7fffeffc | 0x7fffeff8: 0, new",
+        "sw $ra, 0($sp) | 0x7fffeff8: 0x400014 (on+4), was 0",
+        "lw $ra, 0($sp)",
+        "addi $sp, $sp, 4 | $sp ($29): 0x7fffeffc, was 0x7fffeff8",
+        "jr $ra | Goes on at line 9.",
+        "l.d $f0, wide: lui $1,0x1001",
+        "l.d $f0, wide: ldc1 $f0,8($1) | $f0: 1.5, was 0.0",
+        "s.d $f0, wide: lui $1,0x1001",
+        "s.d $f0, wide: sdc1 $f0,8($1) | 0x10010008 wide: 1.5, was 1.5",
+        "li $v0, 1 | $v0 ($2): 1, was 0",
+        "li $a0, -3 | $a0 ($4): -3 (0xfffffffd), was 0",
+        'syscall | Prints "-3".',
+        "mult $a0, $a0 | lo: 9, was 0",
+        "c.eq.d $f0, $f0 | flag 0: 1, was 0",
+        "li $v0, 10 | $v0 ($2): 10, was 1",
         "syscall | The program ends.",
       ],
     ),
@@ -247,11 +259,7 @@ on:     sh $t1, -4($sp)
   const read = program(local(`li a7, 5\necall\n${EXIT}`), { stdin: "42\n" });
   await read("run");
   const steps = (await read("steps")).steps;
-  expect(
-    "the steps read what the run was given",
-    / 42 0x0000002a/.test(steps[1] ?? ""),
-    () => steps,
-  );
+  expect("the steps read what the run was given", /: 42, was /.test(steps[1] ?? ""), () => steps);
 }
 
 // The outputs of one run.
