@@ -449,6 +449,7 @@ A server in TypeScript on a compiler or interpreter in JavaScript:
 - `messageformat`: the library of that name
 - `smiles`: RDKit, by the WebAssembly build that its project puts on npm
 - `latex-math`: Temml, and Speech Rule Engine for the words and the Braille
+- `alphatex`: alphaTab, which draws and plays, and its own language server behind a short bridge
 - `html`, `css`: VS Code's two language services, with parse5, html-validate and css-tree; the browser draws the page.
   Two packages of one source, `languages/html/`
 

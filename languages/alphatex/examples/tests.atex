@@ -1,0 +1,8 @@
+// An exercise: write "Twinkle, Twinkle, Little Star" by ear.
+// Check compares it with the author's, bar by bar.
+\title "Twinkle, Twinkle"
+\tempo 110
+\track "Piano"
+\instrument "Acoustic Grand Piano"
+C4.4 C4.4 G4.4 G4.4 | A4.4 A4.4 G4.2 |
+F4.4 F4.4 E4.4 E4.4 | D4.4 D4.4 C4.2

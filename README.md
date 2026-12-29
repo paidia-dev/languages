@@ -6,8 +6,8 @@
 </h1>
 
 Programming languages that run in your reader's browser, for playgrounds on any website: an editor that
-knows the language, a Run button, and outputs such as a program's text, a plot or a proof. There are 82,
-from Python and C to proof assistants and the board games chess and Go.
+knows the language, a Run button, and outputs such as a program's text, a plot or a proof. There are 83,
+from Python and C to proof assistants, the board games chess and Go, and sheet music.
 
 Each is a package for [Paidia](https://github.com/paidia-dev/paidia), the framework that puts the
 playground on the page. Paidia's own documentation covers the page, its look and its security. Here
@@ -34,6 +34,7 @@ current Chrome, Edge, Firefox and Safari unless the last column says otherwise.
 |---|---|---|---|---|
 | [Abella](docs/languages.md#abella) | `abella` | Abella | 0.19 MB | Step through a proof |
 | [Agda](docs/languages.md#agda) | `agda` | Agda 2.9 | 6.5 MB | Check, not stepping; 16.2 MB more with the standard library |
+| [AlphaTex](docs/languages.md#alphatex) | `alphatex` | alphaTab | 0.76 MB | Sheet music and guitar tab, drawn and played |
 | [ARM assembly (A64)](docs/languages.md#arm64) | `arm64` | LLVM's assembler, the simulator ASim | 1.0 MB | No floating point; shows registers and memory |
 | [Beancount](docs/languages.md#beancount) | `beancount` | rustledger | 1.6 MB | Plain-text accounting: balances, a journal and queries; no Python plugins |
 | [BQN](docs/languages.md#bqn) | `bqn` | CBQN | 0.4 MB | |

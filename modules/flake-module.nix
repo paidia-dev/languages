@@ -166,6 +166,7 @@ in
         "bqn"
         "uiua"
         "typst"
+        "alphatex"
         "wat"
         "riscv"
         "mips"

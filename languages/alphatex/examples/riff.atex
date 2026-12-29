@@ -1,0 +1,20 @@
+// Two bars, played twice, with drums below. In braces is how
+// a note is played: h hammer-on, sl slide, b bend, v vibrato,
+// pm palm mute.
+\title "Riff in E minor"
+\tempo 112
+\track "Guitar"
+\instrument "Overdriven Guitar"
+\staff {tabs}
+\ro
+0.6 {pm}.8 0.6 {pm}.8 3.6.8 0.5 {h}.8 2.5.4 0.6 {pm}.8 0.6 {pm}.8 |
+\rc 2
+3.5 {sl}.8 5.5.8 2.4 {b (0 4)}.4 0.4.8 2.5.8 0.5 {v}.4
+\track "Drums"
+\instrument percussion
+\articulation defaults
+\clef neutral
+\ro
+(KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 (KickHit HiHatClosed).8 (SnareHit HiHatClosed).8 HiHatClosed.8 |
+\rc 2
+(KickHit HiHatClosed).8 HiHatClosed.8 (SnareHit HiHatClosed).8 (KickHit HiHatClosed).8 HiHatClosed.8 (KickHit HiHatClosed).8 (SnareHit HiHatClosed).8 HiHatOpen.8

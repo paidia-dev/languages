@@ -37,6 +37,8 @@ your own, see [nix.md](nix.md).
   [calculi](#calculus)
 - [Games](#games):
   [chess](#chess), [Go](#go-game)
+- [Music, stories and prose](#music-stories-and-prose):
+  [AlphaTex](#alphatex)
 - [Science and formulas](#science-and-formulas):
   [Formulas (LaTeX)](#latex-math), [Molecules (SMILES)](#smiles), [OpenQASM](#openqasm), [Q#](#qsharp)
 - [Data, rules and messages](#data-rules-and-messages):
@@ -1357,6 +1359,33 @@ for Go games.
   Game has at most 1,000 positions, and Moves lists 1,000.
 - **Download:** 0.05 MB.
 
+## Music, stories and prose
+
+<a id="alphatex"></a>
+### AlphaTex
+
+`alphatex`, `alphatab` · alphaTab 1.10.0
+
+Sheet music and guitar tab as a text, with alphaTab, which draws the score and plays it. A note is a fret on a string
+(`3.1.4`) or a letter and an octave (`C4.4`), with its length after the last dot. A page plays the sound when the reader
+presses Play, and marks each note in the score and in the text while it is heard. A press on a note in the score leads to
+its place in the text.
+
+- **Editor:** alphaTab's own language server: errors and warnings, hover on commands such as `\tempo`, completion of
+  commands, their values and the effects of a note, and the arguments of the command that is being typed.
+- **Outputs:** Sound, a player, and below it Score, the sheet music, which is drawn again as the reader types: one tab,
+  Score and sound. Files, the piece as MIDI and for Guitar Pro. A page that shows [the fields](#input) has one for the
+  speed and one for a metronome.
+- **Tests:** the tests are a score too. Each of its bars is a verdict: whether the reader's has the same notes at the
+  same time.
+- **Limits:** a text with a mistake is neither drawn nor played. A sound has one channel, and ends after seven minutes. A page
+  that is [built
+  ahead](https://github.com/paidia-dev/paidia/blob/main/docs/playgrounds.md#a-notebook-with-its-results-in-the-page)
+  holds its sound, 60 kB for each second. The instruments are a small set for phones, so a real guitar sounds better.
+  alphaTab puts its logo at the first line of a longer piece, and [asks that it
+  stays](https://alphatab.net/docs/attribution).
+- **Download:** 0.76 MB, 0.3 MB of it the instruments, which come with the first sound.
+
 ## Science and formulas
 
 <a id="latex-math"></a>
@@ -1694,6 +1723,7 @@ under Files works on one file. Lean and Rocq with MathComp need a server of your
 |---|---|---|---|---|---|---|
 | [Abella](#abella) | | | | yes | | |
 | [Agda](#agda) | | | | | | |
+| [AlphaTex](#alphatex) | | | | | yes | |
 | [ARM assembly (A64)](#arm64) | yes | | yes | | yes | |
 | [Beancount](#beancount) | | | | | | |
 | [BQN](#bqn) | yes | yes | | | | |

@@ -75,6 +75,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | DBML | L112 |
 | Catala | L113 |
 | Beancount | L114 |
+| AlphaTex, sheet music | L115 |
 
 The partition for the inputs and the engine vocabulary are D70; the split itself is D72.
 
@@ -6910,3 +6911,40 @@ is the way back: which article gave a value. So its second output is that, besid
   payees, and errors in a query before a run, which it does not give. Plugins in Python cannot run, and a line that names one
   is an error. Those that rustledger has are run.
 - **Sizes.** 1.6 MB to download, 6.9 MB as an npm package.
+
+### L115. AlphaTex: sheet music that a reader sees and hears (2026-12-29)
+
+`alphatex` takes sheet music and guitar tab in the notation of alphaTab, draws it, and plays it with each note marked
+in the text and in the score. The sound is the framework's `audio/wav`.
+
+- **What is not ours.** alphaTab 1.10.0 (MPL-2.0) reads the text, draws the score, makes MIDI and Guitar Pro files, and
+  renders the sound. Its own language server is the editor. Both come from npm, fetched by hash and unmodified, so the
+  npm lock stays as it is. alphaTab's script is a file of its own that both workers load.
+- **What is ours** is a bridge between the server and the page, a canvas, the times of the notes, and the verdicts of an
+  exercise. No parser and no engraving is ours.
+- **The letters of the music font become outlines.** alphaTab writes a clef or a note as a letter of the font Bravura.
+  A picture in a page can load no font, so the package registers a canvas, by alphaTab's own way to add one, which
+  draws the outline of each letter. The build takes the outlines from the font's SVG file.
+- **alphaTab's logo stays.** alphaTab draws it at the first line of a score of more than ten bars or of more than two
+  tracks, and its licence holders ask that nobody hides it without their permission. `checks.alphatex-behaviour` looks
+  for it.
+- **The instruments are alphaTab's `sonivox.sf3`** (Apache-2.0, 0.3 MB), fetched at the first sound. Its better
+  `default.sf3` is under the licence of GeneralUser GS, which is not on our list. alphaTab 2.0 will drop
+  `sonivox.sf3`, so that update has to choose again.
+- **One tab, the player above the score.** A reader listens and reads at once. With a tab for each, the
+  player and the score are never on the page together. A mistake is listed once, under the score.
+- **Pages 600 pixels wide.** That is how large alphaTab draws notes, about three bars to a line. A phone shows a
+  page smaller, with a button for the full size. At 340 pixels a line had one to three bars, and a score
+  was many screens long. A page ends after 1,200 pixels, so that no picture of a long piece is too large.
+- **The places of the beats are alphaTab's own,** as its player uses them to follow the music. Each beat is an area of the
+  picture (the framework's D268) with the range that the sound's cue has too. So the page marks the note that is heard, and a
+  press on a note leads to its text.
+- **One channel at 22,050 Hz,** or at 11,025 Hz for a piece of more than three and a half minutes, so that seven
+  minutes fit into the 9 MiB of a sound.
+- **Speed and metronome are parameters.** They serve practice. A choice of instruments does not come: a track is a
+  few lines of text, which `/*` and `*/` take away.
+- **An exercise compares what is heard,** bar by bar: pitches, starts and lengths. So a fret and a letter for the same
+  note are the same answer. The message says where the first difference is, and not what is right.
+- **The check listens.** It finds the pitch of each note in the samples, and compares the length, the loudness and the
+  marked places with the text.
+- **Size.** 0.76 MB (brotli), 0.3 MB of it the instruments, and 2.6 MB as an npm package.

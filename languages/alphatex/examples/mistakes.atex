@@ -1,0 +1,9 @@
+// Three things are wrong here. Point at a marked place to
+// read what alphaTab says of it.
+\title "Three mistakes"
+\tempo 100
+\track "Guitar"
+\instrument "Acoustic Gitar"
+0.1.4 3.7.4 1.2.4 3.1.4 |
+3.1.4 1.1.5 0.1.4 3.2.4 |
+1.2.4 1.2.4 3.2.2

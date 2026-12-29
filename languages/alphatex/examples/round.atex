@@ -1,0 +1,14 @@
+// A round: the cello begins two bars after the flute, with the
+// same tune. A note is a letter and an octave here.
+\title "Frère Jacques"
+\subtitle "A round for two"
+\tempo 116
+\track "Flute"
+\instrument Flute
+:4 C5 D5 E5 C5 | C5 D5 E5 C5 | E5 F5 G5.2 | E5.4 F5 G5.2 |
+G5.8 A5 G5 F5 E5.4 C5 | G5.8 A5 G5 F5 E5.4 C5 | C5 G4 C5.2 | C5.4 G4 C5.2 | r.1 | r.1
+\track "Cello"
+\instrument Cello
+\clef bass
+r.1 | r.1 | :4 C3 D3 E3 C3 | C3 D3 E3 C3 | E3 F3 G3.2 | E3.4 F3 G3.2 |
+G3.8 A3 G3 F3 E3.4 C3 | G3.8 A3 G3 F3 E3.4 C3 | C3 G2 C3.2 | C3.4 G2 C3.2
