@@ -927,8 +927,13 @@ database in memory and shows each query's result as a table.
 Each of the assembly languages shows the registers, the flags where the processor has them, and the memory that
 the program wrote. Its output Steps runs the program an instruction at a time, for the first thousand, and shows the
 registers, the stack and the memory after each, with what it changed. A place on the stack says what it is, such as
-`saved rbp` or `return to main+8`, and an array is one row. The tests of an exercise
-[have a form of their own](#tests-of-an-assembly-program).
+`saved rbp` or `return to main+8`, and an array is one row.
+
+The tab Diagram draws the same steps as memory cells. A register is a box, an array or a vector is a row of boxes, and the
+stack is places on each other, with the name of the function that each belongs to. Arrows show what points where. To
+put the drawing somewhere else on the page, name it: `<paidia-output for="p1" output="steps.diagram">`.
+
+The tests of an exercise [have a form of their own](#tests-of-an-assembly-program).
 
 <a id="arm64"></a>
 ### ARM assembly (A64)
@@ -940,7 +945,8 @@ branches of A64, a console for text and keys, and Linux's calls `read`, `write` 
 
 - **Editor:** LLVM's assembler: errors; hover and completion for instructions, directives, registers and the
   program's names; definitions.
-- **Outputs:** Output; Registers; Memory; [Steps](#assembly-and-compiler-languages); Machine code, beside its lines.
+- **Outputs:** Output; Registers; Memory; [Diagram and Steps](#assembly-and-compiler-languages); Machine code, beside
+  its lines.
 - **Input:** Linux's `read`, for a line; `mrs x0, console`, for a key. A program can also wait for a line from
   the reader. A program gets no arguments.
 - **Tests:** a line for each thing that the program leaves, such as `x0 = 9`.
@@ -957,7 +963,8 @@ double precision. `.set noreorder` gives branches their delay slots.
 
 - **Editor:** MARS's own assembler: errors; hover and completion for instructions, directives, registers, system
   calls and the program's names; definitions.
-- **Outputs:** Output; Registers; Memory; [Steps](#assembly-and-compiler-languages); Machine code, beside its lines.
+- **Outputs:** Output; Registers; Memory; [Diagram and Steps](#assembly-and-compiler-languages); Machine code, beside
+  its lines.
 - **Input:** system calls, for a number, a character, a line or bytes. The number of arguments is in `$a0`,
   the address of their list in `$a1`. A program can also wait for a line from the reader.
 - **Tests:** a line for each thing that the program leaves, such as `$t0 = 9`.
@@ -974,7 +981,8 @@ multiplication, atomics, floating point and the common bit instructions.
 
 - **Editor:** RARS's own assembler: errors; hover and completion for instructions, directives, registers, system
   calls and the program's names; definitions.
-- **Outputs:** Output; Registers; Memory; [Steps](#assembly-and-compiler-languages); Machine code, beside its lines.
+- **Outputs:** Output; Registers; Memory; [Diagram and Steps](#assembly-and-compiler-languages); Machine code, beside
+  its lines.
 - **Input:** system calls, for a number, a character, a line or bytes. The number of arguments is in `a0`, the
   address of their list in `a1`. A program can also wait for a line from the reader.
 - **Tests:** a line for each thing that the program leaves, such as `a0 = 9`.
@@ -991,7 +999,8 @@ calls for input, output, memory and time, with files in memory. A fault comes wi
 
 - **Editor:** NASM itself: errors; hover and completion of 945 instructions, the directives, the registers and
   the program's names; definitions.
-- **Outputs:** Output; Registers; Memory; [Steps](#assembly-and-compiler-languages); Machine code, beside its lines.
+- **Outputs:** Output; Registers; Memory; [Diagram and Steps](#assembly-and-compiler-languages); Machine code, beside
+  its lines.
 - **Input:** the system call `read`. The arguments are on the stack, the first at `[rsp + 16]`. A program can
   also wait for a line from the reader.
 - **Tests:** a line for each thing that the program leaves, such as `rax = 9`.
@@ -1007,7 +1016,8 @@ As [with NASM](#x86-64), but in the syntax that gcc and clang write, and assembl
 AT&T's order or, after `.intel_syntax noprefix`, in Intel's. A text with `main` in place of `_start` runs too.
 
 - **Editor:** as with NASM, with the errors of LLVM's assembler.
-- **Outputs:** Output; Registers; Memory; [Steps](#assembly-and-compiler-languages); Machine code, beside its lines.
+- **Outputs:** Output; Registers; Memory; [Diagram and Steps](#assembly-and-compiler-languages); Machine code, beside
+  its lines.
 - **Input:** as with NASM. A program can also wait for a line from the reader.
 - **Tests:** as with NASM.
 - **Limits:** as with NASM.

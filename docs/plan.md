@@ -7269,6 +7269,9 @@ D256 and D271), and `languages/steps.ts` does for the five packages. An older pa
   halves of 64 bits. A vector is split from the first step on, so that nothing moves.
 - **Of the flags of x86-64** ZF, SF, CF and OF are shown. PF, AF and DF are there if the program has an instruction that
   reads or sets them by name, since almost every step changes the first two.
+- **The drawing is a part of Steps with the view `cells`,** and its tab, Diagram, stands before the list
+  (`modules/languages/_steps.nix`). It is what a reader understands first. The list stays, because it has each number in
+  hexadecimal and every register.
 - **A run ends early if its steps are long.** The registers and the stack may take three quarters of what a trace holds.
   The rest is for the memory, which is known at the end. Until then the last steps of such a run were left out, though the
   machine had made them. A step has about 1,800 characters.

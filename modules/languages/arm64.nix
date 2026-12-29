@@ -49,6 +49,7 @@
 }:
 let
   root = ../../languages/arm64;
+  steps = import ./_steps.nix;
   tests = import ./_tests.nix;
 
   revision = "9fd91a6c76c98207645c89e8c6dcb516227c6b12";
@@ -90,18 +91,7 @@ let
       ];
       timeoutMs = runLimit;
     }
-    {
-      id = "steps";
-      title = "Steps";
-      triggers = [ "demand" ];
-      kinds = [
-        "text/x-ansi"
-        "text/plain"
-        "application/vnd.playground.state+json"
-        "application/vnd.playground.trace+json"
-      ];
-      timeoutMs = runLimit;
-    }
+    (steps.output { timeoutMs = runLimit; })
     {
       id = "listing";
       title = "Machine code";
@@ -197,6 +187,7 @@ let
       }
     ];
     inherit outputs;
+    inherit (steps) groups;
     examples =
       map
         (

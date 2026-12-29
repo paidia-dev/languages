@@ -39,6 +39,7 @@
 }:
 let
   root = ../../languages/mars;
+  steps = import ./_steps.nix;
   tests = import ./_tests.nix;
 
   # Twice the 20 s after which the run worker stops a program by itself (MAX_MS), and more.
@@ -81,18 +82,7 @@ let
       ];
       timeoutMs = runLimit;
     }
-    {
-      id = "steps";
-      title = "Steps";
-      triggers = [ "demand" ];
-      kinds = [
-        "text/x-ansi"
-        "text/plain"
-        "application/vnd.playground.state+json"
-        "application/vnd.playground.trace+json"
-      ];
-      timeoutMs = runLimit;
-    }
+    (steps.output { timeoutMs = runLimit; })
     {
       id = "listing";
       title = "Machine code";
@@ -219,6 +209,7 @@ let
         aliases
         ;
       inherit outputs;
+      inherit (steps) groups;
       extensions = [
         ".s"
         ".asm"

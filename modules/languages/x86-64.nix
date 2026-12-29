@@ -44,6 +44,7 @@
 }:
 let
   root = ../../languages/x86-64;
+  steps = import ./_steps.nix;
   tests = import ./_tests.nix;
 
   # Twice the 20 s after which the run worker stops a program by itself (MAX_MS), and more.
@@ -85,18 +86,7 @@ let
       ];
       timeoutMs = runLimit;
     }
-    {
-      id = "steps";
-      title = "Steps";
-      triggers = [ "demand" ];
-      kinds = [
-        "text/x-ansi"
-        "text/plain"
-        "application/vnd.playground.state+json"
-        "application/vnd.playground.trace+json"
-      ];
-      timeoutMs = runLimit;
-    }
+    (steps.output { timeoutMs = runLimit; })
     {
       id = "listing";
       title = "Machine code";
@@ -236,8 +226,16 @@ let
           status = "error";
         }
         {
+          name = "A function that calls itself, and the stack";
+          file = "recursion";
+        }
+        {
           name = "Macros and floating point";
           file = "macros";
+        }
+        {
+          name = "Four numbers at a time, with SSE";
+          file = "vectors";
         }
         {
           name = "Input";
@@ -352,6 +350,7 @@ let
       }
     ];
     inherit outputs;
+    inherit (steps) groups;
     examples =
       map (
         e:
