@@ -7158,10 +7158,12 @@ A model draws its solutions with the functions of `ide/vis.mzn`, a part of MiniZ
 - **Its pages are not used.** They load D3 and vis-network from the web, which a playground cannot reach, and their
   colours are fixed. The three pictures for which it matters most are drawn here as SVG in the page's
   colours: a schedule, shapes in a plane, and bars (`languages/minizinc/drawing.ts`, `languages/chart.ts`).
-- **Lines and points are tables, graphs are words** and a model's own page (`vis_server`) is a sentence. A
-  model that uses one runs as any other.
-- **The best solution, then a step for each.** The steps have one scale, so that a schedule that gets shorter is
-  seen to. While an optimization runs, the best solution so far is shown.
+- **A graph is the framework's kind.** The part of it that `vis_graph_highlight` marks stands out by its lines and
+  its bold words (the framework's D241). MiniZinc's own page makes the rest faint, which then has too little contrast.
+- **Lines and points are tables,** and a model's own page (`vis_server`) is a sentence. A model that uses one runs
+  as any other.
+- **A step for each solution, which opens at the best.** The steps have one scale, so that a schedule that gets
+  shorter is seen to. While an optimization runs, the best solution so far is shown.
 - **Columns lie down.** `vis_column` gives the same bars as `vis_bar`: a name then has room at any width.
 - **Without places in the code.** The data name no line of the model, so nothing in a picture leads there.
 

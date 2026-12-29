@@ -1,7 +1,8 @@
 /**
  * What a model draws with the functions of MiniZinc's own `ide/vis.mzn`, such as `vis_gantt`. MiniZinc sends the
  * data of each drawing and the name of a page of its library, which loads its scripts from the web. So a schedule,
- * a packing and bars are drawn here, in the page's colours, and the rest is a table or words.
+ * a packing and bars are drawn here, in the page's colours. The page itself draws a graph, and the rest is a table
+ * or words.
  */
 import type { Item } from "@paidia/protocol";
 import {
@@ -330,34 +331,26 @@ interface Part {
   es: boolean[];
 }
 
-/** A graph in words: the page's own graphs have only edges with arrows, and none that stands out. */
-function graph(user: Graph) {
-  const named = new Map(user.nodes.map((node, i) => [node, user.nodeLabels[i] ?? node]));
-  const nodes = [...named.values()];
-  const arrow = user.type === "digraph" ? "→" : "–";
-  const edges = user.from.map((from, i) => {
-    const [a, b] = [from, user.to[i] ?? ""].map((node) => named.get(node) ?? node);
-    return `${a} ${arrow} ${b} (${user.edgeLabels[i]})`;
-  });
-  return ({ ns, es }: Part): Item => {
-    const listed = (what: string, all: string[], isIn: boolean[], wanted: boolean) => {
-      const some = all.filter((_, i) => isIn[i] === wanted);
-      return some.length > 0 ? [`${what}: ${some.join(", ")}`] : [];
+/** A graph that the page draws: the solution's part of it alone, or all of it with that part standing out. */
+const graph =
+  ({ type, highlight, nodes, nodeLabels, from, to, edgeLabels }: Graph) =>
+  ({ ns, es }: Part): Item => {
+    const strong = (isIn?: boolean) => (highlight && isIn ? { strong: true } : {});
+    const shown = nodes.flatMap((id, i) =>
+      highlight || ns[i] ? [{ id, label: nodeLabels[i] ?? id, ...strong(ns[i]) }] : [],
+    );
+    const ids = new Set(shown.map(({ id }) => id));
+    const edges = edgeLabels.flatMap((label, i) => {
+      const edge = { from: from[i] ?? "", to: to[i] ?? "", ...(label && { label }) };
+      const isShown = (highlight || es[i]) && ids.has(edge.from) && ids.has(edge.to);
+      return isShown ? [{ ...edge, ...strong(es[i]) }] : [];
+    });
+    const directed = type === "graph" ? { directed: false } : {};
+    return {
+      kind: "application/vnd.playground.graph+json",
+      data: { layout: "layered", ...directed, nodes: shown, edges },
     };
-    const lines = [
-      "The graph of the solution, in words:",
-      ...listed("Nodes", nodes, ns, true),
-      ...listed("Edges", edges, es, true),
-      ...(user.highlight
-        ? [
-            ...listed("Nodes that are not in it", nodes, ns, false),
-            ...listed("Edges that are not in it", edges, es, false),
-          ]
-        : []),
-    ];
-    return note(lines.join("\n"));
   };
-}
 
 /** By the type that `ide/vis.mzn` gives a drawing: what makes an item of each solution, on one scale for all. */
 const OF_ONE: Record<string, (user: never, all: never[]) => (data: never) => Item> = {

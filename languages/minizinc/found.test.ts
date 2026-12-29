@@ -348,27 +348,61 @@ describe("what a model draws with ide/vis.mzn", () => {
   });
 
   test("is words or a table where no picture is made of it, and never an error", () => {
+    const { drawing } = shown([
+      draws("mzn_vis_0", "line-time", { seriesLabels: ["cost"] }),
+      draws("mzn_vis_1", "", {}, "mine.html"),
+      draws("mzn_vis_2", "gantt", {}),
+      SATISFY,
+      found(1, [7], {}, { wrong: 1 }),
+    ]);
+    expect(words(drawing)).toEqual([
+      [[0.5, 7]],
+      "The model draws with a page of its own, mine.html. Only MiniZinc's IDE opens one.\n",
+      "The data that the model gives std/ide/gantt.html are not drawn here.\n",
+    ]);
+  });
+
+  test("is a graph with the solution's part of it, or with that part standing out", () => {
     const graph = {
-      highlight: false,
       nodes: ["1", "2", "3"],
       nodeLabels: ["Rome", "Oslo", "Bonn"],
       from: ["1", "2"],
       to: ["2", "3"],
-      edgeLabels: ["x", "y"],
+      edgeLabels: ["x", ""],
     };
     const { drawing } = shown([
-      draws("mzn_vis_0", "graph", graph),
-      draws("mzn_vis_1", "line-time", { seriesLabels: ["cost"] }),
-      draws("mzn_vis_2", "", {}, "mine.html"),
-      draws("mzn_vis_3", "gantt", {}),
+      draws("mzn_vis_0", "graph", { ...graph, highlight: false }),
+      draws("mzn_vis_1", "digraph", { ...graph, highlight: true }),
       SATISFY,
-      found(1, { ns: [true, true, false], es: [true, false] }, [7], {}, { wrong: 1 }),
+      // The first names an edge to a node that it leaves out, which has nowhere to lead.
+      found(
+        1,
+        { ns: [true, true, false], es: [true, true] },
+        { ns: [true, true, false], es: [true, false] },
+      ),
     ]);
-    expect(words(drawing)).toEqual([
-      "The graph of the solution, in words:\nNodes: Rome, Oslo\nEdges: Rome – Oslo (x)\n",
-      [[0.5, 7]],
-      "The model draws with a page of its own, mine.html. Only MiniZinc's IDE opens one.\n",
-      "The data that the model gives std/ide/gantt.html are not drawn here.\n",
+    expect(drawing.map(({ data }) => data)).toEqual([
+      {
+        layout: "layered",
+        directed: false,
+        nodes: [
+          { id: "1", label: "Rome" },
+          { id: "2", label: "Oslo" },
+        ],
+        edges: [{ from: "1", to: "2", label: "x" }],
+      },
+      {
+        layout: "layered",
+        nodes: [
+          { id: "1", label: "Rome", strong: true },
+          { id: "2", label: "Oslo", strong: true },
+          { id: "3", label: "Bonn" },
+        ],
+        edges: [
+          { from: "1", to: "2", label: "x", strong: true },
+          { from: "2", to: "3" },
+        ],
+      },
     ]);
   });
 

@@ -134,6 +134,7 @@ let
       title = "Drawing";
       kinds = [
         "image/svg+xml"
+        "application/vnd.playground.graph+json"
         "application/vnd.playground.trace+json"
         table
         "text/plain"
@@ -195,6 +196,14 @@ let
     {
       name = "Boxes in a van";
       file = "boxes";
+      shows = [
+        "run"
+        "drawing"
+      ];
+    }
+    {
+      name = "The shortest way";
+      file = "way";
       shows = [
         "run"
         "drawing"

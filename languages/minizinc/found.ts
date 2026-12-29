@@ -66,7 +66,7 @@ const titleOf = ({ number, objective }: { number: number; objective: string | un
   `Solution ${number}${objective === undefined ? "" : ` (objective ${objective})`}`;
 
 const NO_DRAWING = `The model draws nothing. MiniZinc's own functions for it are in "ide/vis.mzn":
-vis_gantt for a schedule, vis_geost_2d for shapes in a plane, vis_bar for numbers.
+vis_gantt for a schedule, vis_geost_2d for shapes in a plane, vis_bar for numbers, vis_graph for a graph.
 For example: output vis_gantt(start, duration);`;
 
 /** The outputs that are made here. */
