@@ -41,7 +41,7 @@ const MOST = 12;
  * What there is to import, for the message about an import that is not there: the modules, or the
  * libraries where the modules are many; empty without a library.
  */
-export function available(libraries: readonly Library[]): string {
+export function available(libraries: readonly Pick<Library, "name" | "modules">[]): string {
   const modules = libraries.flatMap((l) => l.modules);
   const names = modules.length <= MOST ? modules : libraries.map((l) => l.name);
   const more = names.length - MOST;

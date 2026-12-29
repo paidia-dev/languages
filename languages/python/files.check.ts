@@ -23,7 +23,8 @@ await checkFiles(process.argv[2], ".py", [
     code: "from answer import answer\n\nprint(answer(21))\n",
     files: [],
     runs: "error\nat 1:1 ModuleNotFoundError: No module named 'answer'",
-    marks: "at 1:6 Cannot resolve imported module `answer`",
+    marks:
+      "at 1:6 Cannot resolve imported module `answer`\nThis playground has Python's standard library, and no other.",
   },
   {
     name: "a wrong use of a file's function",

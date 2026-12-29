@@ -7071,6 +7071,11 @@ A program that cannot start is marked before it runs, and a message says what he
 - **PHP: a program that opens an address hears that there is no network.** PHP gave the number of an error, and for `https`
   asked "did you forget to enable it when you configured PHP?", which is a question for whoever built it. The words are
   put into PHP's own message, so the output, the editor's mark and `error_get_last()` have them.
+- **A library that is not there: the message names those that are,** in the run and in the editor, as in the languages of
+  L61. A program that a reader brings from elsewhere often fails at this line first.
+  - Python: `libraries.json` has the site's choice by the names that a program writes, so `PIL` and not Pillow. `tkinter`,
+    which Python has and a browser does not, gets a sentence of its own.
+  - Python also says that a program has no network, where Pyodide's sockets say "Host is unreachable" of every host.
 
 ### L119. Python shows its bytecode and its syntax tree (2026-12-29)
 

@@ -524,7 +524,7 @@ python.libraries = [ "numpy" "Pillow" "matplotlib" ];
   [this repository](../modules/languages/python.nix) has checked its licence, and what Pyodide does not have cannot be
   there. There are no `sources`; a page can put modules [beside the code](languages.md#python).
 - **In a program** `import` is enough. `plt.show()` shows each figure as an SVG image in the output. A package that
-  you did not name is a `ModuleNotFoundError`.
+  you did not name is a `ModuleNotFoundError`, and the message names those that are there.
 - **In the editor** the types of the packages are known, so `np.` completes.
 - **Download:** each package comes when a program first imports it: 13 MB for numpy, Pillow and matplotlib. The editor
   takes 0.9 MB more for them.

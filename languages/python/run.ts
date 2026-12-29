@@ -48,6 +48,7 @@ import BACKEND from "./backend.py?raw";
 import CHECKS from "./checks.py?raw";
 import LISTINGS from "./listings.py?raw";
 import RUNNER from "./runner.py?raw";
+import { added, thereIs } from "./site.ts";
 
 const DIAGNOSTICS = "application/vnd.playground.diagnostics+json";
 
@@ -164,6 +165,7 @@ async function start(): Promise<Server> {
   };
 
   const lock = await fetch("pyodide-lock.json").then((r) => r.text());
+  const libraries = await added();
   // What is written to the descriptors 1 and 2, by `print`, `os.write(1, …)` or C, is the program's
   // that computes.
   let emit: Emit | undefined;
@@ -204,10 +206,13 @@ async function start(): Promise<Server> {
   const prepare = pyodide.globals.get("install") as (
     backend: string,
     turn: (now?: Emit) => void,
+    there: string,
+    libraries: string,
   ) => void;
-  prepare(BACKEND, (now) => {
+  const turn = (now?: Emit) => {
     emit = now;
-  });
+  };
+  prepare(BACKEND, turn, thereIs(libraries), JSON.stringify(libraries.flatMap((l) => l.modules)));
   const run = pyodide.globals.get("run") as (
     source: string,
     emit: Emit,

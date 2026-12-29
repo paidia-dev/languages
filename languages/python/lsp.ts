@@ -23,6 +23,7 @@ import {
 } from "@paidia/worker";
 import { escaped, inFile } from "../beside.ts";
 import { rangeOf, requests } from "./requests.ts";
+import { added, thereIs } from "./site.ts";
 import type { Handle, TyModule, TyPosition } from "./ty.ts";
 
 importScripts("ty_wasm.js");
@@ -106,6 +107,19 @@ async function start(): Promise<Server> {
       workspace.openFile(`${SITE_PACKAGES}/${path}`, text);
     look({ "extra-paths": [SITE_PACKAGES] });
   }
+  const libraries = await added();
+  /** What a program can import, but for the standard library. */
+  const importable = (uri: string) => [
+    ...libraries.flatMap(({ modules }) => modules),
+    ...[...(placed.get(uri)?.values() ?? [])].map((name) => name.replace(PYTHON, "").split("/")[0]),
+  ];
+  /** ty's message, and of an import of a library that is not there what is. */
+  const told = (uri: string, message: string) => {
+    const [, module] = /^Cannot resolve imported module `([^.`]+)/.exec(message) ?? [];
+    return module === undefined || importable(uri).includes(module)
+      ? message
+      : `${message}\n${thereIs(libraries)}`;
+  };
   const files = new Map<string, { handle: Handle; text: string }>();
   /** The files beside the documents, by their path in ty's project, and those of each document. */
   const beside = new Map<string, { handle: Handle; text: string }>();
@@ -246,7 +260,7 @@ async function start(): Promise<Server> {
             severity: SEVERITY[d.severity()] ?? 1,
             source: "ty",
             code: d.id(),
-            message: d.message(),
+            message: told(document.uri, d.message()),
           });
         d.free();
       }

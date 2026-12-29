@@ -30,7 +30,9 @@
 #                             programs run meanwhile
 #                             (languages/python/input.check.ts)
 #   checks.python-modules     a run leaves the standard library's modules
-#                             loaded and forgets the program's own
+#                             loaded and forgets the program's own; what a
+#                             program is told that asks for a library or a
+#                             network
 #                             (languages/python/modules.check.ts)
 #   checks.python-listings    the bytecode and the syntax tree, and the parts of
 #                             the program that they lead to
@@ -296,6 +298,22 @@ let
           };
         }
       );
+      # The site's choice by the names that a program imports, for the message about another
+      # (languages/python/site.ts). matplotlib has more modules than the one of its name.
+      added = pkgs.writeText "libraries.json" (
+        builtins.toJSON (
+          map (
+            key:
+            let
+              inherit (lock.packages.${key}) name imports;
+            in
+            {
+              inherit name;
+              modules = if lib.elem key imports then [ key ] else imports;
+            }
+          ) (lib.unique (map normalize packages))
+        )
+      );
       sitePackages = pkgs.runCommand "python-site-packages" { nativeBuildInputs = [ pkgs.python3 ]; } ''
         python3 -I ${./_python/site-packages.py} $out ${lib.escapeShellArgs wheels}
       '';
@@ -309,6 +327,7 @@ let
           "pyodide.asm.wasm"
           "python_stdlib.zip"
           "pyodide-lock.json"
+          "libraries.json"
         ]
         ++ wheelFiles;
         policy = "wasm";
@@ -399,6 +418,7 @@ let
                   "lsp.js"
                   "ty_wasm.js"
                   "ty_wasm_bg.wasm"
+                  "libraries.json"
                 ]
                 ++ lib.optional (chosen != [ ]) "site-packages.json";
                 policy = "wasm";
@@ -477,6 +497,7 @@ let
         cp ${python-workers}/{lsp,run}.js $out/
         cp ${python-pyodide}/* $out/
         cp ${packageLock} $out/pyodide-lock.json
+        cp ${added} $out/libraries.json
         cp ${python-ty-glue}/{ty_wasm.js,ty_wasm_bg.wasm} $out/
         cp ${python-grammar}/python.tmLanguage.json $out/
         cp ${(import ./_grammar-notice.nix { inherit pkgs; } [ "python" ])} $out/LICENSE.grammar
@@ -640,6 +661,7 @@ in
             tests.shared
             files.shared
             ../../languages/ended.ts
+            ../../languages/libraries.ts
             ../../languages/library-text.ts
             (lib.fileset.fileFilter (
               f: (f.hasExt "ts" || f.hasExt "py") && !lib.hasSuffix ".test.ts" f.name

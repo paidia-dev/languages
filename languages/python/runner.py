@@ -43,6 +43,7 @@ import atexit
 import builtins
 import contextlib
 import contextvars
+import errno
 import fcntl
 import gc
 import importlib
@@ -560,12 +561,14 @@ _display.show = lambda svg: _emit("image", svg)
 sys.modules[_display.__name__] = _display
 
 
-def install(backend, turn):
+def install(backend, turn, there, libraries):
     """Makes `backend` (backend.py's text) matplotlib's backend, for a program that imports it.
 
-    `turn(emit)` hears whose turn it is to compute: by the `emit` of its program, or None."""
-    global _turn
+    `turn(emit)` hears whose turn it is to compute: by the `emit` of its program, or None. `there` is the
+    sentence that says what there is to import, and `libraries` (a JSON list) the names of what the site added."""
+    global _turn, _there, _libraries
     _turn = turn
+    _there, _libraries = there, json.loads(libraries)
     path = pathlib.Path(sysconfig.get_paths()["purelib"], "_paidia_matplotlib.py")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(backend, encoding="utf-8")
@@ -1129,6 +1132,7 @@ _suspended = {}
 # The environment that is in the interpreter: that of the program that computes, or computed last.
 _inside = None
 _turn = None
+_there, _libraries = "", []
 # The environments of the programs that computed since the collector last ran.
 _computed = set()
 # How long it took then, and when that was, in seconds. One that takes less than `_SHORT` always runs.
@@ -1210,6 +1214,19 @@ _NO_INPUT = (
     "The program reads input, and there was none: "
     "if the page has a field for it, type it there before Run.\n"
 )
+
+
+def _lacks(error):
+    """What a reader is told of an error that comes of what there is not here, besides the traceback."""
+    if isinstance(error, ModuleNotFoundError) and error.name and "." not in error.name:
+        if error.name in sys.stdlib_module_names:
+            return f"Python has no {error.name} in a browser.\n"
+        # One that the site added did not arrive, or the program names it in no `import`.
+        return "" if error.name in _libraries else f"{_there}\n"
+    # What Pyodide's sockets say of every host; `URLError` has it in its text alone.
+    if isinstance(error, OSError) and os.strerror(errno.EHOSTUNREACH) in str(error):
+        return "A program here has no network.\n"
+    return ""
 
 
 def _loads(load):
@@ -1343,6 +1360,9 @@ async def _run(source, emit, stdin, ask, argv, files, session, tests=None, repor
         tb = None
         if environment.unasked:
             _tell(environment, _NO_INPUT)
+        # An error of the program's own may have a name or a text that raises another.
+        with contextlib.suppress(BaseException):
+            _tell(environment, _lacks(error))
         diagnostic = _diagnostic(error, main, source)
         return json.dumps({"diagnostics": [diagnostic] if diagnostic else []})
     finally:

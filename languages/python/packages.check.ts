@@ -176,12 +176,13 @@ expect(
   [plotted.printed, value.printed, settings.printed, outside.printed, plotted.items.length],
 );
 
-const absent = await run("import scipy\n");
+const THERE = "This playground has numpy, PIL, matplotlib, besides the standard library.";
+const absent = await run("import scipy.stats\n");
 expect(
-  "a package the site did not choose is a ModuleNotFoundError",
+  "a package the site did not choose is a ModuleNotFoundError, which names those that are there",
   absent.status === "error" &&
-    JSON.stringify(absent.items).includes("No module named 'scipy'") &&
-    !JSON.stringify(absent.items).includes("Loading"),
+    absent.printed.endsWith(`\nModuleNotFoundError: No module named 'scipy'\n${THERE}\n`) &&
+    !absent.printed.includes("Loading"),
   absent,
 );
 
@@ -193,6 +194,19 @@ expect(
   "ty resolves numpy and matplotlib",
   !diagnostics.some((d) => d.code === "unresolved-import"),
   diagnostics,
+);
+const missing = await pkg.diagnostics(
+  pkg.open("import scipy.stats, numpy.none\nfrom os import none\n"),
+);
+expect(
+  "ty says it too, of a library and not of a module in one that is there",
+  JSON.stringify(missing.map(({ message }) => message)) ===
+    JSON.stringify([
+      `Cannot resolve imported module \`scipy.stats\`\n${THERE}`,
+      "Cannot resolve imported module `numpy.none`",
+      "Module `os` has no member `none`",
+    ]),
+  missing,
 );
 const hover = JSON.stringify(
   await pkg.request("textDocument/hover", {
