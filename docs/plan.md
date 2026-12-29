@@ -7030,6 +7030,21 @@ in the text and in the score. The sound is the framework's `audio/wav`.
   `sonivox.sf3`, so that update has to choose again.
 - **One tab, the player above the score.** A reader listens and reads at once. With a tab for each, the
   player and the score are never on the page together. A mistake is listed once, under the score.
+
+  **Amended 2026-12-29.** Between the two stands the wave of the sound, the part `sound.wave` (the framework's D269).
+  The player stays above it, since it has the words that a wave lacks: what is heard, what is sung, and why nothing
+  can be played. A page of Paidia 1.2 cannot read a group with a wave, and gives Sound and Score a tab each.
+- **The wave has a row for each instrument.** The package plays each by itself, from a MIDI file without the notes of
+  the others, and the sound is the sum. alphaTab's synthesizer adds in the same way: the sum differs from its own mix
+  by less than a millionth. So nothing is played twice. alphaTab's volume of a track would also give each alone. But
+  it computes the notes that are not heard too, and the mix would be one more pass: for five instruments of 30 seconds
+  that takes 1.8 s more, and this way 0.4 s.
+- **An instrument is a channel of MIDI.** All tracks for drums share one, where a closed hi-hat ends an open one, also that
+  of another track. Played apart, the two would sound on. So they are one row, with the names of both. The clicks of the
+  metronome are in the sound and in no row.
+- **Ten minutes of instruments at most,** one after the other. The synthesizer makes its echo for each instrument, which takes
+  some 3 ms for a second of the piece, so a piece at this limit is ready some two seconds later than without the
+  rows. A longer one has one wave, and so has one with more than 16 instruments, which is as many as a page draws.
 - **Pages 600 pixels wide.** That is how large alphaTab draws notes, about three bars to a line. A phone shows a
   page smaller, with a button for the full size. At 340 pixels a line had one to three bars, and a score
   was many screens long. A page ends after 1,200 pixels, so that no picture of a long piece is too large.
@@ -7043,7 +7058,7 @@ in the text and in the score. The sound is the framework's `audio/wav`.
 - **An exercise compares what is heard,** bar by bar: pitches, starts and lengths. So a fret and a letter for the same
   note are the same answer. The message says where the first difference is, and not what is right.
 - **The check listens.** It finds the pitch of each note in the samples, and compares the length, the loudness and the
-  marked places with the text.
+  marked places with the text. It also looks where in the piece each instrument is heard.
 - **Size.** 0.76 MB (brotli), 0.3 MB of it the instruments, and 2.6 MB as an npm package.
 
 ### L116. Agda, Lean and Rzk: symbols by the names of their own editors (2026-12-29)

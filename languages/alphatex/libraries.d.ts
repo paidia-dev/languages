@@ -49,6 +49,7 @@ declare module "@coderline/alphatab" {
       readonly tracks: {
         readonly index: number;
         readonly name: string;
+        readonly playbackInfo: { readonly primaryChannel: number };
         readonly staves: { readonly bars: Bar[] }[];
       }[];
     }
@@ -136,8 +137,19 @@ declare module "@coderline/alphatab" {
 
   export namespace midi {
     const MidiFileFormat: { readonly MultiTrack: number };
+    interface MidiEvent {
+      /** The number of its track. */
+      readonly track: number;
+    }
+    /** The start or the end of a note, or a bend in it. */
+    class NoteEvent implements MidiEvent {
+      readonly track: number;
+    }
     class MidiFile {
       format: number;
+      /** Those of all tracks, in the order in which they come. */
+      readonly events: MidiEvent[];
+      addEvent(event: MidiEvent): void;
       toBinary(): Uint8Array<ArrayBuffer>;
     }
     class AlphaSynthMidiFileHandler {

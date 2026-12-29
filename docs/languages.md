@@ -1401,13 +1401,14 @@ its place in the text.
 
 - **Editor:** alphaTab's own language server: errors and warnings, hover on commands such as `\tempo`, completion of
   commands, their values and the effects of a note, and the arguments of the command that is being typed.
-- **Outputs:** Sound, a player, and below it Score, the sheet music, which is drawn again as the reader types: one tab,
-  Score and sound. Files, the piece as MIDI and for Guitar Pro. A page that shows [the fields](#input) has one for the
-  speed and one for a metronome.
+- **Outputs:** Sound, a player; its wave (`sound.wave`), with a row for each instrument; and Score, the sheet music,
+  which is drawn again as the reader types. The three are one tab, Score and sound. Files, the piece as MIDI and for
+  Guitar Pro. A page that shows [the fields](#input) has one for the speed and one for a metronome.
 - **Tests:** the tests are a score too. Each of its bars is a verdict: whether the reader's has the same notes at the
   same time.
-- **Limits:** a text with a mistake is neither drawn nor played. A sound has one channel, and ends after seven minutes. A page
-  that is [built
+- **Limits:** a text with a mistake is neither drawn nor played. A sound has one channel, and ends after seven minutes.
+  Tracks for drums share a row of the wave. A piece has one wave for all if it has more than 16 instruments, or if these
+  would last longer than ten minutes one after the other. A page that is [built
   ahead](https://github.com/paidia-dev/paidia/blob/main/docs/playgrounds.md#a-notebook-with-its-results-in-the-page)
   holds its sound, 60 kB for each second. The instruments are a small set for phones, so a real guitar sounds better.
   alphaTab puts its logo at the first line of a longer piece, and [asks that it

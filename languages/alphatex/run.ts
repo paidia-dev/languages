@@ -87,7 +87,10 @@ serve({
           ? [note("A page plays seven minutes at most, so the end is missing.")]
           : [];
         if (host.kinds.includes("audio/wav"))
-          return [soundItem(wav, inWords(reading.score), heard.cues), ...cut];
+          return [
+            soundItem(wav, inWords(reading.score), { cues: heard.cues, tracks: heard.tracks }),
+            ...cut,
+          ];
         file(`${nameOf(reading.score)}.wav`, wav);
         return cut;
         // The score is shown beside it and names the mistakes.

@@ -6,7 +6,7 @@ test.skip(
   "the alphatex package is not in the e2e directory (PLAYGROUND_PACKAGES)",
 );
 
-test("the score is drawn, each note is marked while it is played, and a mistake is underlined", async ({
+test("the score is drawn, each note is marked while its wave is played, and a mistake is underlined", async ({
   page,
 }) => {
   await openHarness(page);
@@ -29,7 +29,10 @@ test("the score is drawn, each note is marked while it is played, and a mistake 
   // A browser that finds no sound device plays in silence after three seconds.
   const marked = playground.locator(".cm-content .pg-linked");
   const seen = playground.locator(".pg-area.pg-linked");
-  await playground.getByRole("button", { name: "Play" }).click();
+  // The player has one, and the wave below it.
+  const play = playground.getByRole("button", { name: "Play" });
+  await expect(play).toHaveCount(2);
+  await play.last().click();
   await expect(marked).toHaveText("0.1.2");
   await expect(marked).toHaveText("3.1.2", { timeout: 15_000 });
   await expect(seen.first()).toHaveAccessibleName("bar 1, beat 2");

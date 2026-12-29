@@ -1,8 +1,8 @@
 /**
  * Checks of the built package that the conformance kit does not make: that the sound has the pitches, the length
- * and the places that the notes say, what a picture of the score holds, the files, the verdicts, and that the
- * editor and the outputs name the same mistakes. Run under Node.js, in the world the sandbox frame gives a
- * worker, by the `alphatex-behaviour` check:
+ * and the places that the notes say, and a wave for each instrument, what a picture of the score holds, the files,
+ * the verdicts, and that the editor and the outputs name the same mistakes. Run under Node.js, in the world the
+ * sandbox frame gives a worker, by the `alphatex-behaviour` check:
  *
  *   node languages/alphatex/behaviour.check.ts <package-dir>
  */
@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { startPackage } from "@paidia/core/conformance";
-import type { Diagnostic, Range, SoundCue } from "@paidia/protocol";
+import type { Diagnostic, Item, Range, SoundCue, SoundTrack } from "@paidia/protocol";
 
 const [dir] = process.argv.slice(2);
 if (!dir) throw new Error("usage: behaviour.check.ts <package-dir>");
@@ -40,6 +40,7 @@ const written = (text: string, { start, end }: Range) =>
 interface Heard {
   alt: string;
   cues: SoundCue[];
+  tracks?: SoundTrack[];
   samples: Float32Array;
   rate: number;
   seconds: number;
@@ -49,7 +50,7 @@ interface Heard {
 async function listen(text: string, args = {}): Promise<Heard> {
   const all = await items(text, "sound", args);
   const sound = all.find(({ kind }) => kind === "audio/wav");
-  const data = sound?.data as { base64: string; alt: string; cues: SoundCue[] };
+  const data = sound?.data as Pick<Heard, "alt" | "cues" | "tracks"> & { base64: string };
   const wav = Buffer.from(data.base64, "base64");
   const samples = Float32Array.from({ length: (wav.length - 44) / 2 }, (_, i) => {
     return wav.readInt16LE(44 + 2 * i) / 32_768;
@@ -115,6 +116,8 @@ const TUNE = [...LINE, 64, 62, 62, ...LINE, 62, 60, 60];
   );
   expect("the sound in words", ode.alt, /^Ode to Joy, music by Ludwig .* tempo 120, 8 bars\.$/);
 
+  expect("one instrument has the wave of the whole", ode.tracks, undefined);
+
   const slow = await listen(ODE, { tempo: 50 });
   expect("half as fast, twice as long", [slow.seconds, slow.cues[1]?.startMs], [32, 1000]);
   expect("and as high", tune(slow), TUNE);
@@ -130,10 +133,45 @@ const TUNE = [...LINE, 64, 62, 62, ...LINE, 62, 60, 60];
   const together = riff.cues.filter(({ startMs }) => startMs === 0);
   expect("instruments sound together", together.length, 2);
 }
+const track = (name: string, instrument: string, notes: string) =>
+  `\\track "${name}"\n\\instrument ${instrument}\n${instrument === "percussion" ? "\\articulation defaults\n" : ""}${notes}\n`;
 {
-  const long = `\\tempo 60\n${"C4.1 | ".repeat(130)}C4.1\n`;
-  const all = await items(long, "sound");
+  /** Where each instrument is heard, in tenths of the piece. */
+  const heardIn = ({ tracks = [] }: Heard) =>
+    tracks.map(({ title, wave }) => {
+      const tenths = Array.from({ length: 10 }, (_, i) =>
+        Math.max(...wave.slice(100 * i, 100 * i + 100)),
+      );
+      return `${title} ${tenths.map((loud) => (loud > 0.1 ? "x" : "-")).join("")}`;
+    });
+  const band = await listen(
+    track("Kit", "percussion", "KickHit.1 | r.1 | r.1 | r.1 | r.1") +
+      track("Flute", "Flute", "r.1 | C5.1 | r.1 | r.1 | r.1") +
+      track("Hats", "percussion", "r.1 | r.1 | r.1 | HiHatClosed.1 | r.1"),
+  );
+  expect("each instrument has its wave, and two tracks of drums are one", heardIn(band), [
+    "Kit, Hats x-----x---",
+    "Flute --xxx-----",
+  ]);
+  expect("the sound has the flute too", pitchAt(band, 2500), 72);
+  const click = await listen(track("A", "Flute", "r.1") + track("B", "Cello", "r.1"), {
+    metronome: true,
+  });
+  expect(
+    "the metronome is heard, and is no instrument",
+    [click.peak > 0.5, ...heardIn(click)],
+    [true, "A ----------", "B ----------"],
+  );
+}
+{
+  const part = `${"C4.1 | ".repeat(130)}C4.1\n`;
+  const all = await items(
+    `\\tempo 60\n${["A", "B", "C"].map((name) => track(name, "Flute", part)).join("")}`,
+    "sound",
+  );
   expect("a piece that is too long ends early, and says so", all.at(-1)?.data, /seven minutes/);
+  const { tracks } = (all[0] as Item).data as Heard;
+  expect("and three instruments of it have one wave", tracks, undefined);
   const still = await items("\\tempo 60\nC4.4 | \\tempo -5\nC4.4\n", "sound");
   expect("and one without a tempo is not played", still[0]?.data, /tempo of 0 or less/);
 }

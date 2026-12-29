@@ -5,8 +5,9 @@
 #                                  instruments, the grammar and the examples, with the licences
 #   packages.alphatex-workers      lsp.js, the language server, run.js, the outputs, and alphaTab's grammar
 #   checks.alphatex-conformance    the conformance kit: errors, hover, completion, every example
-#   checks.alphatex-behaviour      what is heard (pitch, length, loudness, when each note is marked), the pictures'
-#                                  words, the places of their notes, the files, the verdicts
+#   checks.alphatex-behaviour      what is heard (pitch, length, loudness, when each note is marked), the wave of
+#                                  each instrument, the pictures' words, the places of their notes, the files,
+#                                  the verdicts
 #                                  (languages/alphatex/behaviour.check.ts)
 #
 # Two workers, so that the editor answers while a long piece is played into a sound:
@@ -89,6 +90,14 @@ let
         "audio/wav"
         file
         "text/plain"
+      ];
+      parts = [
+        {
+          id = "wave";
+          title = "Waveform";
+          kinds = [ "audio/wav" ];
+          view = "wave";
+        }
       ];
       # Seven minutes of many instruments, on a phone.
       timeoutMs = 60000;
@@ -227,6 +236,7 @@ let
             title = "Score and sound";
             shows = [
               "sound"
+              "sound.wave"
               "score"
             ];
           }
