@@ -7068,6 +7068,9 @@ A program that cannot start is marked before it runs, and a message says what he
   completion offers where a value has no type.
 - **Python: a name that a module has gets its import,** as a quick fix of ty's. ty's other fix, a comment that hides the
   error, is not offered, and neither is TypeScript's.
+- **PHP: a program that opens an address hears that there is no network.** PHP gave the number of an error, and for `https`
+  asked "did you forget to enable it when you configured PHP?", which is a question for whoever built it. The words are
+  put into PHP's own message, so the output, the editor's mark and `error_get_last()` have them.
 
 ### L119. Python shows its bytecode and its syntax tree (2026-12-29)
 

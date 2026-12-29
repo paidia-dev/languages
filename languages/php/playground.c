@@ -27,6 +27,7 @@
 #include <ucontext.h>
 #include <unistd.h>
 
+#include "ext/standard/php_string.h"
 #include "sapi/embed/php_embed.h"
 #include "sapi/cli/cli.h"
 #include "zend_exceptions.h"
@@ -103,9 +104,28 @@ static zend_op_array *pg_compile_file(zend_file_handle *file, int type) {
 
 static void (*php_reports)(int, zend_string *, const uint32_t, zend_string *);
 
+#define PG_NO_NETWORK "There is no network in the browser"
+
+/* PHP tells of a missing network by an error's number, and of `https`, which needs openssl, that
+ * somebody may have forgotten it. Gives the message with the plain words for either in it. */
+static zend_string *pg_plain(zend_string *message) {
+  char no_host[80];
+  snprintf(no_host, sizeof no_host, "php_network_getaddresses: gethostbyname failed. errno=%d", ENETDOWN);
+  const char *const said[] = {
+      no_host,
+      "Unable to find the wrapper \"https\" - did you forget to enable it when you configured PHP?",
+      "Unable to find the wrapper \"ftps\" - did you forget to enable it when you configured PHP?"};
+  for (int i = 0; i < 3; i++)
+    if (strstr(ZSTR_VAL(message), said[i]))
+      return php_str_to_str(ZSTR_VAL(message), ZSTR_LEN(message), said[i], strlen(said[i]),
+                            ZEND_STRL(PG_NO_NETWORK));
+  return zend_string_copy(message);
+}
+
 /* Called for each message that no handler of the program's took. */
-static void pg_error(int type, zend_string *file, const uint32_t line, zend_string *message) {
+static void pg_error(int type, zend_string *file, const uint32_t line, zend_string *given) {
   int kind = type & E_ALL;
+  zend_string *message = pg_plain(given);
   if ((EG(error_reporting) & kind) && (reports_count < MAX_REPORTS || (kind & E_FATAL_ERRORS))) {
     char head[96];
     bool placed = kind == E_PARSE && token_start >= 0 && token_line == line;
@@ -119,6 +139,7 @@ static void pg_error(int type, zend_string *file, const uint32_t line, zend_stri
   }
   token_start = -1;
   php_reports(type, file, line, message);
+  zend_string_release(message);
 }
 
 /* `readline`, from an extension that needs a terminal library: prints the prompt and
@@ -217,7 +238,7 @@ static ZEND_NAMED_FUNCTION(pg_no_service_port) {
 static void pg_no_host(INTERNAL_FUNCTION_PARAMETERS, bool back) {
   zend_string *host;
   if (zend_parse_parameters(ZEND_NUM_ARGS(), "P", &host) == FAILURE) RETURN_THROWS();
-  php_error_docref(NULL, E_WARNING, "There is no network in the browser");
+  php_error_docref(NULL, E_WARNING, PG_NO_NETWORK);
   if (back) RETURN_STR_COPY(host);
   RETURN_FALSE;
 }

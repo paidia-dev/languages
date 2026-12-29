@@ -317,6 +317,8 @@ for (const [call, want, why] of [
   ["gethostbyaddr('192.0.2.1')", "192.0.2.1", "There is no network in the browser"],
   ["proc_nice(1)", false, "A page cannot change its priority"],
   ["gethostbynamel('example.org')", false, "There is no network in the browser"],
+  ["file_get_contents('http://example.org')", false, "There is no network in the browser"],
+  ["file_get_contents('https://example.org')", false, "There is no network in the browser"],
   ["syslog(LOG_INFO, 'x')", true, "There is no system log in the browser"],
   ["chown(__FILE__, 5)", false, "Operation not permitted"],
 ] as const) {
