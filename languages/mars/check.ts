@@ -24,7 +24,8 @@ import { memory } from "./memory.ts";
 import { report, run as runProgram } from "./program.ts";
 import { listing } from "./show.ts";
 import { type Define, modules, STOP } from "./simulator.ts";
-import { stepMarks, stepText, type TraceData } from "../steps.ts";
+import { stepMarks } from "../steps.ts";
+import { stepText, type TraceData } from "../trace.ts";
 
 const [dir] = process.argv.slice(2);
 if (!dir) throw new Error("usage: check.ts <package-dir>");

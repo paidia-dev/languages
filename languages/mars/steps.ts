@@ -1,8 +1,9 @@
 /** Watches a program's steps (../steps.ts) in the simulator. */
 import type { Item } from "@paidia/protocol";
-import { type Printed, parts, type Seen, Steps } from "../steps.ts";
+import { parts, type Seen, Steps } from "../steps.ts";
 import { dataOf, type Look, type Store } from "../steps-memory.ts";
 import { type Cell, number, type Place, real } from "../steps-values.ts";
+import type { Printed } from "../trace.ts";
 import type { Problem } from "./assemble.ts";
 import type { Dialect, Precision } from "./dialect.ts";
 import type { Console } from "./execute.ts";

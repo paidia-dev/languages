@@ -1,5 +1,5 @@
 /** Watches a program's steps (../steps.ts) in the machine. */
-import { type Group, type Printed, parts, type Seen, Steps } from "../steps.ts";
+import { type Group, parts, type Seen, Steps } from "../steps.ts";
 import { dataOf, type Store } from "../steps-memory.ts";
 import {
   bitsOf,
@@ -13,6 +13,7 @@ import {
   type Value,
   values,
 } from "../steps-values.ts";
+import type { Printed } from "../trace.ts";
 import { type Console, execute, type Outcome } from "./execute.ts";
 import { labelAt } from "./faults.ts";
 import { STARTUP } from "./link.ts";

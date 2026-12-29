@@ -413,6 +413,7 @@ in
         ../../languages/steps.ts
         ../../languages/steps-memory.ts
         ../../languages/steps-values.ts
+        ../../languages/trace.ts
       ];
     in
     {

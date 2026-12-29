@@ -22,7 +22,8 @@ import { Assembler } from "./assembler.ts";
 import { execute } from "./execute.ts";
 import { DIRECTIVES, help, INSTRUCTIONS } from "./instructions.ts";
 import { machineOn } from "./machine.ts";
-import { stepMarks, stepText, type TraceData } from "../steps.ts";
+import { stepMarks } from "../steps.ts";
+import { stepText, type TraceData } from "../trace.ts";
 
 const [dir] = process.argv.slice(2);
 if (!dir) throw new Error("usage: check.ts <package-dir>");

@@ -1,8 +1,9 @@
 import { type Item, MAX_TRACE_STEPS, STATE_KIND } from "@paidia/protocol";
 import { expect, test } from "vitest";
-import { type Group, parts, type Step, Steps, type TraceData } from "./steps.ts";
+import { type Group, parts, type Step, Steps } from "./steps.ts";
 import { dataOf, type Look } from "./steps-memory.ts";
 import { type Cell, flags, number, type Place, real } from "./steps-values.ts";
+import type { TraceData } from "./trace.ts";
 
 /** What a trace holds. */
 const stepsOf = (items: Item[]) => items.flatMap(({ data }) => (data as TraceData).steps);

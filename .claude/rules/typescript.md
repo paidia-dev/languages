@@ -55,6 +55,7 @@ Look here before you write a helper. All are in `languages/`, and each header sa
 | the timers of a program compiled to JavaScript | `timers.ts` |
 | one run, asked for by several outputs at once | `shared-run.ts` |
 | an output asked for after the run, which shows what that run left | `last-run.ts` |
+| the steps of a program, for an interpreter that says where it is | `trace.ts` |
 | the steps of an assembly program (its registers and stack, its memory, its numbers), an assembler's warnings, tests in assembly | `steps.ts`, `steps-memory.ts`, `steps-values.ts`, `assembled.ts`, `expectations.ts` |
 | the verdicts of a page's tests | `checks.ts` |
 | the check of a language with sessions | `sessions.ts` |

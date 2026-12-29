@@ -353,6 +353,7 @@ in
               ../../languages/steps.ts
               ../../languages/steps-memory.ts
               ../../languages/steps-values.ts
+              ../../languages/trace.ts
             ];
           script = "node languages/arm64/build.ts $TMPDIR/workers";
           installPhase = "cp -r $TMPDIR/workers $out";
@@ -407,6 +408,7 @@ in
               ../../languages/steps.ts
               ../../languages/steps-memory.ts
               ../../languages/steps-values.ts
+              ../../languages/trace.ts
             ];
           script = "node languages/arm64/check.ts ${arm64}";
         };

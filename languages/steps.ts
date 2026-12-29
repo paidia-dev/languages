@@ -16,17 +16,12 @@ import {
   MAX_TRACE_STEPS,
   type Range,
   STATE_KIND,
-  type State,
   type StateGroup,
 } from "@paidia/protocol";
 import { stateChanges, type TraceStep, traceItem } from "@paidia/worker";
 import { type Look, MemoryWatch, type Shown, type Store, valueAt } from "./steps-memory.ts";
 import { bitsOf, type Cell, hex, isText, number, quoted, real, values } from "./steps-values.ts";
-
-export interface Printed {
-  stream: "stdout" | "stderr";
-  text: string;
-}
+import { type Printed, plain, printedItems, stateItems } from "./trace.ts";
 
 /** Cells under a title. */
 export interface Group extends Omit<StateGroup, "cells"> {
@@ -68,8 +63,6 @@ const MAX_TITLE = 100;
 const MAX_PLACES = 16;
 /** Those of the stack that are compared: one that comes back into view after a return is not new. */
 const MAX_COMPARED = 64;
-/** The characters that are shown of what a step prints. */
-const MAX_PRINTED = 1000;
 /** So far below the stack a function without a frame keeps its values. */
 const BELOW = 128;
 /** The bytes of the largest number: that of x86's old unit. */
@@ -119,8 +112,6 @@ interface Kept {
   depth: number;
   items: TraceStep["items"];
 }
-
-const plain = (data: string): TraceStep["items"][number] => ({ kind: "text/plain", data });
 
 export class Steps {
   readonly #look: Look;
@@ -182,15 +173,7 @@ export class Steps {
       }
     this.#memory.add(stores, { from: this.#low, to: top }, words, addresses);
 
-    const items: TraceStep["items"] = [];
-    for (const stream of ["stdout", "stderr"] as const) {
-      const text = printed.map((one) => (one.stream === stream ? one.text : "")).join("");
-      if (!text) continue;
-      // In quotes: often it is a space or a line feed.
-      const shown = JSON.stringify(text.slice(0, MAX_PRINTED));
-      const more = text.length > MAX_PRINTED ? " and more" : "";
-      items.push(plain(`Prints ${shown}${more}${stream === "stderr" ? " to the errors" : ""}.`));
-    }
+    const items = printedItems(printed);
     if (next) items.push(plain(`Goes on at ${next}.`));
     const depth = this.#depth();
     for (const { title: group = "", layout, cells } of groups)
@@ -219,14 +202,9 @@ export class Steps {
     const lane = this.#settleVectors();
     if (this.#memory.isUsed) this.#used.add(MEMORY);
     const steps = this.#steps.map((step): TraceStep => {
-      const state: State = { groups: this.#state(step, memory.next().value, lane) };
-      const items = [...step.items];
-      if (kinds.includes(STATE_KIND)) items.unshift({ kind: STATE_KIND, data: state });
-      else {
-        // A page from before that kind.
-        const text = changes(state);
-        if (text || items.length === 0) items.unshift(plain(text || "Nothing changes."));
-      }
+      const groups = this.#state(step, memory.next().value, lane);
+      const items = [...stateItems({ groups }, kinds), ...step.items];
+      if (items.length === 0) items.push(plain("Nothing changes."));
       return { title: step.title, ...(step.range ? { range: step.range } : {}), items };
     });
     return steps.length === 0 ? [] : [traceItem(steps, more)];
@@ -532,17 +510,6 @@ export class Steps {
   }
 }
 
-/** What a step changed, a line for each cell. */
-const changes = ({ groups }: State): string =>
-  groups
-    .flatMap(({ cells }) => cells)
-    .filter(({ was }) => was !== undefined)
-    .map(({ name, value, was, note }) => {
-      const now = `${name ? `${name}: ` : ""}${value}${note ? ` (${note})` : ""}`;
-      return `${now}, ${was === null ? "new" : `was ${was}`}`;
-    })
-    .join("\n");
-
 /** Tells the instructions of one statement apart, as ` (1/2)`: a macro may have several. By address. */
 export function parts(statements: ReadonlyMap<number, unknown>): (at: number) => string {
   const together = new Map<unknown, number[]>();
@@ -556,24 +523,6 @@ export function parts(statements: ReadonlyMap<number, unknown>): (at: number) =>
     return made.length > 1 ? ` (${made.indexOf(at) + 1}/${made.length})` : "";
   };
 }
-
-/** What a trace holds, for the checks. */
-export interface TraceData {
-  steps: TraceStep[];
-  more?: boolean;
-}
-
-/** A step in one line, for the checks. Of the state only what changed. */
-export const stepText = ({ title, items }: TraceStep): string =>
-  [
-    title,
-    ...items.map(({ kind, data }) => {
-      if (kind === STATE_KIND) return changes(data as State).replaceAll("\n", " | ");
-      return typeof data === "string" ? data : (data as { text: string }).text;
-    }),
-  ]
-    .filter(Boolean)
-    .join(" | ");
 
 /** What points where after a step, and whose places the stack has, for the checks: the list does not say it. */
 export const stepMarks = ({ items }: TraceStep): string[] =>
