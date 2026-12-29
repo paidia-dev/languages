@@ -79,6 +79,7 @@ const SERVER_REQUESTS: Record<string, string> = {
   chess: "code-actions",
   cpp: "format rename code-actions",
   css: "format rename code-actions",
+  d2: "format",
   elixir: "format",
   dot: "rename code-actions",
   go: "format rename code-actions",

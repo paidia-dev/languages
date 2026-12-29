@@ -1,0 +1,21 @@
+# A shape can hold Markdown, a formula or code.
+claim: |md
+  ## The area of a circle
+
+  - radius **r**
+  - the circle fits in a square with side 2 *r*
+|
+
+formula: |latex
+  A = \pi r^2 = \int_0^{2\pi} \int_0^r t \, dt \, d\varphi
+|
+
+program: |python
+  from math import pi
+
+  def area(r):
+      return pi * r ** 2
+|
+
+claim -> formula: as a formula
+claim -> program: as a program

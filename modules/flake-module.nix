@@ -152,6 +152,7 @@ in
         "elixir"
         "dart"
         "dot"
+        "d2"
         "sql"
         "catala"
         "beancount"

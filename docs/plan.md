@@ -71,6 +71,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | SPARQL | L108 |
 | Cedar | L109 |
 | Graphviz | L110 |
+| D2 | L111 |
 | Catala | L113 |
 | Beancount | L114 |
 
@@ -6807,6 +6808,26 @@ that of the language, which other tools read too.
   notices. The text beside ColorBrewer's colour schemes is an older one of their authors, who now give them under Apache-2.0.
 - **Left out:** images from files, several graphs in one text, formatting (no maintained formatter was found).
 - **Size.** 0.47 MB (brotli), 1.9 MB on disk.
+
+### L111. D2: a diagram drawn by D2 itself (2026-12-29)
+
+The package `d2` takes the language D2, in the WebAssembly that D2's authors publish.
+
+- **D2 does all:** it reads, checks, formats, lays out and draws. `@d2lang/d2` 0.5.1 is D2 0.12.1, compiled by its authors with
+  TinyGo. Its functions take and give JSON. Its JavaScript starts a worker of its own, so ours calls the WebAssembly without it. A small
+  diagram takes 10 to 40 milliseconds, so the drawing follows the typing. About 380 lines are ours.
+- **The three layouts are an option.** The first, dagre, is D2's default and is not passed on, so that a text can choose with
+  `layout-engine`. All three are free software now, TALA too.
+- **Boards are the steps of a trace,** in D2's own order. D2 could animate them, but then the reader could not stop at one.
+- **Colours.** The drawing's style sheet has the colours of D2's first theme, which become the page's. A
+  diagram with a colour or a theme of its own keeps D2's, on D2's white. D2's own dark theme follows the system, not the page.
+- **The drawing and the text lead to each other** (the framework's D268). The boxes are those of D2's layout, the places come from
+  its syntax tree. A step that takes shapes over from the one before leads to where they were first written.
+- **Licences.** D2 and TALA are MPL-2.0, ELK is EPL-2.0. The notices in the npm package leave out the Go modules, so `d2-notices`
+  asks Go which ones are linked and gathers their texts.
+- **Left out:** D2's drawing in characters, which loses Markdown, formulas and code; renaming a shape and hover, for which D2
+  has nothing here.
+- **Size.** 4.8 MB (brotli), 14.4 MB on disk.
 
 ### L113. Catala: a law and its program in one text (2026-12-29)
 

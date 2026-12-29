@@ -6,7 +6,7 @@
 </h1>
 
 Programming languages that run in your reader's browser, for playgrounds on any website: an editor that
-knows the language, a Run button, and outputs such as a program's text, a plot or a proof. There are 80,
+knows the language, a Run button, and outputs such as a program's text, a plot or a proof. There are 81,
 from Python and C to proof assistants and the board games chess and Go.
 
 Each is a package for [Paidia](https://github.com/paidia-dev/paidia), the framework that puts the
@@ -48,6 +48,7 @@ current Chrome, Edge, Firefox and Safari unless the last column says otherwise.
 | [ClojureScript](docs/languages.md#clojurescript) | `clojurescript` | ClojureScript's own compiler | 0.5 MB | Not Clojure on the JVM |
 | [Common Lisp](docs/languages.md#common-lisp) | `common-lisp` | ECL | 1.3 MB | No threads and no ASDF |
 | [CSS](docs/languages.md#css) | `css` | The browser | 0.2 MB | Draws a page as the reader types |
+| [D2](docs/languages.md#d2) | `d2` | D2 | 4.8 MB | Draws a diagram as the reader types |
 | [Dart](docs/languages.md#dart) | `dart` | Dart's own compiler | 4.8 MB | No Flutter |
 | [Effekt](docs/languages.md#effekt) | `effekt` | Effekt's own compiler | 0.7 MB | No input |
 | [egglog](docs/languages.md#egglog) | `egglog` | egglog | 0.7 MB | Draws the e-graph |

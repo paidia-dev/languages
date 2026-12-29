@@ -1,0 +1,14 @@
+# A database. The layout ELK leads each line from the row of one column to the row of the other.
+vars: {d2-config: {layout-engine: elk}}
+
+# The tables `books` and `copies` are in the file books.d2.
+...@books
+
+loans: {
+  shape: sql-table
+  copy: int {constraint: foreign-key}
+  reader: text
+  due: date
+}
+
+loans.copy -> copies.id

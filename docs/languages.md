@@ -20,7 +20,7 @@ your own, see [nix.md](nix.md).
 - [Web pages and documents](#web-pages-and-documents):
   [HTML](#html), [CSS](#css), [Typst](#typst)
 - [Diagrams](#diagrams):
-  [Graphviz](#dot)
+  [Graphviz](#dot), [D2](#d2)
 - [Shell, queries and configuration](#shell-queries-and-configuration):
   [jq](#jq), [Nix](#nix), [Shell](#shell), [SQL](#sql)
 - [Assembly and compiler languages](#assembly-and-compiler-languages):
@@ -790,6 +790,25 @@ drawn in those of the page, light or dark. One that names colours stays as Graph
   drawn, and links in a graph cannot be followed. Only the first graph of a text is read. A layout has 10 seconds:
   circo may need more for some hundred nodes with many edges.
 - **Download:** 0.47 MB.
+
+<a id="d2"></a>
+### D2
+
+`d2` · D2 0.12.1
+
+Diagrams in the language D2, drawn by D2 itself: shapes inside of shapes, sequence diagrams, tables of a database,
+classes, and shapes that hold Markdown, a formula or code. The drawing changes as the reader types. A shape in it
+leads to the places that name it, and the one at the cursor is marked. It has the page's colours, light or dark. A diagram
+that names colours or a theme of its own stays as D2 draws it.
+
+- **Editor:** errors and warnings at their place, D2's own formatting, completion of styles, shapes and the other
+  words of D2. The places that name the shape at the cursor are marked.
+- **Outputs:** Drawing, with a choice of the layout: dagre, ELK or TALA. A `layout-engine` in the text holds until the reader
+  chooses another. A text with layers, scenarios or steps has a drawing for each board, under a slider.
+- **Files:** `other: @greet` imports `greet.d2`, a file beside the code. An error in it stands at the import.
+- **Limits:** icons and images from the web are not loaded, and links and tooltips in a diagram do nothing. A layout
+  has 10 seconds: TALA, the slowest, takes about 2 for 100 connections.
+- **Download:** 4.8 MB, 14 MB unpacked.
 
 ## Shell, queries and configuration
 
@@ -1669,6 +1688,7 @@ under Files works on one file. Lean and Rocq with MathComp need a server of your
 | [ClojureScript](#clojurescript) | yes | yes | | | yes | |
 | [Common Lisp](#common-lisp) | yes | yes | yes | | | |
 | [CSS](#css) | | | | yes | | |
+| [D2](#d2) | | | | yes | | |
 | [Dart](#dart) | yes | yes | | | | |
 | [Effekt](#effekt) | | | | | | |
 | [egglog](#egglog) | | | | | | |
