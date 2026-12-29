@@ -39,11 +39,22 @@ export class LastRuns<L> {
   readonly #left = new Map<string, { left: L; shown: Set<string> }>();
 
   /** A new run of the document: what an older one leaves, also if it ends later, is forgotten. */
-  #begin({ document: { uri, text }, argv = [] }: ProduceContext) {
-    const given = { text, argv, input: [] as string[] };
+  async #begin(context: ProduceContext) {
+    const { uri, text } = context.document;
+    const given = { text, argv: context.argv ?? [], input: [] as string[] };
     this.#given.set(uri, given);
     this.#left.delete(uri);
+    // The page's text is there at once.
+    if (context.stdin)
+      for (let line = await context.input(); line !== null; line = await context.input())
+        given.input.push(line);
     return given;
+  }
+
+  /** What the last run of this text was given; else what the page has now. */
+  async #last(context: ProduceContext) {
+    const last = this.#given.get(context.document.uri);
+    return last?.text === context.document.text ? last : await this.#begin(context);
   }
 
   #keep(uri: string, left: L) {
@@ -61,20 +72,21 @@ export class LastRuns<L> {
     execute: (given: Given, read: Read) => Promise<{ answer: A; left?: L }>,
   ): Promise<A> {
     const { uri } = context.document;
-    const given = this.#begin(context);
-    const ask = () => context.input();
-    // The page's text is there at once.
-    if (context.stdin)
-      for (let line = await ask(); line !== null; line = await ask()) given.input.push(line);
-    const { answer, left } = await execute(given, reader(given.input, ask));
+    const given = await this.#begin(context);
+    const { answer, left } = await execute(
+      given,
+      reader(given.input, () => context.input()),
+    );
     if (left !== undefined && this.#given.get(uri) === given) this.#keep(uri, left);
     return answer;
   }
 
   /** The program run again on what the last run was given, for an output that watches it run. */
-  again<A>(context: ProduceContext, execute: (given: Given, read: Read) => Promise<A>): Promise<A> {
-    const last = this.#given.get(context.document.uri);
-    const given = last?.text === context.document.text ? last : this.#begin(context);
+  async again<A>(
+    context: ProduceContext,
+    execute: (given: Given, read: Read) => Promise<A>,
+  ): Promise<A> {
+    const given = await this.#last(context);
     return execute(
       given,
       reader(given.input, async () => null),
@@ -87,9 +99,8 @@ export class LastRuns<L> {
     context: ProduceContext,
     execute: (given: Given, read: Read) => Promise<{ left?: L }>,
   ): Promise<L | undefined> {
-    const { uri, text } = context.document;
-    const last = this.#given.get(uri);
-    const given = last?.text === text ? last : this.#begin(context);
+    const { uri } = context.document;
+    const given = await this.#last(context);
     const kept = this.#left.get(uri);
     if (kept && !kept.shown.has(output)) {
       kept.shown.add(output);
