@@ -1,0 +1,40 @@
+option "title" "Ada's first month"
+option "operating_currency" "EUR"
+
+; Money never appears from nowhere: what one account gives, another takes.
+; Put the cursor on an account to see its entries under Journal.
+
+2026-09-01 open Assets:Bank EUR
+2026-09-01 open Assets:Wallet EUR
+2026-09-01 open Income:Bakery EUR
+2026-09-01 open Expenses:Rent EUR
+2026-09-01 open Expenses:Food:Groceries EUR
+2026-09-01 open Expenses:Food:Eating-Out EUR
+2026-09-01 open Equity:Opening-Balances EUR
+
+2026-09-01 * "What there was at the start"
+  Assets:Bank               640.00 EUR
+  Equity:Opening-Balances
+
+2026-09-02 * "Flat 12" "Rent for September"
+  Expenses:Rent             420.00 EUR
+  Assets:Bank
+
+2026-09-04 * "Cash machine"
+  Assets:Wallet              80.00 EUR
+  Assets:Bank
+
+2026-09-05 * "Corner Shop" "Bread, rice and apples"
+  Expenses:Food:Groceries    23.45 EUR
+  Assets:Wallet
+
+2026-09-19 * "Noodle Bar" "Dinner with Boris"
+  Expenses:Food:Eating-Out   14.50 EUR
+  Assets:Wallet
+
+2026-09-30 * "Sunrise Bakery" "Wages"
+  Assets:Bank               512.75 EUR
+  Income:Bakery
+
+; What the bank says. If the ledger says otherwise, this line is an error.
+2026-10-01 balance Assets:Bank 652.75 EUR

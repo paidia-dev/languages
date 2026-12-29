@@ -1,0 +1,14 @@
+date	payee	narration	account	position
+2025-01-02		Paid in	Assets:Broker:Cash	2000.00 EUR
+2025-01-02		Paid in	Equity:Opening-Balances	-2000.00 EUR
+2025-02-03		Buy 10 shares	Assets:Broker:Acme	10 ACME {50.00 EUR}
+2025-02-03		Buy 10 shares	Expenses:Fees	2.00 EUR
+2025-02-03		Buy 10 shares	Assets:Broker:Cash	-502.00 EUR
+2025-08-11		Buy 10 more	Assets:Broker:Acme	10 ACME {65.00 EUR}
+2025-08-11		Buy 10 more	Expenses:Fees	2.00 EUR
+2025-08-11		Buy 10 more	Assets:Broker:Cash	-652.00 EUR
+2026-03-16		Sell 15 shares	Assets:Broker:Acme	-10 ACME {50.00 EUR}
+2026-03-16		Sell 15 shares	Assets:Broker:Acme	-5 ACME {65.00 EUR}
+2026-03-16		Sell 15 shares	Assets:Broker:Cash	1198.00 EUR
+2026-03-16		Sell 15 shares	Expenses:Fees	2.00 EUR
+2026-03-16		Sell 15 shares	Income:Gains	-375.00 EUR

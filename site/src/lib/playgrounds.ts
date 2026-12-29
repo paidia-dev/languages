@@ -72,6 +72,7 @@ const commandLine = (argv: string[]) =>
  * control is drawn for a name before the server has started, so only these are named.
  */
 const SERVER_REQUESTS: Record<string, string> = {
+  beancount: "format",
   c: "format rename code-actions",
   catala: "rename",
   cedar: "format code-actions",

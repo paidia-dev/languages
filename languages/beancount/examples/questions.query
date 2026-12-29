@@ -1,0 +1,15 @@
+money that left the bank
+date	payee	narration	position
+2026-02-02	Town Hall	The hall for February	-55.00 EUR
+2026-02-20	Clef & Sons	Scores for spring	-84.20 EUR
+2026-03-02	Town Hall	The hall for March	-55.00 EUR
+2026-03-28	Town Hall	The hall for the concert	-120.00 EUR
+expenses by month
+month	spent	bills
+2	139.20 EUR	2
+3	175.00 EUR	2
+did the concert pay?
+account	total
+Expenses:Hall	120.00 EUR
+Expenses:Scores	84.20 EUR
+Income:Concerts	-415.00 EUR

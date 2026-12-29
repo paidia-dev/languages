@@ -1,0 +1,13 @@
+date	payee	narration	account	position
+2026-09-01		What there was at the start	Assets:Bank	640.00 EUR
+2026-09-01		What there was at the start	Equity:Opening-Balances	-640.00 EUR
+2026-09-02	Flat 12	Rent for September	Expenses:Rent	420.00 EUR
+2026-09-02	Flat 12	Rent for September	Assets:Bank	-420.00 EUR
+2026-09-04		Cash machine	Assets:Wallet	80.00 EUR
+2026-09-04		Cash machine	Assets:Bank	-80.00 EUR
+2026-09-05	Corner Shop	Bread, rice and apples	Expenses:Food:Groceries	23.45 EUR
+2026-09-05	Corner Shop	Bread, rice and apples	Assets:Wallet	-23.45 EUR
+2026-09-19	Noodle Bar	Dinner with Boris	Expenses:Food:Eating-Out	14.50 EUR
+2026-09-19	Noodle Bar	Dinner with Boris	Assets:Wallet	-14.50 EUR
+2026-09-30	Sunrise Bakery	Wages	Assets:Bank	512.75 EUR
+2026-09-30	Sunrise Bakery	Wages	Income:Bakery	-512.75 EUR

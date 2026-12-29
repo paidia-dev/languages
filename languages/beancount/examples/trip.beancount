@@ -1,0 +1,42 @@
+option "title" "A weekend in Zurich"
+option "operating_currency" "EUR"
+
+2026-05-01 open Assets:Bank EUR
+2026-05-01 open Assets:Wallet EUR,CHF
+2026-05-01 open Assets:Boris EUR ; what he still owes
+2026-05-01 open Expenses:Travel
+2026-05-01 open Expenses:Food
+2026-05-01 open Equity:Opening-Balances
+
+2026-05-01 pad Assets:Bank Equity:Opening-Balances
+2026-05-02 balance Assets:Bank 900.00 EUR
+
+2026-05-08 * "Railway" "Two tickets, one of them for Boris" #zurich
+  Expenses:Travel   79.00 EUR
+  Assets:Boris      79.00 EUR
+  Assets:Bank
+
+; 200 francs for 208 euros
+2026-05-09 * "Exchange office" #zurich
+  Assets:Wallet    200.00 CHF @@ 208.00 EUR
+  Assets:Bank
+
+2026-05-09 * "Lake Café" "Lunch" #zurich
+  Expenses:Food     46.50 CHF
+  Assets:Wallet
+
+2026-05-10 * "Tram" "Day tickets" #zurich
+  Expenses:Travel   18.00 CHF
+  Assets:Wallet
+
+2026-05-14 * "Boris" "His ticket"
+  Assets:Bank       79.00 EUR
+  Assets:Boris
+
+2026-05-15 price CHF 1.05 EUR
+
+2026-05-31 query "the trip in euros" "
+  SELECT account, round(sum(number(convert(position, 'EUR', 2026-05-15))), 2) AS euros
+  WHERE account ~ '^Expenses' AND 'zurich' IN tags
+  GROUP BY account
+  ORDER BY account"

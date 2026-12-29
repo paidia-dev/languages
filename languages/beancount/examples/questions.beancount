@@ -1,0 +1,51 @@
+option "title" "A choir asks its ledger"
+option "operating_currency" "EUR"
+
+2026-01-01 open Assets:Bank EUR
+2026-01-01 open Income:Members EUR
+2026-01-01 open Income:Concerts EUR
+2026-01-01 open Expenses:Hall EUR
+2026-01-01 open Expenses:Scores EUR
+
+2026-01-12 * "Members" "Fees for the year"
+  Assets:Bank      360.00 EUR
+  Income:Members
+
+2026-02-02 * "Town Hall" "The hall for February" #rehearsal
+  Expenses:Hall     55.00 EUR
+  Assets:Bank
+
+2026-02-20 * "Clef & Sons" "Scores for spring" #concert
+  Expenses:Scores   84.20 EUR
+  Assets:Bank
+
+2026-03-02 * "Town Hall" "The hall for March" #rehearsal
+  Expenses:Hall     55.00 EUR
+  Assets:Bank
+
+2026-03-28 * "Town Hall" "The hall for the concert" #concert
+  Expenses:Hall    120.00 EUR
+  Assets:Bank
+
+2026-03-28 * "Audience" "Tickets" #concert
+  Assets:Bank      415.00 EUR
+  Income:Concerts
+
+; Each query has its answer under Query.
+
+2026-04-01 query "money that left the bank" "
+  SELECT date, payee, narration, position
+  WHERE account = 'Assets:Bank' AND number < 0"
+
+2026-04-01 query "expenses by month" "
+  SELECT month, sum(position) AS spent, count(position) AS bills
+  WHERE account ~ '^Expenses'
+  GROUP BY month
+  ORDER BY month"
+
+; Income is negative: the money comes from there.
+2026-04-01 query "did the concert pay?" "
+  SELECT account, sum(position) AS total
+  WHERE 'concert' IN tags AND account ~ '^(Income|Expenses)'
+  GROUP BY account
+  ORDER BY account"

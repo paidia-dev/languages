@@ -1,0 +1,14 @@
+date	payee	narration	account	position
+2026-05-01		(Padding inserted for Balance of 900.00 EUR for difference 900.00 EUR)	Assets:Bank	900.00 EUR
+2026-05-01		(Padding inserted for Balance of 900.00 EUR for difference 900.00 EUR)	Equity:Opening-Balances	-900.00 EUR
+2026-05-08	Railway	Two tickets, one of them for Boris	Expenses:Travel	79.00 EUR
+2026-05-08	Railway	Two tickets, one of them for Boris	Assets:Boris	79.00 EUR
+2026-05-08	Railway	Two tickets, one of them for Boris	Assets:Bank	-158.00 EUR
+2026-05-09		Exchange office	Assets:Wallet	200.00 CHF
+2026-05-09		Exchange office	Assets:Bank	-208.00 EUR
+2026-05-09	Lake Café	Lunch	Expenses:Food	46.50 CHF
+2026-05-09	Lake Café	Lunch	Assets:Wallet	-46.50 CHF
+2026-05-10	Tram	Day tickets	Expenses:Travel	18.00 CHF
+2026-05-10	Tram	Day tickets	Assets:Wallet	-18.00 CHF
+2026-05-14	Boris	His ticket	Assets:Bank	79.00 EUR
+2026-05-14	Boris	His ticket	Assets:Boris	-79.00 EUR

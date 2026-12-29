@@ -1,0 +1,96 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "beancount",
+  "scopeName": "source.beancount",
+  "patterns": [
+    {
+      "comment": "A line that starts with a star is a heading of Org mode's, and no part of the ledger.",
+      "name": "entity.name.section.beancount",
+      "match": "^\\*.*$"
+    },
+    {
+      "match": "^(\\d{4}[-/]\\d{1,2}[-/]\\d{1,2})\\s+(?:(open|close|commodity|balance|pad|note|document|price|event|query|custom|txn)\\b|([*!&#?%PSTCURM])(?=\\s|$))?",
+      "captures": {
+        "1": {
+          "name": "constant.numeric.date.beancount"
+        },
+        "2": {
+          "name": "keyword.other.directive.beancount"
+        },
+        "3": {
+          "name": "keyword.operator.flag.beancount"
+        }
+      }
+    },
+    {
+      "match": "^(option|plugin|include|pushtag|poptag|pushmeta|popmeta)\\b",
+      "name": "keyword.control.directive.beancount"
+    },
+    {
+      "match": "^\\s+([*!&#?%PSTCURM])(?=\\s+\\p{Lu})",
+      "captures": {
+        "1": {
+          "name": "keyword.operator.flag.beancount"
+        }
+      }
+    },
+    {
+      "match": "^\\s+([a-z][\\w-]*)(:)(?=\\s|$)",
+      "captures": {
+        "1": {
+          "name": "variable.other.property.beancount"
+        },
+        "2": {
+          "name": "punctuation.separator.beancount"
+        }
+      }
+    },
+    {
+      "name": "comment.line.semicolon.beancount",
+      "match": ";.*$"
+    },
+    {
+      "name": "string.quoted.double.beancount",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "name": "constant.character.escape.beancount",
+          "match": "\\\\."
+        }
+      ]
+    },
+    {
+      "name": "entity.name.type.account.beancount",
+      "match": "\\p{Lu}[\\p{L}\\p{N}-]*(?::[\\p{Lu}\\p{N}][\\p{L}\\p{N}-]*)+"
+    },
+    {
+      "name": "entity.name.tag.beancount",
+      "match": "[#^][\\p{L}\\p{N}_/.-]+"
+    },
+    {
+      "name": "constant.numeric.date.beancount",
+      "match": "\\b\\d{4}-\\d{2}-\\d{2}\\b"
+    },
+    {
+      "name": "constant.numeric.beancount",
+      "match": "[-+]?(?:\\d[\\d,]*(?:\\.\\d*)?|\\.\\d+)"
+    },
+    {
+      "name": "constant.language.beancount",
+      "match": "\\b(?:TRUE|FALSE|NULL)\\b"
+    },
+    {
+      "name": "support.type.currency.beancount",
+      "match": "\\b[A-Z][A-Z0-9'._-]*\\b"
+    },
+    {
+      "name": "keyword.operator.beancount",
+      "match": "@@?|[-+*/~]"
+    },
+    {
+      "name": "punctuation.definition.cost.beancount",
+      "match": "[{}(),|]"
+    }
+  ]
+}

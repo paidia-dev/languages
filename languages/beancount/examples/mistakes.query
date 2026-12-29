@@ -1,0 +1,5 @@
+The ledger asks nothing. A query is a line of it:
+2026-01-01 query "food" "SELECT date, payee, position WHERE account ~ 'Food'"
+14:1 error: Transaction does not balance: residual -4.50 EUR
+20:3 error: Account Expenses:Telephone was never opened
+24:1 error: Balance failed for Assets:Bank: expected 253.10 EUR, got 258.60 EUR

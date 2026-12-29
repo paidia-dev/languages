@@ -38,7 +38,8 @@ your own, see [nix.md](nix.md).
 - [Science and formulas](#science-and-formulas):
   [Formulas (LaTeX)](#latex-math), [Molecules (SMILES)](#smiles), [OpenQASM](#openqasm), [Q#](#qsharp)
 - [Data, rules and messages](#data-rules-and-messages):
-  [Catala](#catala), [Cedar](#cedar), [GitHub Actions](#github-actions), [MessageFormat 2](#messageformat), [SPARQL](#sparql)
+  [Beancount](#beancount), [Catala](#catala), [Cedar](#cedar), [GitHub Actions](#github-actions),
+  [MessageFormat 2](#messageformat), [SPARQL](#sparql)
 
 Then, for all languages: [input, files, sessions and tests](#input-files-sessions-and-tests), and
 [titles in the reader's language](#in-the-readers-language).
@@ -1394,6 +1395,28 @@ random numbers each time.
 
 ## Data, rules and messages
 
+<a id="beancount"></a>
+### Beancount
+
+`beancount`, `bean` · rustledger 0.25.0
+
+Accounting in plain text. Each entry of the ledger says what one account gives and another takes, and rustledger, an
+implementation of Beancount in Rust, holds that they cancel out.
+
+- **Editor:** an entry that does not balance, an account that was never opened, a balance that the ledger does not
+  reach; hover; completion of accounts, currencies, payees and, in a query, of BQL; definitions and references of accounts
+  and currencies. rustledger formats.
+- **Outputs:** Balances, each account under the one that it belongs to, with a column for each currency; Journal, the
+  entries of the account in the cursor's line with the balance after each, or all entries; Query, the answers to the
+  ledger's own `query` lines.
+- **A query of the page's own** is the parameter `query` of the output Query. A script sets it with
+  [`args`](https://github.com/paidia-dev/paidia/blob/main/docs/model.md#run-stop-and-end), and the attribute
+  [`inputs`](https://github.com/paidia-dev/paidia/blob/main/docs/playgrounds.md#input) gives the reader a field for it.
+- **Limits:** one file, without `include`. The plugins that rustledger has run, those written in Python do not. Nothing is
+  imported from a bank, no price is fetched, and nothing is drawn. If an entry cannot be read, the outputs show its error
+  alone.
+- **Download:** 1.6 MB.
+
 <a id="catala"></a>
 ### Catala
 
@@ -1609,6 +1632,7 @@ under Files works on one file. Lean and Rocq with MathComp need a server of your
 | [Abella](#abella) | | | | yes | | |
 | [Agda](#agda) | | | | | | |
 | [ARM assembly (A64)](#arm64) | yes | | yes | | yes | |
+| [Beancount](#beancount) | | | | | | |
 | [BQN](#bqn) | yes | yes | | | | |
 | [C](#c) | yes | yes | with JSPI | yes | | |
 | [C#](#csharp) | yes | yes | | | | |

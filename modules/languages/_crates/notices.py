@@ -1,7 +1,7 @@
 """The licences of what a Rust program links (notices.nix), for its package:
 
     notices.py <texts of the SPDX licences> <rust-src's library> <Rust's COPYRIGHT-library.html>
-        <directory of the target's rlibs> <notices.txt> <source.txt> [<cargo metadata> [<package>]]
+        <directory of the target's rlibs> <notices.txt> <source.txt> [<cargo metadata> <package> <source>]
 
 `notices.txt` lists each crate, `<name> <version> <licence>`, and then has their texts: the files
 LICENSE*, COPYING*, NOTICE* and COPYRIGHT* of each, or the SPDX texts of the licence it declares when it
@@ -9,7 +9,8 @@ has none, each text once with the crates that carry it. The crates are those tha
 package by its normal dependencies, and Rust's standard library: its own parts, the crates it links for
 the target, and the notices in the source files of its mathematics.
 
-`source.txt` says where the source is of each crate under a licence that asks for it.
+`source.txt` says where the source is of each crate under a licence that asks for it: on crates.io, or for
+the program's own crates at `<source>`. `<package>` and `<source>` may be empty.
 """
 
 import html
@@ -95,7 +96,8 @@ def in_tree(copyright_page: Path) -> str:
 def main(argv: list[str]) -> None:
     spdx, library, page, rlibs, notices, source, *program = argv
     library = Path(library)
-    crates = linked(json.loads(Path(program[0]).read_text()), *(program[1:] or [None])) if program else []
+    metadata, package, own = program or (None, "", "")
+    crates = linked(json.loads(Path(metadata).read_text()), package or None) if metadata else []
     builtins = library / "compiler-builtins"
     core = tomllib.loads((builtins / "compiler-builtins/Cargo.toml").read_text())["package"]
     standard = [
@@ -128,9 +130,10 @@ def main(argv: list[str]) -> None:
     )
     Path(source).write_text(
         "".join(
-            f"  {c}: {c.licence}\n    https://crates.io/crates/{c.name}/{c.version}\n"
+            f"  {c}: {c.licence}\n    {address}\n"
             for c in crates
-            if ASKS_FOR_SOURCE.search(c.licence) and c.directory is not None
+            if ASKS_FOR_SOURCE.search(c.licence)
+            and (address := f"https://crates.io/crates/{c.name}/{c.version}" if c.directory else own)
         )
     )
 

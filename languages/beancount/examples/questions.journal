@@ -1,0 +1,13 @@
+date	payee	narration	account	position
+2026-01-12	Members	Fees for the year	Assets:Bank	360.00 EUR
+2026-01-12	Members	Fees for the year	Income:Members	-360.00 EUR
+2026-02-02	Town Hall	The hall for February	Expenses:Hall	55.00 EUR
+2026-02-02	Town Hall	The hall for February	Assets:Bank	-55.00 EUR
+2026-02-20	Clef & Sons	Scores for spring	Expenses:Scores	84.20 EUR
+2026-02-20	Clef & Sons	Scores for spring	Assets:Bank	-84.20 EUR
+2026-03-02	Town Hall	The hall for March	Expenses:Hall	55.00 EUR
+2026-03-02	Town Hall	The hall for March	Assets:Bank	-55.00 EUR
+2026-03-28	Town Hall	The hall for the concert	Expenses:Hall	120.00 EUR
+2026-03-28	Town Hall	The hall for the concert	Assets:Bank	-120.00 EUR
+2026-03-28	Audience	Tickets	Assets:Bank	415.00 EUR
+2026-03-28	Audience	Tickets	Income:Concerts	-415.00 EUR

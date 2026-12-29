@@ -2,7 +2,7 @@
 # of the same release. Nothing is compiled.
 #
 #   import ./_crates/released.nix { inherit pkgs; } {
-#     name, toolchain, package             as for notices.nix
+#     name, toolchain, package, source ?   as for notices.nix
 #     version, owner, repo, hash           the release on GitHub, tagged `v<version>'
 #     cargoHash                            the hash of its crates together
 #     changes ?                            attributes of the derivation, such as a phase that mends a file
@@ -12,6 +12,7 @@
   name,
   toolchain,
   package,
+  source ? "",
   version,
   owner,
   repo,
@@ -20,7 +21,12 @@
   changes ? { },
 }:
 import ./notices.nix { inherit pkgs; } {
-  inherit name toolchain package;
+  inherit
+    name
+    toolchain
+    package
+    source
+    ;
   program = pkgs.stdenv.mkDerivation (
     crate:
     {

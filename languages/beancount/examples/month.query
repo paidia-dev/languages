@@ -1,0 +1,2 @@
+The ledger asks nothing. A query is a line of it:
+2026-01-01 query "food" "SELECT date, payee, position WHERE account ~ 'Food'"

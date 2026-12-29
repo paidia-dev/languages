@@ -153,6 +153,7 @@ in
         "dart"
         "sql"
         "catala"
+        "beancount"
         "smtlib"
         "clingo"
         "minizinc"

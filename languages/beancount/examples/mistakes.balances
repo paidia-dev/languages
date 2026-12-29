@@ -1,0 +1,11 @@
+account	EUR
+Assets	258.60
+  Bank	258.60
+Equity	-300.00
+  Opening-Balances	-300.00
+Expenses	36.90
+  Books	24.90
+  Telephone	12.00
+14:1 error: Transaction does not balance: residual -4.50 EUR
+20:3 error: Account Expenses:Telephone was never opened
+24:1 error: Balance failed for Assets:Bank: expected 253.10 EUR, got 258.60 EUR

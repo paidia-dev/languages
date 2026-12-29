@@ -7,11 +7,12 @@
 #     program ?   the derivation, by crane, that compiles it. Without one, the standard library alone.
 #     manifest ?  its Cargo.toml in the source, `Cargo.toml'
 #     package ?   its name, in a workspace that has no package at the top
+#     source ?    the address of the program's own source, if a licence of its own crates asks for it
 #     target ?    `wasm32-unknown-unknown'
 #   }
 #
 # The output is a directory with that file. Its output `sources' says where the source of each crate is that
-# asks for it (MPL-2.0), for `crates' of _source.nix.
+# asks for it (MPL-2.0, GPL), for `crates' of _source.nix.
 { pkgs }:
 {
   name,
@@ -19,6 +20,7 @@
   program ? null,
   manifest ? "Cargo.toml",
   package ? "",
+  source ? "",
   target ? "wasm32-unknown-unknown",
 }:
 let
@@ -53,5 +55,5 @@ else
       cargo metadata --format-version 1 --locked --offline --manifest-path ${manifest} \
         --filter-platform ${target} > metadata.json
     '';
-    installPhase = write "metadata.json ${package}";
+    installPhase = write "metadata.json '${package}' '${source}'";
   }

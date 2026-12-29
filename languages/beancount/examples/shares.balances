@@ -1,0 +1,11 @@
+account	EUR	ACME
+Assets	2044.00	5
+  Broker	2044.00	5
+    Acme		5
+    Cash	2044.00	
+Equity	-2000.00	
+  Opening-Balances	-2000.00	
+Income	-375.00	
+  Gains	-375.00	
+Expenses	6.00	
+  Fees	6.00	

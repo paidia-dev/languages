@@ -1,0 +1,41 @@
+option "title" "Shares, bought and sold"
+option "operating_currency" "EUR"
+
+2025-01-01 commodity ACME
+  name: "Shares of Acme"
+
+2025-01-01 open Assets:Broker:Cash EUR
+2025-01-01 open Assets:Broker:Acme ACME "FIFO"
+2025-01-01 open Income:Gains EUR
+2025-01-01 open Expenses:Fees EUR
+2025-01-01 open Equity:Opening-Balances EUR
+
+2025-01-02 * "Paid in"
+  Assets:Broker:Cash  2000.00 EUR
+  Equity:Opening-Balances
+
+; Braces hold what each share cost. The broker takes 2 euros.
+2025-02-03 * "Buy 10 shares"
+  Assets:Broker:Acme       10 ACME {50.00 EUR}
+  Expenses:Fees          2.00 EUR
+  Assets:Broker:Cash
+
+2025-08-11 * "Buy 10 more"
+  Assets:Broker:Acme       10 ACME {65.00 EUR}
+  Expenses:Fees          2.00 EUR
+  Assets:Broker:Cash
+
+; The oldest shares go first (FIFO): 10 that cost 50 euros and 5 that cost 65.
+2026-03-16 * "Sell 15 shares"
+  Assets:Broker:Acme      -15 ACME {} @ 80.00 EUR
+  Assets:Broker:Cash  1198.00 EUR
+  Expenses:Fees          2.00 EUR
+  Income:Gains
+
+2026-06-30 price ACME 84.00 EUR
+
+2026-06-30 query "shares left, with what they cost" "
+  SELECT account, sum(position) AS shares, cost(sum(position)) AS cost,
+    value(sum(position), 2026-06-30) AS value
+  WHERE currency = 'ACME'
+  GROUP BY account"

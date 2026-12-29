@@ -71,6 +71,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Cedar | L109 |
 | SPARQL | L108 |
 | Catala | L113 |
+| Beancount | L114 |
 
 The partition for the inputs and the engine vocabulary are D70; the split itself is D72.
 
@@ -6817,3 +6818,30 @@ is the way back: which article gave a value. So its second output is that, besid
 - **Known:** a column counts code points, so an error behind an emoji is underlined one place off. The server offers
   completion only once the law has been valid, and knows where a library's types are defined, but not its functions.
 - **Sizes.** 1.1 MB to download, 8.2 MB as an npm package.
+
+### L114. Beancount: a ledger, read by rustledger (2026-12-29)
+
+`beancount`, also `bean`, takes a ledger in the plain-text format of Beancount.
+
+- **rustledger, not Beancount itself.** Beancount is written in Python and C, and would need Pyodide, 10 MB, for each reader.
+  rustledger is a maintained implementation in Rust that publishes a build for the web, `@rustledger/wasm`, with what an
+  editor asks for: errors, hover, completion, definitions, references and a formatter. It is GPL-3.0-only.
+- **Its module is taken as it is,** from npm by hash. The module's licences and the places of its source are made from the source of the same
+  release, since npm's archive names none of the crates.
+- **rustledger computes every number.** The balances are one query in BQL for each level of the accounts, and the journal is
+  another. About 330 lines are ours: they set what it answers into tables, and find the place of an error.
+- **One worker** reads a ledger once for the editor and the outputs. Nothing in it runs without an end.
+- **Balances first,** since a first look at a ledger is what each account holds. It is a table with the accounts set in by
+  their depth, not a tree item: a tree has no columns, and amounts are read down a column.
+- **An amount is written as the ledger writes it,** with a space that does not break before its currency. The
+  framework's table puts a column of one currency at the right. One of several stands at the left.
+- **Journal follows the cursor:** the entries of the account in its line with the balance after each. On a line without an
+  account, and in a page whose results are made at its build, it has all entries.
+- **Query answers the ledger's own `query` lines,** Beancount's way to keep a question with the numbers. A page's own query is a
+  parameter of the output, so a reader can have a field for it.
+- **An error stands where the mistake is:** at the account, where it names one, or else at the first line of its entry.
+  rustledger gives the whole entry, with the empty lines behind it.
+- **Left out:** `include`, since the package takes one file; charts, which rustledger does not draw; hover on tags and
+  payees, and errors in a query before a run, which it does not give. Plugins in Python cannot run, and a line that names one
+  is an error. Those that rustledger has are run.
+- **Sizes.** 1.6 MB to download, 6.9 MB as an npm package.
