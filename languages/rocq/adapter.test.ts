@@ -278,6 +278,22 @@ describe("the adapter", () => {
     expect(t.toHost.at(-1)?.["result"]).toEqual({ contents: "```\nnat : Set\n```" });
   });
 
+  it("offers no symbols after a conjunction, where Enter begins a new line", async () => {
+    const t = harness();
+    t.open("Check \\.\nLemma a : True /\\");
+    const complete = (id: number, line: number, character: number) =>
+      t.host({
+        id,
+        method: "textDocument/completion",
+        params: { textDocument: { uri }, position: { line, character } },
+      });
+    complete(2, 1, 17);
+    expect(t.toHost.at(-1)).toMatchObject({ id: 2, result: [] });
+    complete(3, 0, 7);
+    expect(await t.answer({ result: {} })).toBe("proof/goals");
+    expect(t.toServer.at(-1)).toMatchObject({ id: 3, method: "textDocument/completion" });
+  });
+
   it("answers what waits when Rocq's check ends at an anomaly", async () => {
     const t = harness();
     t.open("Check 0.\nEval compute in big.\nCheck 1.");

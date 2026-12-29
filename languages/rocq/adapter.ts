@@ -928,9 +928,9 @@ export function adapt({ host, server, root, theories, notes }: AdapterOptions): 
         break;
       }
       case "textDocument/completion": {
-        // coq-lsp completes the names of the document; those to require are given here.
-        const names = required(params as { textDocument: { uri: string }; position: Position });
-        if (names) send({ id: id as number | string, result: names });
+        // coq-lsp completes the names of the document.
+        const here = completedHere(params as { textDocument: { uri: string }; position: Position });
+        if (here) send({ id: id as number | string, result: here });
         else void afterChecking(message);
         return;
       }
@@ -960,13 +960,18 @@ export function adapt({ host, server, root, theories, notes }: AdapterOptions): 
     demandWord();
   }
 
-  /** The completion of what the site added at a place in a `Require`. */
-  function required(params: { textDocument: { uri: string }; position: Position }) {
+  /**
+   * What is completed without coq-lsp: the names that the site added, in a `Require`, and nothing after `/\`. There
+   * coq-lsp offers the symbols that begin with a `\`, the first is chosen, and Enter would take it, though many a line
+   * ends with `/\`.
+   */
+  function completedHere(params: { textDocument: { uri: string }; position: Position }) {
     const doc = documents.get(params.textDocument.uri);
     if (!doc) return undefined;
     const { line, character } = params.position;
     const above = doc.text.split("\n", line);
     const offset = above.reduce((sum, text) => sum + text.length + 1, 0) + character;
+    if (doc.text.slice(0, offset).endsWith("/\\")) return [];
     const found = requirable(doc.text, offset, theories);
     if (!found || found.names.length === 0) return undefined;
     const start = { line, character: character - found.typed.length };
