@@ -1,7 +1,7 @@
 /**
  * Checks what the Ruby package promises beyond its examples: the library that is there, what
  * cannot work in a page and how it says so, deep recursion, fibers, the place of an error, hidden
- * code, and the editor's answers. Run by the `ruby-behaviour` check, under Node.js in the world
+ * code, the steps of a run, and the editor's answers. Run by the `ruby-behaviour` check, under Node.js in the world
  * the sandbox frame gives a worker:
  *
  *   node languages/ruby/behaviour.check.ts <package-dir>
@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import { type ProduceOptions, startPackage } from "@paidia/core/conformance";
 import type { Item } from "@paidia/protocol";
 import { lateLines } from "../late-lines.check.ts";
+import { stepText, traceOf } from "../trace.ts";
 
 const [dir] = process.argv.slice(2);
 if (!dir) throw new Error("usage: behaviour.check.ts <package-dir>");
@@ -600,6 +601,86 @@ await check("a definition is where the program makes the name", async () => {
   assert.deepEqual(await leads(`${text}C|up.new`), ["0:6"]);
   assert.deepEqual(await leads("n = 1\n[[2, 3]].each { |m, n| p ^n }", "^"), ["1:20"]);
   assert.deepEqual(await leads('"a".up|case'), []);
+});
+
+await check(
+  "a step for each statement, with what it changed: blocks, closures, errors",
+  async () => {
+    const text = `class Stack
+  LIMIT = 3 # shown
+  attr_reader :items
+  def initialize = @items = []
+  def push(item)
+    @items << item
+    self
+  end
+end
+stack = Stack.new
+stack.push(1).push("é")
+[1, 2].each do |n|
+  twice = n * 2
+end
+squares = [1, 2].map { |n| n * n }
+def counter
+  count = 0
+  -> { count += 1 }
+end
+tick = counter
+tick.()
+fact = lambda do |n|
+  n > 1 ? n * fact.(n - 1) : 1
+end
+fact.(2)
+last = nil
+hash = {
+  size: gets.to_i,
+}
+raise "no" if hash
+`;
+    const { status, items } = await produce("steps", `hidden = 1\n${text}`, {
+      firstLine: 1,
+      stdin: "3\n",
+    });
+    assert.equal(status, "error");
+    const said = traceOf(items).steps.map(stepText);
+    assert.deepEqual(said, [
+      "LIMIT = 3 | Stack::LIMIT: 3, new",
+      "stack = Stack.new | self: #<Stack>, new",
+      "def initialize = @items = [] | self: #<Stack @items=[]>, was #<Stack>",
+      "stack = Stack.new | stack: #<Stack @items=[]>, new",
+      'stack.push(1).push("é") | self: #<Stack @items=[]> (same as stack), new | item: 1, new',
+      "@items << item | stack: #<Stack @items=[1]>, was #<Stack @items=[]> | self: #<Stack @items=[1]> (same as stack), was #<Stack @items=[]>",
+      "self | returns: #<Stack @items=[1]> (same as stack), new",
+      'stack.push(1).push("é") | self: #<Stack @items=[1]> (same as stack), new | item: "é", new',
+      '@items << item | stack: #<Stack @items=[1, "é"]>, was #<Stack @items=[1]> | self: #<Stack @items=[1, "é"]> (same as stack), was #<Stack @items=[1]>',
+      'self | returns: #<Stack @items=[1, "é"]> (same as stack), new',
+      "[1, 2].each do |n| | n: 1, new",
+      "twice = n * 2 | twice: 2, new",
+      "[1, 2].each do |n| | n: 2, was 1",
+      "twice = n * 2 | twice: 4, new",
+      "squares = [1, 2].map { |n| n * n } | squares: [1, 4], new",
+      "tick = counter",
+      "count = 0 | count: 0, new",
+      "-> { count += 1 } | returns: lambda, new",
+      "tick = counter | tick: lambda, new",
+      "tick.() | count: 0, new",
+      "-> { count += 1 } | count: 1, was 0 | returns: 1, new",
+      "fact = lambda do |n| | fact: lambda, new",
+      "fact.(2) | n: 2, new",
+      "n > 1 ? n * fact.(n - 1) : 1 | n: 1, new",
+      "n > 1 ? n * fact.(n - 1) : 1 | returns: 1, new",
+      "n > 1 ? n * fact.(n - 1) : 1 | returns: 2, new",
+      "last = nil | last: nil, new",
+      "hash = { … | hash: {size: 3}, new",
+      `raise "no" if hash | main.rb:30:in '<main>': no (RuntimeError)\n`,
+    ]);
+  },
+);
+
+await check("a program without an end has a thousand steps, and more", async () => {
+  const { status, items } = await produce("steps", "n = 0\nloop do\n  n += 1\nend\n");
+  const { steps, more } = traceOf(items);
+  assert.deepEqual([status, steps.length, more], ["ok", 1000, true]);
 });
 
 await check("one that printed much and then computes shows each line as it prints it", async () => {

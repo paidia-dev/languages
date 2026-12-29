@@ -348,13 +348,14 @@ CRuby itself, built to WebAssembly, with most of its standard library and minite
 - **Editor:** syntax errors and warnings from Ruby's own parser; hover with signatures, documentation and
   inferred types, and completion, from the tools that Ruby ships (TypeProf, RBS, irb); definitions of the
   program's own names.
-- **Outputs:** Output; Types, those that TypeProf infers; Bytecode; Syntax tree.
+- **Outputs:** Output; Steps, the first thousand, each a statement with the variables of the program and of the calls
+  under way; Types, those that TypeProf infers; Bytecode; Syntax tree.
 - **Input:** `gets`; arguments in `ARGV`. A program can also wait for a line from the reader, with
   [JSPI](#browsers-and-phones).
 - **Tests:** Minitest: `def test_…` in a `Minitest::Test`, or `it` in a `describe`.
 - **Libraries:** [gems without a part in C, and code of your own](nix.md#ruby).
 - **Limits:** no threads, `Timeout`, processes, network or time zones. Only some 450 fibers, or enumerators
-  read with `next`, can be open at once.
+  read with `next`, can be open at once. Steps do not go into a block that is on the line of its statement.
 - **Download:** 3.1 MB.
 
 <a id="rust"></a>

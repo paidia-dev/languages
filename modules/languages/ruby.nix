@@ -13,7 +13,8 @@
 #   checks.ruby-tests        a page's tests: their verdicts, an exception, a loop
 #                            (languages/ruby/tests.check.ts)
 #   checks.ruby-behaviour    the standard library, what cannot work and how it says so, hidden
-#                            code, deep recursion, fibers, the editor's answers
+#                            code, deep recursion, fibers, the steps of a run, the editor's
+#                            answers
 #                            (languages/ruby/behaviour.check.ts)
 #   checks.ruby-libraries    the gem `rainbow' and a file of the site's own in a run and in the
 #                            editor; a gem with a C part, and a file that needs one, stop the build
@@ -29,8 +30,8 @@
 # Two workers (the framework's docs/protocol.md §3), both on the same ruby.wasm:
 #   lsp   a Ruby that stays: Prism for diagnostics, TypeProf and RBS for hover and completion
 #         (languages/ruby/server.rb).
-#   run   `run` and `check` (a fresh Ruby for each), and `types`, `bytecode` and `tree`, from a Ruby that
-#         stays, started at the first of them.
+#   run   `run`, `steps` and `check` (a fresh Ruby for each), and `types`, `bytecode` and `tree`, from a Ruby
+#         that stays, started at the first of them.
 # Two, not one, so that a program that never ends restarts the runner and not the editor.
 #
 # Licences: Ruby and its gems are Ruby's licence or BSD-2-Clause (taken as the latter); TypeProf,
@@ -67,6 +68,22 @@ let
       kinds = [
         "text/x-ansi"
         diagnostics
+      ];
+      timeoutMs = 20000;
+    }
+    {
+      id = "steps";
+      title = "Steps";
+      triggers = [ "demand" ];
+      takes = [
+        "stdin"
+        "argv"
+      ];
+      kinds = [
+        "text/x-ansi"
+        "text/plain"
+        "application/vnd.playground.state+json"
+        "application/vnd.playground.trace+json"
       ];
       timeoutMs = 20000;
     }
@@ -343,8 +360,12 @@ in
             ) root)
             tests.shared
             ../../languages/ended.ts
+            ../../languages/frames.ts
+            ../../languages/last-run.ts
             ../../languages/libraries.ts
             ../../languages/pack.ts
+            ../../languages/show.ts
+            ../../languages/trace.ts
             ../../languages/wasi.ts
           ];
           script = ''
@@ -446,7 +467,8 @@ in
           full = true;
           files = [
             (root + "/behaviour.check.ts")
-            (root + "/../late-lines.check.ts")
+            ../../languages/late-lines.check.ts
+            ../../languages/trace.ts
           ];
           script = "node languages/ruby/behaviour.check.ts ${ruby}";
         };

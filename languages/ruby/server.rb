@@ -35,6 +35,19 @@ module Playground
   # LSP's completion item kinds.
   METHOD, VARIABLE, CLASS, KEYWORD = 2, 6, 7, 14
 
+  # The parts of a statement that hold others, and what only orders the text: a step of a run is none of these.
+  PARTS = [
+    Prism::StatementsNode, Prism::WhenNode, Prism::InNode, Prism::ElseNode, Prism::RescueNode, Prism::EnsureNode
+  ].freeze
+  QUIET = [
+    *PARTS, Prism::DefNode, Prism::ClassNode, Prism::ModuleNode, Prism::SingletonClassNode, Prism::BeginNode,
+    Prism::AliasMethodNode, Prism::UndefNode
+  ].freeze
+  ORDERS = %i[
+    require require_relative include extend prepend using private public protected module_function private_constant
+    private_class_method attr_reader attr_writer attr_accessor
+  ].freeze
+
   # A name of the text: `private` for a method no other object may call (a protected one too),
   # `apart` for one that only its scope or its receiver offers.
   Known = Struct.new(:kind, :private, :apart)
@@ -192,7 +205,110 @@ module Playground
       node(result.value) if result.success?
     end
 
+    # What ./steps.rb and ./run.ts need of a program to show it step by step. `lines`: for each line the statement there,
+    # as its place in `places`, or nil, and the local variables that the line sets, each with the line where that ends. `places`: the statements, each
+    # `{ title, range, quiet }`, up to the statements in it. `globals`, `constants`, `classes`: the names of those that
+    # the program makes. `unheard`: the lines with a method like `def twice(n) = 2 * n`, whose body Ruby's trace points
+    # do not tell of.
+    def statements(text)
+      result = Prism.parse(text, filepath: FILE)
+      source = result.source
+      last_line = source.line(text.bytesize)
+      # Where the code of each line ends: before a comment.
+      ends = (1..last_line).map do |line|
+        first = source.offsets[line - 1]
+        code = text.byteslice(first...(source.offsets[line] || text.bytesize))
+        comment = result.comments.find { _1.location.start_line <= line && line <= _1.location.end_line }&.location
+        code = code.byteslice(0, [comment.start_offset - first, 0].max) if comment
+        first + code.rstrip.bytesize
+      end
+      found = {}
+      each_statement(result.value) do |node|
+        from, to = node.location.start_offset, node.location.end_offset
+        first = node.location.start_line
+        if (inner = lines_in(node).select { _1 > first }.min)
+          line = (first...inner).reverse_each.find { ends[_1 - 1] > source.offsets[_1 - 1] }
+          to = ends[line - 1]
+        end
+        quiet = QUIET.include?(node.class) || (node in Prism::CallNode[receiver: nil, name:] and ORDERS.include?(name))
+        is_method = node.is_a?(Prism::DefNode)
+        # Those that share a line are one. A method on one line only defines, until it is called.
+        (first..source.line(to)).filter_map { found[_1] }.each do |other|
+          from, to = [from, other[0]].min, [to, other[1]].max
+          is_method ||= other[3]
+          quiet = is_method || (quiet && other[2])
+        end
+        (source.line(from)..source.line(to)).each { found[_1] = [from, to, quiet, is_method] }
+      end
+      places = found.values.uniq
+      sets, globals, constants, classes, unheard = made(result.value)
+      {
+        places: places.map { |from, to, quiet, _| place(source, ends, from, to).merge(quiet:) },
+        lines: (1..last_line).map { [places.index(found[_1]), sets[_1].uniq] },
+        globals:,
+        constants:,
+        classes:,
+        unheard:,
+      }
+    end
+
     private
+
+    # Calls the block with each statement in a node, those in others too.
+    def each_statement(node, &block)
+      node.compact_child_nodes.each do |child|
+        # What a text holds is a part of the text.
+        next if child.is_a?(Prism::EmbeddedStatementsNode)
+        is_statement = node.is_a?(Prism::StatementsNode) || (PARTS.include?(child.class) && !child.is_a?(Prism::StatementsNode)) ||
+          (child.is_a?(Prism::IfNode) && node.is_a?(Prism::IfNode) && child.equal?(node.subsequent))
+        yield child if is_statement
+        each_statement(child, &block)
+      end
+    end
+
+    # The lines on which the parts of a statement begin, but not those in the parts.
+    def lines_in(node)
+      node.compact_child_nodes.flat_map do |child|
+        next [] if child.is_a?(Prism::EmbeddedStatementsNode)
+        is_part = PARTS.include?(child.class) || (child.is_a?(Prism::IfNode) && node.is_a?(Prism::IfNode))
+        is_part ? [child.location.start_line] : lines_in(child)
+      end
+    end
+
+    # The part of the text between two offsets, with its first line as the title.
+    def place(source, ends, from, to)
+      first, last = source.line(from), source.line(to)
+      title = source.slice(from, (first == last ? to : ends[first - 1]) - from)
+      at = ->(line, offset) { { line: line - 1, character: source.code_units_column(offset, UTF16) } }
+      { title: first == last ? title : "#{title} …", range: { start: at[first, from], end: at[last, to] } }
+    end
+
+    # The names that the program gives something: by the line the local variables, then the global ones, the constants,
+    # and the classes and modules. Last the lines of `unheard`.
+    def made(root)
+      sets = Hash.new { |hash, line| hash[line] = [] }
+      globals, constants, classes, unheard = [], [], [], []
+      visit = lambda do |node, path|
+        case node
+        when Prism::ClassNode, Prism::ModuleNode
+          path = [*path, node.constant_path.slice]
+          classes << path.join("::")
+        when Prism::DefNode, Prism::SingletonClassNode then path = nil
+        end
+        if node in Prism::DefNode[body: Prism::StatementsNode[body: [first, *]]]
+          unheard << node.location.start_line unless first.newline? || first.is_a?(Prism::ParenthesesNode)
+        end
+        case node.class.name
+        when /::LocalVariable\w*(Write|Target)Node\z/ then sets[node.location.start_line] << [node.name, node.location.end_line]
+        when /::GlobalVariable\w*(Write|Target)Node\z/ then globals << node.name
+        when /::Constant(?!Path)\w*(Write|Target)Node\z/
+          constants << [*path, node.name].join("::") if path
+        end
+        node.compact_child_nodes.each { visit[_1, path] }
+      end
+      visit[root, []]
+      [sets, globals.uniq, constants.uniq, classes.uniq, unheard]
+    end
 
     # The names of files that a `require` of the program does not find, but where it says what then.
     def not_there(node)

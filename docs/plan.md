@@ -34,7 +34,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Typst | D47 |
 | Scala (after the split) | L30 |
 | Dart (after the split) | L52 |
-| Ruby (after the split) | L33 |
+| Ruby (after the split) | L33, steps L143 |
 | Go (after the split) | L37 |
 | Zig (after the split) | L43 |
 | ARM assembly (after the split) | L51 |
@@ -7321,3 +7321,22 @@ Lua's Steps look like Python's (L141). They come from Lua's own hook, `lua_setho
 - **A name whose block has just ended is still shown once:** `y` after `local y = x`, the last statement of a loop. Lua
   itself no longer has it then, but its value is still there.
 - **A `<const>` that Lua knows before the program runs** is no variable, and is not shown.
+
+### L143. Ruby's steps (2026-12-29)
+
+Ruby's Steps look like Python's (L141). They come from Ruby's own `TracePoint`.
+
+- **It listens to one compiled program.** `TracePoint#enable` takes the instructions to listen to, those of `main.rb`, so a
+  library runs at full speed. The watcher, `languages/ruby/steps.rb`, is loaded before the program, which finds no name of it.
+- **Prism finds the statements,** in the Ruby that stays for the editor's questions. A statement goes up to the first one
+  inside it: `[1, 2].each do |x|`.
+- **A block belongs to the method that it stands in,** as a loop does: its variables stand beside the method's while it runs.
+  Ruby writes with blocks what others write with loops, and a group for each would hide that. A lambda is a function, with
+  a group of its own; so is a block whose method has ended. A block on the line of its statement is a part of that.
+- **A variable is shown once the program has set it,** also to nil. Ruby knows the names of a method from its start, each
+  with nil, and would show some that the program has not come to.
+- **An object is written as `inspect` does it,** without its address: `#<Stack @items=[1]>`. An `inspect` or `to_s` of the
+  program's own is not called, as it may print or change something.
+- **Two names of one text are not marked.** A text can be changed in Ruby, but most are only handed on, and the note would
+  stand at each call.
+- **Trace points say nothing of the body of `def twice(n) = 2 * n`.** Prism does: the call is then the place.
