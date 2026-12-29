@@ -1,0 +1,26 @@
+; One tile with two quarter circles, laid by chance in one of two
+; ways. The curves always meet: they make rings, snakes, a maze.
+make "side 50
+
+to quarter
+  arc 90 :side / 2
+end
+
+to tile :x :y
+  penup setxy :x :y setheading 0
+  if 1 = random 2 [setxy :x + :side :y setheading 270]
+  pendown quarter
+  penup repeat 2 [forward :side right 90] pendown
+  quarter
+end
+
+to floor :width :colour
+  rerandom   ; the same chances in each round
+  setpensize :width setpencolor :colour
+  for [x -300 250 :side] [for [y -300 250 :side] [tile :x :y]]
+end
+
+hideturtle setbackground "#0f4c5c
+floor 26 "#fb8b24
+floor 14 "#ffd9a0
+floor 4 "#9a031e

@@ -4,9 +4,14 @@
 [Black "Duke Karl and Count Isouard"]
 [Result "1-0"]
 
-1. e4 e5 2. Nf3 d6 3. d4 Bg4 {This bishop has to be given up soon.}
-4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 7. Qb3 {Two threats at once: on f7 and on b7.} Qe7
-8. Nc3 c6 9. Bg5 {White has four pieces out, Black two.} b5 10. Nxb5 $1 cxb5
-11. Bxb5+ Nbd7 12. O-O-O {The rook comes to d1 and aims at d7.} Rd8
-13. Rxd7 Rxd7 14. Rd1 Qe6 15. Bxd7+ Nxd7
-16. Qb8+ !! {White gives the queen away to open the d-file.} Nxb8 17. Rd8# 1-0
+{A game in a box at the opera. Watch how White gives away one
+piece after the other, and mates with the last two.}
+1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6
+7. Qb3 {Two threats at once. [%csl Rf7,Rb7][%cal Gc4f7,Gb3b7]} Qe7
+8. Nc3 c6 9. Bg5 {White has four pieces out, Black two.} b5
+10. Nxb5 $1 {The knight goes.} cxb5 11. Bxb5+ Nbd7
+12. O-O-O {The rook aims at d7. [%cal Gd1d7]} Rd8
+13. Rxd7 {The rook goes.} Rxd7 14. Rd1 Qe6
+15. Bxd7+ Nxd7 {The bishop is gone too.}
+16. Qb8+ $3 {And the queen! [%cal Gb3b8,Yd1d8]} Nxb8
+17. Rd8# {A rook and a bishop are left, and they are enough.} 1-0

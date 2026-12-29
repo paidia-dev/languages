@@ -1,0 +1,22 @@
+# Why is the sky blue? A shape can hold Markdown, a formula or code.
+why: |md
+  ### Why is the sky blue?
+
+  Air scatters short waves more than long ones.  
+  So blue light comes to us from every side,  
+  and red light goes straight on.
+|
+
+law: |latex
+  \text{scattered light} \sim \frac{1}{\lambda^4}
+|
+
+sum: |python
+  # in nanometres
+  blue, red = 450, 700
+  (red / blue) ** 4
+  # 5.9 times as much
+|
+
+why -> law: how much more?
+law -> sum: with the lengths of the waves

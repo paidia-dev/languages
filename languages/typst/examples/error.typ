@@ -1,7 +1,9 @@
+// The page is not drawn as long as there is a mistake in it.
 #set page(width: 12cm, height: auto, margin: 1.5cm)
 
-= An error
+= Tickets
 
-#let total = 1 + "two"
+#let price = "24.50"
+Two tickets and the booking fee: #(2 * price + 3) euros.
 
-The compiler reports the line above, with its range.
+What stands in quotes is a text: `float(price)` makes it a number.

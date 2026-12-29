@@ -144,6 +144,10 @@ let
         ];
         examples = map example [
           {
+            name = "Two minutes to midnight";
+            file = "station";
+          }
+          {
             name = "The lighthouse";
             file = "lighthouse";
           }

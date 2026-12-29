@@ -1,0 +1,20 @@
+A diagram with 4 shapes and 4 connections.
+cold: IN THE FRIDGE
+The liquid boils
+and takes heat
+from your milk.
+pump: THE PUMP
+It hums, and
+presses the gas
+till it is hot.
+valve: THE VALVE
+The liquid spreads
+and gets icy cold.
+warm: BEHIND THE FRIDGE
+The gas turns liquid
+and gives its heat
+to your kitchen.
+cold -> pump: cold gas
+pump -> warm: hot gas
+warm -> valve: warm liquid
+valve -> cold: cold liquid

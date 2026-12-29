@@ -95,7 +95,19 @@ const tune = (heard: Heard) =>
     pitchAt(heard, startMs + (endMs - startMs) * 0.25),
   );
 
-const ODE = example("ode-to-joy");
+/** A tune for one guitar, with words, whose pitches and lengths are known. */
+const ODE = String.raw`\title "Ode to Joy"
+\music "Ludwig van Beethoven"
+\tempo 120
+\track "Guitar"
+\instrument "Acoustic Guitar Nylon"
+\lyrics "Freu-de schö-ner Göt-ter-fun-ken, Toch-ter aus E-ly-si-um, wir be-tre-ten feu-er-trun-ken, Himm-li-sche, dein Hei-lig-tum!"
+
+0.1.4 0.1.4 1.1.4 3.1.4 | 3.1.4 1.1.4 0.1.4 3.2.4 |
+1.2.4 1.2.4 3.2.4 0.1.4 | 0.1.4 {d} 3.2.8 3.2.2 |
+0.1.4 0.1.4 1.1.4 3.1.4 | 3.1.4 1.1.4 0.1.4 3.2.4 |
+1.2.4 1.2.4 3.2.4 0.1.4 | 3.2.4 {d} 1.2.8 1.2.2
+`;
 const LINE = [64, 64, 65, 67, 67, 65, 64, 62, 60, 60, 62, 64];
 const TUNE = [...LINE, 64, 62, 62, ...LINE, 62, 60, 60];
 {

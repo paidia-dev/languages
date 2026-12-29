@@ -1,0 +1,102 @@
+Step 1 of 8: use (photon, bomb) = (Qubit(), Qubit());
+Amplitudes
+|00⟩: 1
+|01⟩: 0
+|10⟩: 0
+|11⟩: 0
+Chances
+|00⟩: 100 %
+|01⟩: 0 %
+|10⟩: 0 %
+|11⟩: 0 %
+Step 2 of 8: H(photon);
+Amplitudes
+|00⟩: 0.7071, was 1
+|01⟩: 0
+|10⟩: 0.7071, was 0
+|11⟩: 0
+Chances
+|00⟩: 50 %, was 100 %
+|01⟩: 0 %
+|10⟩: 50 %, was 0 %
+|11⟩: 0 %
+Step 3 of 8: CNOT(photon, bomb);
+Amplitudes
+|00⟩: 0.7071
+|01⟩: 0
+|10⟩: 0, was 0.7071
+|11⟩: 0.7071, was 0
+Chances
+|00⟩: 50 %
+|01⟩: 0 %
+|10⟩: 0 %, was 50 %
+|11⟩: 50 %, was 0 %
+Step 4 of 8: let bang = MResetZ(bomb);
+Amplitudes
+|00⟩: 0, was 0.7071
+|01⟩: 0
+|10⟩: 1, was 0
+|11⟩: 0, was 0.7071
+Chances
+|00⟩: 0 %, was 50 %
+|01⟩: 0 %
+|10⟩: 100 %, was 0 %
+|11⟩: 0 %, was 50 %
+Variables
+bang: One, new
+Step 5 of 8: H(photon);
+Amplitudes
+|00⟩: 0.7071, was 0
+|01⟩: 0
+|10⟩: -0.7071, was 1
+|11⟩: 0
+Chances
+|00⟩: 50 %, was 0 %
+|01⟩: 0 %
+|10⟩: 50 %, was 100 %
+|11⟩: 0 %
+Variables
+bang: One
+Step 6 of 8: let seen = MResetZ(photon);
+Amplitudes
+|00⟩: 1, was 0.7071
+|01⟩: 0
+|10⟩: 0, was -0.7071
+|11⟩: 0
+Chances
+|00⟩: 100 %, was 50 %
+|01⟩: 0 %
+|10⟩: 0 %, was 50 %
+|11⟩: 0 %
+Variables
+bang: One
+seen: Zero, new
+Step 7 of 8: if bang == One { "It went off" }
+Amplitudes
+|00⟩: 1
+|01⟩: 0
+|10⟩: 0
+|11⟩: 0
+Chances
+|00⟩: 100 %
+|01⟩: 0 %
+|10⟩: 0 %
+|11⟩: 0 %
+Variables
+bang: One
+seen: Zero
+Step 8 of 8: "It went off"
+Amplitudes
+|00⟩: 1
+|01⟩: 0
+|10⟩: 0
+|11⟩: 0
+Chances
+|00⟩: 100 %
+|01⟩: 0 %
+|10⟩: 0 %
+|11⟩: 0 %
+Variables
+bang: One
+seen: Zero
+Result: It went off

@@ -1,0 +1,26 @@
+; A sunflower turns 137.5 degrees from each seed to the next, so
+; that no seed hides another. Try 137 or 90, and gaps open up.
+make "angle 137.5
+
+to petals :colour
+  setpencolor :colour
+  repeat 21 [
+    penup forward 130 left 45 pendown
+    filled :colour [repeat 2 [repeat 9 [forward 16 right 10] right 90]]
+    penup right 45 back 130 right 360 / 21
+  ]
+end
+
+to dot :size :colour
+  setpensize :size setpencolor :colour
+  pendown forward 0 penup
+end
+
+setbackground "#17324d hideturtle
+petals "darkorange right 180 / 21 petals "gold
+dot 306 "#5b2e12
+repeat 400 [
+  forward 7.2 * sqrt repcount
+  dot 5 + repcount / 80 ifelse repcount < 120 ["khaki] ["orange]
+  back 7.2 * sqrt repcount right :angle
+]

@@ -206,9 +206,9 @@ let
         ];
         inherit outputs;
         examples = [
-          (example "medicines" "Aspirin, paracetamol, caffeine")
+          (example "kitchen" "Vanilla, cloves, ginger, chillies")
+          (example "coffee" "Why coffee keeps you awake")
           (example "writing" "How a molecule is written")
-          (example "groups" "Groups of atoms")
           (example "mirror" "Mirror images")
           (example "mistakes" "Mistakes" // { status = "error"; })
           {

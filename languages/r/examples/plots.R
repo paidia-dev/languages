@@ -1,13 +1,15 @@
-set.seed(1)
-draws <- rnorm(500, mean = 10, sd = 2)
-summary(draws)
+# The Earth breathes: carbon dioxide in the air on Mauna Loa, Hawaii.
+# The data comes with R, month by month from 1959 to 1997.
+par(mar = c(3, 4, 3, 1), las = 1, bg = "ivory")
+plot(co2, col = "tomato", lwd = 1.5, bty = "n", xlab = "",
+     ylab = "Parts in a million", main = "Each year more")
+
+# Without the rise, the year itself is left. In summer the forests of
+# the north take carbon dioxide in, and in winter they give it back.
+year <- decompose(co2)$figure
+round(range(year), 1)
 
 # Each page of plots is an output of its own.
-hist(draws, breaks = 20, freq = FALSE, col = "grey90", border = "white",
-     main = "500 draws from a normal distribution", xlab = NULL)
-curve(dnorm(x, 10, 2), add = TRUE, lwd = 2, col = "firebrick")
-
-par(mfrow = c(1, 2))
-boxplot(count ~ spray, data = InsectSprays, col = "lightblue", main = "Insects by spray")
-curve(dnorm, -3, 3, ylab = "Density",
-      main = expression(f(x) == frac(1, sqrt(2 * pi)) * e^{-x^2 / 2}))
+barplot(year, names.arg = substr(month.name, 1, 1), border = NA,
+        col = ifelse(year > 0, "peru", "seagreen"), ylab = "",
+        main = "One breath a year")

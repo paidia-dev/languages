@@ -1,0 +1,15 @@
+# The tables of a museum. The layout ELK leads each line from the
+# row of one column to the row of the other.
+vars: {d2-config: {layout-engine: elk}}
+
+# The tables `artists` and `works` are in the file works.d2.
+...@works
+
+loans: {
+  shape: sql-table
+  work: int {constraint: foreign-key}
+  to: "the museum that has it now"
+  back: date
+}
+
+loans.work -> works.id

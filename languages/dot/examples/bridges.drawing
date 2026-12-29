@@ -1,0 +1,12 @@
+An undirected graph with 4 nodes and 7 edges.
+north: north 3
+south: south 3
+island: island 5
+east: east 3
+island -- north
+island -- north
+island -- south
+island -- south
+island -- east
+east -- north
+east -- south

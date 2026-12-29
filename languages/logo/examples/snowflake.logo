@@ -1,0 +1,22 @@
+; A snowflake is one word. F goes forward, + and - turn, and in
+; each round every F becomes F-F++F-F. Try 1 or 5 rounds.
+make "rounds 4
+make "flake "F++F++F
+
+to grow :word
+  output reduce "word map [ifelse ? = "F ["F-F++F-F] [?]] :word
+end
+
+repeat :rounds [make "flake grow :flake]
+(print [A word of] count :flake [letters])
+
+make "step 420 / power 3 :rounds
+setbackground "#0b3954 setpencolor "white hideturtle
+penup setxy -210 -121 setheading 30 pendown
+filled "#bfd7ea [
+  foreach :flake [
+    if ? = "F [forward :step]
+    if ? = "+ [right 60]
+    if ? = "- [left 60]
+  ]
+]

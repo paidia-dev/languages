@@ -157,8 +157,8 @@ let
       extension = "qasm";
       examples = [
         {
-          name = "A Bell pair";
-          file = "bell";
+          name = "A secret, read with one question";
+          file = "secret";
           expects = [
             "run"
             "circuit"
@@ -168,10 +168,6 @@ let
         {
           name = "Teleportation";
           file = "teleport";
-        }
-        {
-          name = "Grover's search";
-          file = "grover";
         }
         {
           name = "A missing include";
@@ -212,8 +208,8 @@ let
       extension = "qs";
       examples = [
         {
-          name = "A Bell pair";
-          file = "bell";
+          name = "A bomb that nobody touches";
+          file = "bomb";
           expects = [
             "run"
             "circuit"
@@ -225,8 +221,8 @@ let
           file = "random";
         }
         {
-          name = "Teleportation";
-          file = "teleport";
+          name = "A game that luck cannot win so often";
+          file = "game";
         }
         {
           name = "Grover's search";

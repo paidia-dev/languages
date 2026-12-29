@@ -1,0 +1,26 @@
+// Tea has two names in the world. Ships took "te" along from the
+// harbours of Fujian, and caravans took "cha" along by land.
+digraph {
+  rankdir=LR
+  ranksep=0.9
+  nodesep=0.15
+  bgcolor="#fffaf0"
+  node [shape=box, style="rounded,filled", color=white, fontname="Helvetica"]
+  edge [arrowhead=none, penwidth=2]
+  "茶" [shape=circle, fillcolor="#c1121f", fontcolor=white, fontsize=28]
+
+  node [fillcolor="#bde0fe"]
+  edge [color="#3a86c8"]
+  te [label="te\nby sea", shape=ellipse]
+  "茶" -> te -> {"Malay teh" "Dutch thee"}
+  "Dutch thee" -> {"English tea" "French thé" "German Tee"}
+
+  node [fillcolor="#ffd6a5"]
+  edge [color="#e07a1f"]
+  cha [label="cha\nby land", shape=ellipse]
+  "茶" -> cha -> {"Persian chay" "Russian chai"}
+  "Persian chay" -> {"Hindi chai" "Arabic shay" "Turkish çay"}
+
+  // The exception: ships from Portugal went to Macao, where it is cha.
+  cha -> "Portuguese chá" [color="#3a86c8", style=dashed]
+}

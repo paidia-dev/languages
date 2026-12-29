@@ -92,24 +92,32 @@ let
 
   examples = [
     {
-      name = "From source to program";
-      file = "compile";
+      name = "Two words for tea";
+      file = "tea";
     }
     {
-      name = "An automaton";
-      file = "automaton";
+      name = "Which tree is this leaf from?";
+      file = "leaf";
+    }
+    {
+      name = "The seven bridges";
+      file = "bridges";
+    }
+    {
+      name = "A song's way to your ear";
+      file = "song";
     }
     {
       name = "Borders";
       file = "borders";
     }
     {
-      name = "A search tree";
-      file = "tree";
+      name = "An automaton";
+      file = "automaton";
     }
     {
-      name = "A web page's way";
-      file = "request";
+      name = "From source to program";
+      file = "compile";
     }
     {
       name = "Mistakes";

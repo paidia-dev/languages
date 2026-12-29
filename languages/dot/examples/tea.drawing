@@ -1,0 +1,16 @@
+A directed graph with 14 nodes and 13 edges.
+te: te by sea
+cha: cha by land
+茶 -> te
+te -> Malay teh
+te -> Dutch thee
+Dutch thee -> English tea
+Dutch thee -> French thé
+Dutch thee -> German Tee
+茶 -> cha
+cha -> Persian chay
+cha -> Russian chai
+Persian chay -> Hindi chai
+Persian chay -> Arabic shay
+Persian chay -> Turkish çay
+cha -> Portuguese chá

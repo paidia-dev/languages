@@ -1,0 +1,53 @@
+<!-- A boat on the sea. Each wave is one line, longer than its window:
+     moved on by the length of a wave, it looks the same again. -->
+<svg viewBox="0 0 400 200" role="img" aria-label="A boat on the waves">
+  <rect width="400" height="200" fill="#ffd7ba" />
+  <circle cx="300" cy="95" r="34" fill="#ff7b54" />
+  <g class="boat">
+    <path d="M150 125h90l-16 28h-58z" fill="#6b2d2a" />
+    <path d="M192 30v88h-46zM200 45v73h34z" fill="#fffaf0" />
+  </g>
+  <path class="wave" d="M-100 140q25-16 50 0t50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0V200H-100z" fill="#2a9d8f" />
+  <path class="wave slow" d="M-100 160q25-16 50 0t50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0V200H-100z" fill="#1d6f72" />
+</svg>
+
+<style>
+  svg {
+    display: block;
+    max-width: 36rem;
+    margin: auto;
+  }
+
+  /* No motion for a reader who asked their system for less. */
+  @media (prefers-reduced-motion: no-preference) {
+    .wave {
+      animation: drift 3s linear infinite;
+    }
+
+    .slow {
+      animation-duration: 5s;
+    }
+
+    .boat {
+      transform-origin: 195px 150px;
+      animation: rock 3s ease-in-out infinite alternate;
+    }
+  }
+
+  @keyframes drift {
+    to {
+      translate: 100px 0;
+    }
+  }
+
+  @keyframes rock {
+    from {
+      rotate: -5deg;
+    }
+
+    to {
+      rotate: 5deg;
+      translate: 0 6px;
+    }
+  }
+</style>

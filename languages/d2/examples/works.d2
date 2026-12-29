@@ -1,0 +1,16 @@
+artists: {
+  shape: sql-table
+  id: int {constraint: primary-key}
+  name: text
+  born: year
+}
+
+works: {
+  shape: sql-table
+  id: int {constraint: primary-key}
+  title: text
+  artist: int {constraint: foreign-key}
+  room: text
+}
+
+works.artist -> artists.id

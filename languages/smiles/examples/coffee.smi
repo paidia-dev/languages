@@ -1,0 +1,7 @@
+# Why does coffee keep you awake? All day adenosine gathers in the
+# brain and tells it to be tired. Caffeine has the same two rings: it
+# sits down in the place of adenosine, and the message is not heard.
+# find: [#6]1~[#7]~[#6]~[#6]2~[#6](~[#7]~1)~[#7]~[#6]~[#7]~2 two rings
+Nc1ncnc2c1ncn2[C@@H]1O[C@H](CO)[C@@H](O)[C@H]1O    Adenosine
+Cn1cnc2c1c(=O)n(C)c(=O)n2C                         Caffeine
+Cn1cnc2c1c(=O)[nH]c(=O)n2C                         Theobromine, in cocoa

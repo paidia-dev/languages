@@ -1,16 +1,16 @@
-half <- function(n) {
-  if (n %% 2 != 0) stop("not an even number: ", n)
-  n / 2
+# Three prices from a web page. as.numeric() reads 12.50, but what
+# does it make of 9,90? A warning is told, and the program goes on.
+prices <- as.numeric(c("12.50", "9,90", "4.00"))
+prices
+
+total <- function(x) {
+  if (anyNA(x)) stop("no number at place ", which(is.na(x)))
+  sum(x)
 }
 
-half(10)
-
-# A warning is told, and the program goes on.
-as.numeric(c("1", "two", "3"))
-
 # tryCatch() handles an error.
-tryCatch(half(7), error = function(e) conditionMessage(e))
+tryCatch(total(prices), error = function(e) conditionMessage(e))
 
 # This one nothing handles: it ends the program.
-half(3)
-half(4)
+total(prices)
+total(c(12.5, 9.9, 4))

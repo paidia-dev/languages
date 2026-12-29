@@ -59,19 +59,23 @@
   ],
   "examples": [
     {
-      "name": "Headings and a list",
+      "name": "A poster: the light of a year",
+      "path": "examples/daylight.typ"
+    },
+    {
+      "name": "Headings and lists",
       "path": "examples/headings.typ"
     },
     {
-      "name": "A formula",
+      "name": "A formula and its proof",
       "path": "examples/formula.typ"
     },
     {
-      "name": "Functions and a table",
+      "name": "A table with bars",
       "path": "examples/table.typ"
     },
     {
-      "name": "Files beside the code",
+      "name": "An invitation and its template",
       "path": "examples/files.typ",
       "files": [{ "path": "template.typ", "source": "examples/template.typ" }]
     },

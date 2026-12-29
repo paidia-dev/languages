@@ -1,5 +1,5 @@
 ┌─╴test
-  ⍤⤙≍ 6 Total 1_2_3 # adds the numbers
-  ⍤⤙≍ Total 1_2_3 Total 3_1_2 # the order does not matter
-  ⍤⤙≍ 0 Total [] # the sum of nothing is zero
+  ⍤⤙≍ 11 Span 9_12_17_14_6 # the week above
+  ⍤⤙≍ 5 Span ¯3_¯8_¯4 # below zero too
+  ⍤⤙≍ 0 Span [20] # one day has no span
 └─╴

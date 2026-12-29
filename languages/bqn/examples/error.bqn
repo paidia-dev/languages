@@ -1,5 +1,5 @@
 # The error names every call it passed through, the innermost first.
-Add ← {𝕨 + 𝕩}
-Pairs ← {𝕩 Add 1‿2}
-•Show Pairs 10‿20
-Pairs 10‿20‿30
+Distance ← {√ +´ ×˜ 𝕨 - 𝕩}
+FromHome ← {0‿0 Distance 𝕩}
+•Show FromHome 3‿4
+FromHome 3‿4‿12   # three numbers, and home has two

@@ -1,4 +1,5 @@
 // Which countries of South America have a border with each other.
+// (French Guiana is a part of France.)
 // Choose another layout: neato puts each country near its neighbours, and with
 // `splines` no line runs through a box.
 graph {

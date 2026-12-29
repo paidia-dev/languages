@@ -1,4 +1,5 @@
+# How many degrees lie between the coldest day and the warmest?
 # Your code: Check runs the exercise's tests on it.
-Total ← /+
+Span ← -⊃/↧/↥
 
-Total 1_2_3
+Span 9_12_17_14_6

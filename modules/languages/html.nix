@@ -76,12 +76,16 @@ let
       ];
       examples = [
         {
-          name = "A button";
-          file = "button";
+          name = "A house by day and by night";
+          file = "night";
         }
         {
-          name = "A card";
-          file = "card";
+          name = "A card that turns over";
+          file = "flip";
+        }
+        {
+          name = "A button";
+          file = "button";
         }
         {
           name = "A stylesheet beside the page";
@@ -89,8 +93,8 @@ let
           files."letter.css" = "letter.css";
         }
         {
-          name = "An animation";
-          file = "animation";
+          name = "A boat on the sea";
+          file = "sea";
         }
         {
           name = "A page that follows its width";
@@ -117,7 +121,11 @@ let
       outputs = [ page ];
       examples = [
         {
-          name = "A card";
+          name = "Three planets from a list";
+          file = "planets";
+        }
+        {
+          name = "A card that leans";
           file = "card";
           files."index.html" = "card.html";
         }

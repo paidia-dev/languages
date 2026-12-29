@@ -115,21 +115,24 @@ let
         inherit outputs;
         examples = [
           {
+            name = "Tiles that join up";
+            path = "examples/tiles.logo";
+          }
+          {
+            name = "A sunflower";
+            path = "examples/sunflower.logo";
+          }
+          {
             name = "A tree";
             path = "examples/tree.logo";
           }
           {
-            name = "A spiral of squares";
-            path = "examples/spiral.logo";
-            expected = "examples/spiral.expected";
+            name = "A snowflake from a word";
+            path = "examples/snowflake.logo";
+            expected = "examples/snowflake.expected";
           }
           {
-            name = "Words and lists";
-            path = "examples/words.logo";
-            expected = "examples/words.expected";
-          }
-          {
-            name = "Steering by input";
+            name = "A treasure map, from input";
             path = "examples/input.logo";
             expected = "examples/input.expected";
             stdin = "examples/input.stdin";

@@ -1,0 +1,7 @@
+# Vanilla, cloves, ginger and chillies share one ring with the same
+# two groups on it. Only the tail decides what you taste.
+# find: COc1ccccc1O the ring they share
+O=Cc1ccc(O)c(OC)c1                          Vanillin, in vanilla
+C=CCc1ccc(O)c(OC)c1                         Eugenol, in cloves
+CCCCC[C@H](O)CC(=O)CCc1ccc(O)c(OC)c1        Gingerol, in ginger
+CC(C)/C=C/CCCCC(=O)NCc1ccc(O)c(OC)c1        Capsaicin, in chillies

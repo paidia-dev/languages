@@ -1,0 +1,59 @@
+<!-- A card to learn words with. Press it, and it turns over:
+     the <summary> opens its <details>, and `[open]` turns the card. -->
+<details class="card">
+  <summary>
+    <span class="front">la luciole<small>French</small></span>
+    <span class="back">the firefly<small>English</small></span>
+  </summary>
+</details>
+
+<style>
+  .card {
+    width: 15rem;
+    margin: 1.5rem auto;
+    perspective: 50rem;
+  }
+
+  summary {
+    display: grid;
+    height: 9rem;
+    list-style: none;
+    cursor: pointer;
+    transform-style: preserve-3d;
+    transition: rotate 0.7s;
+  }
+
+  .card[open] summary {
+    rotate: y 180deg;
+  }
+
+  /* Both sides lie in the same place, and each hides its back. */
+  span {
+    grid-area: 1 / 1;
+    display: grid;
+    place-content: center;
+    border-radius: 1rem;
+    backface-visibility: hidden;
+    background: #264653;
+    color: #fefae0;
+    font: 1.6rem Georgia, serif;
+    text-align: center;
+  }
+
+  .back {
+    rotate: y 180deg;
+    background: #e9c46a;
+    color: #264653;
+  }
+
+  small {
+    font-size: 0.9rem;
+  }
+
+  /* For a reader who asked their system for less motion. */
+  @media (prefers-reduced-motion: reduce) {
+    summary {
+      transition: none;
+    }
+  }
+</style>

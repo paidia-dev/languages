@@ -1,0 +1,16 @@
+A directed graph with 11 nodes and 10 edges.
+needles: {Has it needles?|{<yes>yes|<no>no}}
+bundles: {Do they grow in bundles?|{<yes>yes|<no>no}}
+lobes: {Is its edge deeply cut?|{<yes>yes|<no>no}}
+points: {Has it sharp points?|{<yes>yes|<no>no}}
+heart: {Is it like a heart?|{<yes>yes|<no>no}}
+needles -> bundles
+needles -> lobes
+bundles -> pine
+bundles -> spruce
+lobes -> points
+lobes -> heart
+points -> maple
+points -> oak
+heart -> lime
+heart -> beech

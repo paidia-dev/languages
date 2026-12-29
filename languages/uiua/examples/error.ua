@@ -1,5 +1,5 @@
-Mean ← ÷⊃⧻/+
-Mean 3_1_4_1_5
+# A bill: three prices, three amounts, and the sum of the products
+/+× 2.50_4_1.20 2_1_3
 
-# Three numbers and two do not add up: the shapes differ.
-+ 1_2_3 10_20
+# One amount was forgotten, so the shapes differ.
+/+× 2.50_4_1.20 2_1

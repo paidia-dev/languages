@@ -1,0 +1,9 @@
+This is the circuit of one run.
+A circuit of 2 qubits.
+H on qubit 0
+X on qubit 1, controlled by qubit 0
+measure qubit 1
+H on qubit 0
+reset qubit 1
+measure qubit 0
+reset qubit 0

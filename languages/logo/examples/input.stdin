@@ -1,2 +1,4 @@
-forward 100
-right 90 forward 50
+left 60 forward 220
+right 130 forward 180
+right 60 forward 260
+right 90 forward 150

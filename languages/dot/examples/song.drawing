@@ -1,0 +1,14 @@
+A directed graph with 6 nodes and 5 edges.
+In the studio: microphone, file
+In your phone: converter, speaker
+singer: A singer
+microphone: Microphone
+file: Sound file
+converter: Converter
+speaker: Loudspeaker
+ear: Your ear
+singer -> microphone: waves in the air
+microphone -> file: many numbers
+file -> converter: radio
+converter -> speaker: a current
+speaker -> ear: waves in the air

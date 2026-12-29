@@ -233,17 +233,21 @@ let
         ];
         examples = [
           {
-            name = "Vectors and text";
-            path = "examples/hello.R";
-            expected = "examples/hello.expected";
+            name = "Clean hands: a figure from 1847";
+            path = "examples/hands.R";
           }
           {
-            name = "A data frame, a linear model and its plot";
-            path = "examples/model.R";
-            expected = "examples/model.expected";
+            name = "Four tables with the same numbers";
+            path = "examples/anscombe.R";
+            expected = "examples/anscombe.expected";
           }
           {
-            name = "Random numbers and plots";
+            name = "Who was admitted? A paradox";
+            path = "examples/berkeley.R";
+            expected = "examples/berkeley.expected";
+          }
+          {
+            name = "The air on Mauna Loa";
             path = "examples/plots.R";
             expected = "examples/plots.expected";
           }
@@ -259,8 +263,8 @@ let
             expected = "examples/files.expected";
             files = [
               {
-                path = "scores.csv";
-                source = "examples/scores.csv";
+                path = "beans.csv";
+                source = "examples/beans.csv";
               }
             ];
           }

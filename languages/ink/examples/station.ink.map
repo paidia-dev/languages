@@ -1,0 +1,8 @@
+Start -> platform
+platform -> wait
+platform -> woman
+platform -> clock
+wait -> platform
+woman -> platform
+clock -> END
+110 words, 4 knots, 3 choices

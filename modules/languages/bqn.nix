@@ -142,9 +142,14 @@ let
         inherit outputs;
         examples = [
           {
-            name = "Primes and groups";
-            path = "examples/primes.bqn";
-            expected = "examples/primes.expected";
+            name = "The pattern on a snail's shell";
+            path = "examples/shell.bqn";
+            expected = "examples/shell.expected";
+          }
+          {
+            name = "Rain between walls";
+            path = "examples/rain.bqn";
+            expected = "examples/rain.expected";
           }
           {
             name = "The Game of Life";

@@ -1,9 +1,0 @@
-# A line "# find:" marks a group in the molecules below it.
-# find: [CX3](=O)[OX2H] carboxylic acid
-CC(O)C(=O)O                   Lactic acid
-OC(=O)CC(O)(CC(=O)O)C(=O)O    Citric acid
-
-# find: c[OX2H] phenol
-COc1cc(C=O)ccc1O              Vanillin
-CC(C)c1ccc(C)cc1O             Thymol
-CC(C)C1CCC(C)CC1O             Menthol

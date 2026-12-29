@@ -1,0 +1,24 @@
+# How does a fridge make cold? It does not. It carries heat out:
+# the same gas goes round and round.
+style.fill: "#fffaf0"
+grid-columns: 2
+grid-gap: 110
+
+cold: "IN THE FRIDGE\nThe liquid boils\nand takes heat\nfrom your milk."
+pump: "THE PUMP\nIt hums, and\npresses the gas\ntill it is hot."
+valve: "THE VALVE\nThe liquid spreads\nand gets icy cold."
+warm: "BEHIND THE FRIDGE\nThe gas turns liquid\nand gives its heat\nto your kitchen."
+
+cold -> pump: cold gas {class: cool}
+pump -> warm: hot gas {class: hot}
+warm -> valve: warm liquid {class: hot}
+valve -> cold: cold liquid {class: cool}
+
+cold.class: blue
+warm.class: red
+classes: {
+  blue.style: {fill: "#bfdbfe"; stroke: "#1d4ed8"; border-radius: 12}
+  red.style: {fill: "#fecaca"; stroke: "#b91c1c"; border-radius: 12}
+  cool.style: {stroke: "#1d4ed8"; stroke-width: 4; animated: true}
+  hot.style: {stroke: "#b91c1c"; stroke-width: 4; animated: true}
+}

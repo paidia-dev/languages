@@ -1,0 +1,20 @@
+// Can you walk over all seven bridges of Königsberg, each one once?
+// Euler, 1736: only if at most two places have an odd number of them.
+graph {
+  layout=neato
+  node [shape=circle, style=filled, fillcolor="#fff3bf", width=1.1]
+  edge [penwidth=4, color="#9c6644", len=2]
+
+  north  [label="north\n3"]
+  south  [label="south\n3"]
+  island [label="island\n5"]
+  east   [label="east\n3"]
+
+  island -- north
+  island -- north
+  island -- south
+  island -- south
+  island -- east
+  east -- north
+  east -- south
+}

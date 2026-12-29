@@ -1,0 +1,44 @@
+Step 1 of 6
+A diagram with 4 shapes and 0 connections.
+river: All wait on this side
+river.here: wolf
+goat
+cabbage
+river.water
+river.there
+Step 2 of 6: 1
+A diagram with 4 shapes and 0 connections.
+river: The goat goes first
+river.here: wolf
+cabbage
+river.water
+river.there: goat
+Step 3 of 6: 2
+A diagram with 4 shapes and 0 connections.
+river: Then the wolf
+river.here: cabbage
+river.water
+river.there: goat
+wolf
+Step 4 of 6: 3
+A diagram with 4 shapes and 0 connections.
+river: And the goat comes back!
+river.here: goat
+cabbage
+river.water
+river.there: wolf
+Step 5 of 6: 4
+A diagram with 4 shapes and 0 connections.
+river: The cabbage crosses
+river.here: goat
+river.water
+river.there: wolf
+cabbage
+Step 6 of 6: 5
+A diagram with 4 shapes and 0 connections.
+river: And the goat again
+river.here
+river.water
+river.there: wolf
+cabbage
+goat

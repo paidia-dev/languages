@@ -242,7 +242,9 @@ let
           }
         ];
         examples = [
-          (example "Ode to Joy" "ode-to-joy" { })
+          (example "In the Hall of the Mountain King" "king" { })
+          (example "Greensleeves, with its words" "greensleeves" { })
+          (example "Rain on the window: a loop" "loop" { })
           (example "Four chords" "chords" { })
           (example "A riff with drums" "riff" { })
           (example "A round for two" "round" { })

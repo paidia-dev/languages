@@ -1,0 +1,24 @@
+// Which tree is this leaf from? Begin at the top and answer.
+// A record has fields: each edge begins at the field that it names.
+digraph {
+  node [shape=record, style=rounded, height=0.3]
+  edge [arrowsize=0.7]
+
+  needles [label="{Has it needles?|{<yes>yes|<no>no}}"]
+  bundles [label="{Do they grow in bundles?|{<yes>yes|<no>no}}"]
+  lobes   [label="{Is its edge deeply cut?|{<yes>yes|<no>no}}"]
+  points  [label="{Has it sharp points?|{<yes>yes|<no>no}}"]
+  heart   [label="{Is it like a heart?|{<yes>yes|<no>no}}"]
+
+  node [shape=ellipse, style=filled]
+  needles:yes -> bundles
+  needles:no -> lobes
+  bundles:yes -> pine
+  bundles:no -> spruce
+  lobes:yes -> points
+  lobes:no -> heart
+  points:yes -> maple
+  points:no -> oak
+  heart:yes -> lime
+  heart:no -> beech
+}

@@ -1,9 +1,8 @@
-[1] 5
-[1]  1 NA  3
 Warning message:
 NAs introduced by coercion 
-[1] "not an even number: 7"
-Error in half(3) : not an even number: 3
+[1] 12.5   NA  4.0
+[1] "no number at place 2"
+Error in total(prices) : no number at place 2
 Execution halted
-9:1 warning: NAs introduced by coercion
-2:3 error: Error in half(3) : not an even number: 3
+3:1 warning: NAs introduced by coercion
+7:3 error: Error in total(prices) : no number at place 2

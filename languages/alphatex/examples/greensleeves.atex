@@ -1,0 +1,15 @@
+// A tune of England that is more than 400 years old. A note is
+// fret.string.length: 1.2.4 is the first fret of the second
+// string, as long as a quarter. {d} makes it half as long again.
+\title "Greensleeves"
+\subtitle "England, about 1580"
+\tempo 100
+\track "Guitar"
+\instrument "Acoustic Guitar Nylon"
+\lyrics "A- las, my love, you + do me wrong, to + cast me off + dis- cour- teous- ly, for I have lov- ed + you so long, + de- light- ing + in your + com- pa- ny."
+\ts (6 8)
+\ac 2.3.8 |
+1.2.4 3.2.8 0.1.8 {d} 1.1.16 0.1.8 | 3.2.4 0.2.8 0.3.8 {d} 2.3.16 0.2.8 |
+1.2.4 2.3.8 2.3.8 {d} 1.3.16 2.3.8 | 0.2.4 1.3.8 2.4.4 2.3.8 |
+1.2.4 3.2.8 0.1.8 {d} 1.1.16 0.1.8 | 3.2.4 0.2.8 0.3.8 {d} 2.3.16 0.2.8 |
+1.2.8 {d} 0.2.16 2.3.8 1.3.8 {d} 4.4.16 1.3.8 | 2.3.4 2.3.8 2.3.4 {d}

@@ -93,30 +93,30 @@ let
 
   examples = [
     {
-      name = "A web shop";
-      file = "shop";
+      name = "How a fridge makes cold";
+      file = "fridge";
     }
     {
-      name = "Logging in";
-      file = "login";
+      name = "A secret agreed in the open";
+      file = "secret";
     }
     {
-      name = "Tables of a library";
-      file = "library";
+      name = "The tables of a museum";
+      file = "museum";
       files = [
         {
-          path = "books.d2";
-          source = "examples/books.d2";
+          path = "works.d2";
+          source = "examples/works.d2";
         }
       ];
     }
     {
-      name = "Bubble sort, step by step";
-      file = "bubblesort";
+      name = "Wolf, goat and cabbage, step by step";
+      file = "river";
     }
     {
-      name = "Text, formula and code";
-      file = "circle";
+      name = "Why the sky is blue: text, formula, code";
+      file = "sky";
     }
     {
       name = "Mistakes";

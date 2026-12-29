@@ -125,13 +125,21 @@ let
         ];
         examples = [
           {
-            name = "Glyphs";
-            path = "examples/glyphs.ua";
-            expected = "examples/glyphs.expected";
+            name = "A stained glass window";
+            path = "examples/window.ua";
           }
           {
-            name = "A picture";
+            name = "Two stones in a pond";
+            path = "examples/ripples.ua";
+          }
+          {
+            name = "The Mandelbrot set";
             path = "examples/picture.ua";
+          }
+          {
+            name = "A hundred lockers";
+            path = "examples/lockers.ua";
+            expected = "examples/lockers.expected";
           }
           {
             name = "Input and arguments";

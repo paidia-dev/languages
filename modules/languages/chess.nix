@@ -182,7 +182,7 @@ let
             file = "arrows.pgn";
           }
           {
-            name = "A position";
+            name = "Mate in two, White to move";
             file = "position.fen";
           }
           {

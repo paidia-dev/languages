@@ -83,7 +83,7 @@ for (const example of manifest.examples.filter((e) => e.status !== "error")) {
 {
   const { uri, diagnostics } = await open(await read("error.typ"));
   const text = (await read("error.typ")).split("\n");
-  const line = text.findIndex((l) => l.includes('1 + "two"'));
+  const line = text.findIndex((l) => l.includes("2 * price + 3"));
   const result = await produce(uri, "run");
   expect(
     "error.typ: an error at its line",
@@ -149,7 +149,7 @@ for (const example of manifest.examples.filter((e) => e.status !== "error")) {
   const title = /^<svg [^>]*><title>([^<]*)<\/title>/.exec(page ?? "")?.[1] ?? "";
   expect(
     "a page is named by its first words",
-    title.startsWith("1. Typst in the browser Typst is a markup language for documents."),
+    title.startsWith("A nosebleed: what to do Most stop by themselves"),
     () => title,
   );
 }

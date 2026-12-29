@@ -1,8 +1,14 @@
-; readlist and readword read the lines of the input. Here each is a move.
+; Where do these steps lead? Each line of the input is one.
+setbackground "#f4e4c1 setpencolor "sienna setpensize 4 hideturtle
+make "steps 0
 make "line readlist
 until [emptyp :line] [
-  print sentence "> :line
   run :line
+  make "steps :steps + 1
   make "line readlist
 ]
-(print [The turtle is at] pos)
+setpencolor "crimson setpensize 14 right 45
+repeat 4 [forward 18 back 18 right 90]
+penup
+(print :steps [moves. The treasure is] round 
+  sqrt xcor * xcor + ycor * ycor [paces from where you stood.])

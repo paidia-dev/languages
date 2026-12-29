@@ -1,0 +1,20 @@
+# A wolf, a goat and a cabbage must cross. The boat takes one of
+# them, and alone the wolf eats the goat, or the goat the cabbage.
+# Each step keeps what the one before has, but for its changes.
+river: "All wait on this side" {
+  grid-columns: 3
+  grid-gap: 0
+  here: "wolf\ngoat\ncabbage" {style.fill: "#bbf7d0"}
+  water: "" {style.fill: "#93c5fd"}
+  there: "" {style.fill: "#bbf7d0"}
+  *.width: 150
+  *.height: 130
+}
+
+steps: {
+  1: {river: "The goat goes first" {here: "wolf\ncabbage"; there: "goat"}}
+  2: {river: "Then the wolf" {here: "cabbage"; there: "goat\nwolf"}}
+  3: {river: "And the goat comes back!" {here: "goat\ncabbage"; there: "wolf"}}
+  4: {river: "The cabbage crosses" {here: "goat"; there: "wolf\ncabbage"}}
+  5: {river: "And the goat again" {here: ""; there: "wolf\ncabbage\ngoat"}}
+}

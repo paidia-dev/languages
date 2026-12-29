@@ -1,0 +1,16 @@
+A diagram with 3 shapes and 2 connections.
+artists (sql-table)
+  id int primary-key
+  name text
+  born year
+works (sql-table)
+  id int primary-key
+  title text
+  artist int foreign-key
+  room text
+loans (sql-table)
+  work int foreign-key
+  to the museum that has it now
+  back date
+works -> artists
+loans -> works

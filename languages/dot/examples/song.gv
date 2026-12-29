@@ -1,0 +1,32 @@
+// How does a song reach your ear? It changes its form at each step.
+// A subgraph whose name begins with "cluster" gets a frame.
+digraph {
+  ranksep=0.3
+  node [shape=box, style="rounded,filled", fillcolor=white]
+  edge [fontsize=11]
+
+  singer [label="A singer"]
+  subgraph cluster_studio {
+    labeljust=l
+    label="In the studio"
+    style=filled
+    color="#ffe5b4"
+    microphone [label="Microphone"]
+    file [label="Sound file", shape=cylinder]
+  }
+  subgraph cluster_phone {
+    labeljust=l
+    label="In your phone"
+    style=filled
+    color="#cfe8ff"
+    converter [label="Converter"]
+    speaker [label="Loudspeaker"]
+  }
+  ear [label="Your ear"]
+
+  singer -> microphone [label=" waves in the air"]
+  microphone -> file [label=" many numbers"]
+  file -> converter [label=" radio"]
+  converter -> speaker [label=" a current"]
+  speaker -> ear [label=" waves in the air"]
+}
