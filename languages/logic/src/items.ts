@@ -2,7 +2,15 @@
 import type { Item, Range, Tree } from "@paidia/protocol";
 import type { Diagnostic } from "@paidia/worker";
 import { type Doc, rangeOf } from "./document.ts";
-import { attempt, callText, Failure, type Kripke, type Structure, withFont } from "./wasm.ts";
+import {
+  attempt,
+  callText,
+  descriptionOf,
+  Failure,
+  type Kripke,
+  type Structure,
+  withFont,
+} from "./wasm.ts";
 
 export const KIND = {
   text: "text/plain",
@@ -57,9 +65,11 @@ export const exported = (
     ];
   });
 
+/** A drawing. Its description repeats it in words, so it is the item's `text`, which a screen reader gets. */
 export const svg = (data: string, id?: string): Item => ({
   kind: KIND.svg,
   data: withFont(data),
+  text: descriptionOf(data),
   ...(id ? { id, op: "replace" } : {}),
 });
 
@@ -115,10 +125,15 @@ export function diagnosticsOf(failure: Failure, doc: Doc): Item[] {
   return [{ kind: KIND.diagnostics, data: [diagnosticOf(failure, doc)] }];
 }
 
-/** A Kripke model as a graph (an arrow from a world to a world it sees) and a table. */
-export function kripkeItems(model: Kripke): Item[] {
+/**
+ * A Kripke model as a graph, below what the graph does not say. A description of deduxit's is the meaning of an
+ * arrow, a line for each world, and what the model shows; the worlds are the graph.
+ */
+export function kripkeItems(model: Kripke, description: string): Item[] {
+  const lines = description.split("\n");
+  const said = lines.filter((_, i) => i === 0 || i === lines.length - 1).join("\n");
   const label = (i: number, atoms: string[]) =>
-    `w${i}${i === model.world ? " (the model's world)" : ""}: ${atoms.length ? atoms.join(", ") : "nothing"}`;
+    `w${i}${i === model.world ? ", the model's world," : ""} forces ${atoms.join(", ") || "nothing"}`;
   const nodes = model.worlds.map((w, i) => ({
     id: `w${i}`,
     label: label(i, w.atoms),
@@ -128,15 +143,8 @@ export function kripkeItems(model: Kripke): Item[] {
     (w.arrows ?? []).map((to) => ({ from: `w${i}`, to: `w${to}` })),
   );
   return [
+    ...(said ? [text(said)] : []),
     { kind: KIND.graph, data: { nodes, edges, layout: "layered" } },
-    table(
-      ["world", "forces", "sees"],
-      model.worlds.map((w, i) => [
-        `w${i}${i === model.world ? " *" : ""}`,
-        w.atoms.join(", "),
-        (w.arrows ?? []).map((a) => `w${a}`).join(", "),
-      ]),
-    ),
   ];
 }
 

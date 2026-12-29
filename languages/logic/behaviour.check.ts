@@ -49,7 +49,7 @@ const KIND = "application/vnd.playground.";
 const SVG = "image/svg+xml";
 const PEIRCE = "((a -> b) -> a) -> a";
 const FOUR = "[]p -> [][]p";
-const REFUTED = [`${KIND}graph+json`, `${KIND}table+json`];
+const REFUTED = [`${KIND}graph+json`];
 
 /** What a text gives: a pragma, the text, the output, then a part of what is shown and the kinds among its items. */
 const OUTPUTS: [PackageClient, string, string, string, string, string[]?][] = [
@@ -57,7 +57,15 @@ const OUTPUTS: [PackageClient, string, string, string, string, string[]?][] = [
   [logic, "", "a -> b, b -> c |- a -> c", "countermodel", "no countermodel"],
   [logic, "", PEIRCE, "run", "valid in classical logic"],
   [logic, "intuitionistic", PEIRCE, "run", "not valid in intuitionistic logic"],
-  [logic, "intuitionistic", PEIRCE, "countermodel", "", REFUTED],
+  // The worlds are the graph's, not its words'.
+  [
+    logic,
+    "intuitionistic",
+    PEIRCE,
+    "countermodel",
+    "the world below forces.\nWorld 0 forces each formula left of",
+    REFUTED,
+  ],
   [logic, "intuitionistic", PEIRCE, "proof", "no proof"],
   [logic, "minimal first-order", PEIRCE, "run", "not valid in minimal logic"],
   [
@@ -79,9 +87,9 @@ const OUTPUTS: [PackageClient, string, string, string, string, string[]?][] = [
   [linear, "lambek", "c / b, a, a \\ b |- c", "run", "provable in the Lambek"],
   [linear, "lambek", "a, b |- b * a", "run", "unprovable in the Lambek"],
   [linear, "intuitionistic", "A -o B, A |- B", "term", "f x"],
-  [linear, "", "A * B |- B * A", "net", "", [SVG]],
+  [linear, "", "A * B |- B * A", "net", "An axiom link joins", [SVG]],
   [modal, "", FOUR, "run", "not valid in K"],
-  [modal, "", FOUR, "countermodel", "", REFUTED],
+  [modal, "", FOUR, "countermodel", "At world 0 every formula left of", REFUTED],
   [modal, "S4", FOUR, "run", "valid in S4"],
   [modal, "S4", FOUR, "proof", "", [`${KIND}tree+json`]],
   // A system by its axioms.
@@ -89,7 +97,7 @@ const OUTPUTS: [PackageClient, string, string, string, string, string[]?][] = [
   [lambda, "", "\\x:a. \\y:b. x", "run", "a → (b → a)"],
   [lambda, "", "a -> b -> a", "run", "λx. λy. x"],
   [lambda, "", PEIRCE, "run", "empty"],
-  [lambda, "", PEIRCE, "countermodel", "", [`${KIND}graph+json`]],
+  [lambda, "", PEIRCE, "countermodel", "World 0 does not force the type", REFUTED],
   [lambda, "untyped", "(\\x. x) (\\y. y)", "run", "normal form: λy. y"],
   [lambda, "untyped", "(\\x. \\y. x) (\\z. z) (\\w. w)", "steps", "→ λz. z"],
   [calculus, "", PEIRCE, "run", "derivable in NK"],
@@ -106,7 +114,8 @@ for (const [pkg, fragment, text, output, says, kinds = []] of OUTPUTS) {
   const drawn = got.items
     .filter((item) => item.kind === SVG)
     .every(
-      ({ data }) =>
+      ({ data, text }) =>
+        Boolean(text) &&
         !/(fill|stroke)="(black|#)/.test(String(data)) &&
         /@font-face\{font-family:"Euler Math";src:url\(data:font\/woff2/.test(String(data)),
     );

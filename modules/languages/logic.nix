@@ -95,15 +95,14 @@ let
     trigger = "run";
     carries = [ "tree" ];
   };
-  countermodel = output {
-    id = "countermodel";
-    title = "Countermodel";
-    trigger = "run";
-    carries = [
-      "graph"
-      "table"
-    ];
-  };
+  countermodel =
+    carries:
+    output {
+      id = "countermodel";
+      title = "Countermodel";
+      trigger = "run";
+      inherit carries;
+    };
   steps = output {
     id = "steps";
     title = "Step by step";
@@ -132,7 +131,11 @@ let
       outputs = [
         run
         proof
-        countermodel
+        # A Kripke model, or for a first-order sequent a finite structure.
+        (countermodel [
+          "graph"
+          "table"
+        ])
         steps
         (output {
           id = "table";
@@ -241,7 +244,7 @@ let
       outputs = [
         run
         proof
-        countermodel
+        (countermodel [ "graph" ])
         drawing
         export
       ];
@@ -276,7 +279,7 @@ let
       fragment = "system-f";
       outputs = [
         (run // { title = "Result"; })
-        countermodel
+        (countermodel [ "graph" ])
         (output {
           id = "steps";
           title = "Reduction";

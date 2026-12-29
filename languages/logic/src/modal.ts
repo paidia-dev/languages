@@ -10,7 +10,6 @@
  *
  * deduxit's modal suite has no step-by-step session, so there is no `steps`.
  */
-import type { Item } from "@paidia/protocol";
 import type { Doc } from "./document.ts";
 import { inferencesOf, treeOf } from "./derivation.ts";
 import { modalLogic as vocabulary } from "./fragments.ts";
@@ -110,13 +109,11 @@ async function countermodel({ doc, fragment }: Context): Promise<Produced> {
   if (outcome instanceof Failure) return { status: "error", items: diagnosticsOf(outcome, doc) };
   if (outcome.verdict !== "not_valid" || !outcome.countermodel)
     return { status: "ok", items: [text(`no countermodel: ${verdictLine(outcome, fragment)}`)] };
-  const items: Item[] = [];
   const drawn = attempt(() =>
     callText(() => deduxit.modal_draw(JSON.stringify(outcome), SETTINGS)),
   );
-  if (!(drawn instanceof Failure)) items.push(text(descriptionOf(drawn)));
-  items.push(...kripkeItems(outcome.countermodel.model));
-  return { status: "ok", items };
+  const description = drawn instanceof Failure ? "" : descriptionOf(drawn);
+  return { status: "ok", items: kripkeItems(outcome.countermodel.model, description) };
 }
 
 function drawing({ doc, fragment }: Context): Produced {

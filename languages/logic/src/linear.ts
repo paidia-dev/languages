@@ -301,7 +301,7 @@ function net({ doc, fragment }: Context): Produced {
   const drawn = attempt(() => callText(() => deduxit.draw_net(found.session, SETTINGS)));
   if (drawn instanceof Failure)
     return { status: "ok", items: [text(`no proof net: ${drawn.message}`)] };
-  return { status: "ok", items: [text(descriptionOf(drawn)), svg(drawn)] };
+  return { status: "ok", items: [svg(drawn)] };
 }
 
 function lambdaTerm({ doc, fragment }: Context): Produced {

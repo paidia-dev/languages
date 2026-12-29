@@ -369,7 +369,7 @@ function fitch(context: Context): Produced {
   const drawn = attempt(() => callText(() => deduxit.rules_draw(found.session, FITCH)));
   if (drawn instanceof Failure)
     return { status: "ok", items: [text(`no Fitch proof: ${drawn.message}`)] };
-  return { status: "ok", items: [text(descriptionOf(drawn)), svg(drawn)] };
+  return { status: "ok", items: [svg(drawn)] };
 }
 
 function exports(context: Context): Produced {

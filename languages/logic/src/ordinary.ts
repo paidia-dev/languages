@@ -281,8 +281,8 @@ async function countermodel({ doc, fragment }: Context): Promise<Produced> {
     const drawing = attempt(() =>
       deduxit.ordinary_model_drawing(JSON.stringify(outcome), SETTINGS),
     );
-    if (!(drawing instanceof Failure)) items.push(text(descriptionOf(drawing)));
-    items.push(...kripkeItems(outcome.countermodel.model));
+    const description = drawing instanceof Failure ? "" : descriptionOf(drawing);
+    items.push(...kripkeItems(outcome.countermodel.model, description));
   } else if (outcome.structure) {
     items.push(
       text(`a finite structure of ${outcome.structure.structure.size} elements refutes it`),

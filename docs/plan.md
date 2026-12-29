@@ -6067,6 +6067,10 @@ after it, the quickest of 40 answers), `rocq-server-examples` and `rocq-examples
   search: deduxit has none for them.
 - **The truth table and the tableau stay for the other logics,** and say first that they judge classically and what
   Run judges. A teacher compares the two, as in `a ∨ ¬a`; a refusal would take that away.
+- **A drawing stands alone.** deduxit describes each of its drawings, line by line. A proof net and a Fitch proof had that
+  above them, though it only repeats them. Since 2026-12-29 it is the `text` of every drawing, which a screen reader reads
+  from the framework's version after 1.2.0 on (its D185). A countermodel is a graph with the two sentences that the graph
+  does not say: what an arrow means, and what the model refutes. The worlds in words and in a table are gone.
 - **An exported file is whole**, with its imports, under a line that names it. A Rocq file that needs a library beside
   Rocq's own names it. `checks.logic-rocq` compiles them in the Rocq package, with NanoYalla and rocq-deduxit
   added for the check only: neither is shipped.

@@ -309,7 +309,10 @@ async function countermodel({ doc, fragment }: Context): Promise<Produced> {
         ),
       ],
     };
-  return { status: "ok", items: kripkeItems(found.countermodel.model) };
+  const { model } = found.countermodel;
+  const meaning = `An arrow points from a world to a world above it, which forces everything the world below forces.
+World ${model.world} does not force the type, so no term has it.`;
+  return { status: "ok", items: kripkeItems(model, meaning) };
 }
 
 export const lambda: Suite = {
