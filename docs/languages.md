@@ -38,7 +38,7 @@ your own, see [nix.md](nix.md).
 - [Science and formulas](#science-and-formulas):
   [Formulas (LaTeX)](#latex-math), [Molecules (SMILES)](#smiles), [OpenQASM](#openqasm), [Q#](#qsharp)
 - [Data, rules and messages](#data-rules-and-messages):
-  [Cedar](#cedar), [GitHub Actions](#github-actions), [MessageFormat 2](#messageformat)
+  [Cedar](#cedar), [GitHub Actions](#github-actions), [MessageFormat 2](#messageformat), [SPARQL](#sparql)
 
 Then, for all languages: [input, files, sessions and tests](#input-files-sessions-and-tests), and
 [titles in the reader's language](#in-the-readers-language).
@@ -1463,6 +1463,28 @@ many languages. It is formatted for a language and for values, and a table shows
   around a value are left out. Markup such as `{#b}` is checked and not shown.
 - **Download:** 0.06 MB.
 
+<a id="sparql"></a>
+### SPARQL
+
+`sparql`, `rq` · Oxigraph 0.5.14
+
+Queries over a graph of facts, such as "Alan Turing's advisor is Alonzo Church", each a triple of RDF. Oxigraph answers
+them in the browser. A page without data has a small graph of logicians, their advisors and their universities.
+
+- **Editor:** the language server [qlue-ls](https://github.com/qlever-dev/qlue-ls): errors in the syntax; a prefix that
+  is not declared, with a quick fix; a selected variable that the pattern does not have; completion of the names in the
+  data that fit the pattern so far; on hover a name's triples; rename, references, folding and formatting.
+- **Outputs:** Answers, a table, or Yes or No for `ASK`; for `CONSTRUCT` and `DESCRIBE` the new graph as a drawing and
+  in Turtle; for an update the triples that it adds and removes. Data, the graph that is asked, drawn and as text.
+- **Files:** every file beside the query that ends in `.ttl`, `.nt`, `.nq`, `.trig`, `.rdf` or `.jsonld` is loaded, in
+  place of the logicians. An update changes the graph for its own run only.
+- **Tests:** a query with the right answers. The reader's may be written otherwise and name its variables otherwise.
+  The order counts if yours has `ORDER BY`. To find out answers that are only written down, change the data: begin your
+  query with the line `## name`, and then add updates, each under a line `## name` of its own.
+- **Limits:** no network, so no `SERVICE`, no `LOAD` and no public endpoint such as Wikidata's. The facts are taken as
+  they are written: nothing is concluded from a schema or an ontology. A drawing shows 60 names at most.
+- **Download:** 2.0 MB, 0.9 MB of it for the editor.
+
 ## Input, files, sessions and tests
 
 The examples are in Python. Each goes into a page as it stands, once the page
@@ -1629,6 +1651,7 @@ under Files works on one file. Lean and Rocq with MathComp need a server of your
 | [Scheme](#scheme) | yes | yes | | | yes | |
 | [Shell](#shell) | yes | yes | | yes | | |
 | [SMT-LIB](#smtlib) | | | | | | |
+| [SPARQL](#sparql) | | | | yes | yes | |
 | [SQL](#sql) | | | | | | |
 | [Standard ML](#sml) | | | | | | |
 | [Twelf](#twelf) | | | | | | |

@@ -124,6 +124,7 @@ in
         "logo"
         "chess"
         "cedar"
+        "sparql"
         "openqasm"
         "qsharp"
         "latex-math"

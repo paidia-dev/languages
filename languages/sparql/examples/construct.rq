@@ -1,0 +1,9 @@
+# A new graph from the old one: the students of a student.
+PREFIX ex: <http://example.org/>
+
+CONSTRUCT {
+  ?elder ex:grandstudent ?younger .
+}
+WHERE {
+  ?younger ex:advisor/ex:advisor ?elder .
+}

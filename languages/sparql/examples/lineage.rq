@@ -1,0 +1,10 @@
+# Everyone above Alan Turing: `+` follows the predicate once or more.
+PREFIX ex: <http://example.org/>
+PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+
+SELECT ?name ?born WHERE {
+  ex:turing ex:advisor+ ?ancestor .
+  ?ancestor foaf:name ?name ;
+    ex:born ?born .
+}
+ORDER BY DESC(?born)

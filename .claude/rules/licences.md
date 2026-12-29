@@ -71,6 +71,7 @@ A package carries the text of each licence of what it bundles, as a file beside 
 LGPL, MPL, EPL and EUPL it also says where the source is: `<name>.SOURCE.txt`, written by
 `modules/languages/_source.nix`. Helpers there gather the texts, and no module writes one by hand that a
 helper gives: `_musl.nix`, `_gmp.nix`, `_mini-lz4.nix` (in Emscripten's JavaScript), `_crates/notices.nix` (a Rust program's crates and Rust's standard library),
+`_crates/released.nix` (the same for a module that is fetched as its project built it),
 `_grammar-notice.nix` (a grammar of Shiki's), `_ocaml-licences.nix` and `_haskell-licences.nix` (what OCaml and
 GHC link) and `_cc/notices.py` (the notices inside source files). `checks.npm` fails without them: it looks for
 well-known libraries in each package's files (`npm/licences.ts`, `docs/npm.md`).

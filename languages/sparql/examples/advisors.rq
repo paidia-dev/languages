@@ -1,0 +1,11 @@
+# Who learned from whom? Each line of the pattern is a triple:
+# subject, predicate, object. A semicolon goes on with the same subject.
+PREFIX ex: <http://example.org/>
+PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+
+SELECT ?student ?advisor WHERE {
+  ?person foaf:name ?student ;
+    ex:advisor ?other .
+  ?other foaf:name ?advisor .
+}
+ORDER BY ?student

@@ -69,6 +69,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Molecules (SMILES) | L104 |
 | OpenQASM, Q# | L105 |
 | Cedar | L109 |
+| SPARQL | L108 |
 
 The partition for the inputs and the engine vocabulary are D70; the split itself is D72.
 
@@ -6734,6 +6735,32 @@ an exercise is tested.
 - **Left out:** resource estimates; layouts for machines of neutral atoms; projects of several files; a value for an
   OpenQASM `input`; steps that follow the editor's cursor.
 - **Sizes.** 1.8 MB to download and 8 MB as an npm package, each.
+
+### L108. SPARQL: queries over a graph beside them (2026-12-29)
+
+The package `sparql` answers a query over data in Turtle and the other forms of RDF. Oxigraph loads and answers, and the
+language server qlue-ls has the editor. Both are taken from npm as they are.
+
+- **The server's endpoint is Oxigraph.** qlue-ls knows no data itself: it asks an endpoint on the network which names fit
+  a place. In the worker the one address that it asks is answered by a second Oxigraph over the page's data, so the
+  server runs unmodified, completes the names of the page's own graph, and no request leaves the frame.
+- **Two workers,** as a query can run long and the editor must not wait for it. The module of Oxigraph is fetched once.
+- **A built-in graph** of logicians, since a query alone would have nothing to ask. A data file of the page replaces it.
+- **An update shows what it changed** and is forgotten after the run. Each run begins with the same data, so
+  what a page shows does not hang on what was run before.
+- **Exercises compare answers, not queries:** those of the author's query and the reader's, in any order unless the
+  author's has `ORDER BY`. Updates after it change the data, and both are asked again: a table of constants fails
+  there.
+- **Oxigraph's syntax errors** list every token that could follow. Only a whole sentence among them is kept; else the
+  message says where the query stops being readable, and qlue-ls says more in the editor. Oxigraph reads the letters of a
+  keyword before it compares them, so its place lies behind them: `problem` in `run.ts` counts back.
+- **A query with too many answers** ends Oxigraph's module, as its memory is full. The reader is told what to do, and
+  the worker then fails on purpose, so that the host starts a new one.
+- **Some 670 lines are ours** with their comments, without the checks: the data and their drawing (`data.ts`), the
+  outputs and the tests (`run.ts`) and the server's surroundings (`lsp.ts`). Oxigraph writes Turtle without prefixes,
+  so 25 lines write it here.
+- **Left out:** endpoints, `SERVICE` and `LOAD`, which need a network; reasoning, which Oxigraph has none of; qlue-ls's
+  action "Add rdfs:label", whose edit is broken.
 
 ### L109. Cedar: policies tried on requests (2026-12-29)
 

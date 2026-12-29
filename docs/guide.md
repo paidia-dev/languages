@@ -448,6 +448,10 @@ A server in TypeScript on a compiler or interpreter in JavaScript:
 - `html`, `css`: VS Code's two language services, with parse5, html-validate and css-tree; the browser draws the page.
   Two packages of one source, `languages/html/`
 
+A server in TypeScript on libraries in WebAssembly, as npm has them:
+
+- `sparql`: Oxigraph for the answers, and qlue-ls for the editor, which asks Oxigraph for the names in the data
+
 Routes of one language or two:
 
 - `scala`: a compiler built by Scala.js's WebAssembly backend (WasmGC, JSPI), the Scala 3 compiler and

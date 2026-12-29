@@ -90,6 +90,7 @@ const SERVER_REQUESTS: Record<string, string> = {
   rocq: "code-actions",
   rzk: "format",
   shell: "code-actions",
+  sparql: "format rename code-actions",
   bqn: "format",
   csharp: "format",
   smiles: "code-actions",

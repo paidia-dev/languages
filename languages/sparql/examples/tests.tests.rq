@@ -1,0 +1,9 @@
+## The students of Alonzo Church
+PREFIX ex: <http://example.org/>
+PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+SELECT ?name WHERE { [] ex:advisor/foaf:name "Alonzo Church" ; foaf:name ?name }
+
+## With one more student in the data
+PREFIX ex: <http://example.org/>
+PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+INSERT DATA { ex:rosser foaf:name "J. Barkley Rosser" ; ex:advisor ex:church }

@@ -1,0 +1,7 @@
+# One prefix is missing. The editor can declare it: it knows those of the data.
+PREFIX ex: <http://example.org/>
+
+SELECT ?name ?university WHERE {
+  ?person foaf:name ?name ;
+    ex:doctorate ?university .
+}

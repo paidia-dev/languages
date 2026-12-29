@@ -1,0 +1,43 @@
+# Logicians, their doctoral advisors and their universities.
+@prefix ex: <http://example.org/> .
+@prefix foaf: <http://xmlns.com/foaf/0.1/> .
+
+ex:moore a foaf:Person ;
+  foaf:name "E. H. Moore" ;
+  ex:born 1862 .
+
+ex:veblen a foaf:Person ;
+  foaf:name "Oswald Veblen" ;
+  ex:born 1880 ;
+  ex:advisor ex:moore ;
+  ex:doctorate ex:chicago .
+
+ex:church a foaf:Person ;
+  foaf:name "Alonzo Church" ;
+  ex:born 1903 ;
+  ex:advisor ex:veblen ;
+  ex:doctorate ex:princeton .
+
+ex:kleene a foaf:Person ;
+  foaf:name "Stephen Kleene" ;
+  ex:born 1909 ;
+  ex:advisor ex:church ;
+  ex:doctorate ex:princeton .
+
+ex:turing a foaf:Person ;
+  foaf:name "Alan Turing" ;
+  ex:born 1912 ;
+  ex:advisor ex:church ;
+  ex:doctorate ex:princeton .
+
+ex:scott a foaf:Person ;
+  foaf:name "Dana Scott" ;
+  ex:born 1932 ;
+  ex:advisor ex:church ;
+  ex:doctorate ex:princeton .
+
+ex:chicago a ex:University ;
+  foaf:name "University of Chicago" .
+
+ex:princeton a ex:University ;
+  foaf:name "Princeton University" .

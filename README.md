@@ -6,7 +6,7 @@
 </h1>
 
 Programming languages that run in your reader's browser, for playgrounds on any website: an editor that
-knows the language, a Run button, and outputs such as a program's text, a plot or a proof. There are 76,
+knows the language, a Run button, and outputs such as a program's text, a plot or a proof. There are 77,
 from Python and C to proof assistants and the board games chess and Go.
 
 Each is a package for [Paidia](https://github.com/paidia-dev/paidia), the framework that puts the
@@ -97,6 +97,7 @@ current Chrome, Edge, Firefox and Safari unless the last column says otherwise.
 | [Scheme](docs/languages.md#scheme) | `scheme` | Chibi, R7RS | 0.6 MB | |
 | [Shell](docs/languages.md#shell) | `shell` | Bashkit, in Bash's language | 3.4 MB | Not GNU Bash itself; no network |
 | [SMT-LIB](docs/languages.md#smtlib) | `smtlib` | Z3 | 3.8 MB | 20 seconds for each `check-sat` |
+| [SPARQL](docs/languages.md#sparql) | `sparql` | Oxigraph | 2.0 MB | Queries over a graph of facts; no endpoint on the network |
 | [SQL](docs/languages.md#sql) | `sql` | SQLite | 0.44 MB | Each run starts with a new database |
 | [Standard ML](docs/languages.md#sml) | `sml` | SOSML | 0.08 MB | 31-bit `int`; a part of the Basis library |
 | [Twelf](docs/languages.md#twelf) | `twelf` | Twelf | 0.8 MB | Check, not stepping |

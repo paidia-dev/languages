@@ -1,0 +1,8 @@
+# Find the names of all who wrote their thesis with Alonzo Church.
+PREFIX ex: <http://example.org/>
+PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+
+SELECT ?name WHERE {
+  ?person ex:advisor ex:church ;
+    foaf:name ?name .
+}
