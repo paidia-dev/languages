@@ -3,7 +3,7 @@
  * the document, and what its runtime prints before it stops a program that went wrong.
  */
 import type { Item, Range } from "@paidia/protocol";
-import type { Diagnostic } from "@paidia/worker";
+import type { ServerDiagnostic } from "@paidia/worker";
 import type { Ran } from "../cc/commands.ts";
 import { useInIr } from "../cc/listing.ts";
 import type { Source } from "../cc/source.ts";
@@ -23,8 +23,8 @@ export interface Message {
   /** Its name for a warning: `-Wfolding-exception`. */
   code?: string;
   range?: Range;
-  /** What Flang says to explain it, each with its line of the document. */
-  notes: { message: string; line?: number }[];
+  /** What Flang says to explain it, each with its place in the document. */
+  notes: { message: string; range?: Range }[];
   /** All of it as Flang prints it. */
   text: string;
 }
@@ -58,7 +58,9 @@ const at = (source: Source, file: string, line: number, column: number, length =
 export function messages(output: string, source: Source): Message[] {
   const all: Message[] = [];
   /** The place of the last message or note, which its underline makes as long as it is. */
-  let last: { file: string; line: number; column: number; of: Message; note: boolean } | undefined;
+  let last:
+    | { file: string; line: number; column: number; of: Message; at: { range?: Range } }
+    | undefined;
   for (const shown of output.split("\n")) {
     const line = shown.replace(COLOUR, "");
     if (line === "" || HEADING.test(line)) continue;
@@ -67,11 +69,11 @@ export function messages(output: string, source: Source): Message[] {
     const printed = `${shown.replace(ROOT, "$1")}\n`;
     const of = all.at(-1);
     if (row !== undefined && severity === undefined && of) {
-      const start = source.position(file, place.line, place.column);
+      const range = at(source, file, place.line, place.column);
       of.text += printed;
-      if (!words.startsWith(CONTEXT))
-        of.notes.push({ message: words, ...(start ? { line: start.line } : {}) });
-      last = { ...place, of, note: true };
+      const note = { message: words, ...(range ? { range } : {}) };
+      if (!words.startsWith(CONTEXT)) of.notes.push(note);
+      last = { ...place, of, at: note };
     } else if (row !== undefined) {
       const [, message = "", code] = /^(.*?)(?: \[(-W[^\]]+)\])?$/.exec(words) ?? [];
       const range = at(source, file, place.line, place.column);
@@ -84,12 +86,12 @@ export function messages(output: string, source: Source): Message[] {
         text: printed,
       };
       all.push(next);
-      last = { ...place, of: next, note: false };
+      last = { ...place, of: next, at: next };
     } else if (last && /^\s*\^+$/.test(line)) {
       last.of.text += printed;
       const length = line.trim().length;
       const range = at(source, last.file, last.line, last.column, length);
-      if (!last.note && range) last.of.range = range;
+      if (range) last.at.range = range;
       last = undefined;
     } else if (last) last.of.text += printed;
     else
@@ -173,23 +175,18 @@ const SEVERITY = { error: 1, warning: 2 } as const;
 const TOP = { line: 0, character: 0 };
 
 /**
- * The same for the editor. A note names its line by its text: the editor may count its lines from
- * after hidden ones. A message without a place in the document stands at its start. What the parser
- * expects at one place is one problem.
+ * The same for the editor, of the document `uri`. A message without a place there stands at its start. What
+ * the parser expects at one place is one problem.
  */
-export const diagnostics = (messages: Message[], source: Source): Diagnostic[] =>
+export const diagnostics = (messages: Message[], uri: string): ServerDiagnostic[] =>
   together(messages).map(({ severity, message, code, range, notes }) => ({
     range: range ?? { start: TOP, end: TOP },
     severity: SEVERITY[severity],
     source: "flang",
-    message: [
-      message,
-      ...notes.map(({ message, line }) =>
-        line === undefined || line === range?.start.line
-          ? message
-          : `${message}: ${source.line(line).trim()}`,
-      ),
-    ].join("\n"),
+    message: [message, ...notes.flatMap((n) => (n.range ? [] : [n.message]))].join("\n"),
+    relatedInformation: notes.flatMap(({ message, range }) =>
+      range ? [{ location: { uri, range }, message }] : [],
+    ),
     ...(code === undefined ? {} : { code }),
   }));
 

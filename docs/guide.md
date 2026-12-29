@@ -205,6 +205,13 @@ The kit asks one hover and one completion, and of an output only that it answers
 - An output's text, a hover from a second source, or what a completion puts in is asked in the language's own check, or by
   a row of `languages/answers.check.ts`.
 
+### A message with two places
+
+Where a tool says of a mistake what stands elsewhere, such as the first of two declarations, the editor's diagnostic has that
+place as LSP's `relatedInformation` (the framework's D267), with the tool's words for it, and the message leaves it out. A
+place in a file that the reader cannot open has the URI `playground://outside/<file>`: the page shows the file's name and the
+line. Without a file it shows the words alone. A run's own text stays as the tool wrote it.
+
 ### Files beside the code
 
 A language whose runs read the files, and whose editor marks no code as wrong for using one, says `readsFiles: true` in

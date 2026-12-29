@@ -3,7 +3,7 @@
  * notes, and the calls that lead there where an error is in the library.
  */
 import type { Item, Range } from "@paidia/protocol";
-import type { Diagnostic } from "@paidia/worker";
+import type { ServerDiagnostic } from "@paidia/worker";
 import type { Ran } from "../cc/commands.ts";
 import { shownName } from "./places.ts";
 import { MAIN, type Source } from "./source.ts";
@@ -19,8 +19,8 @@ export interface Message {
   /** Zig's words. */
   message: string;
   range?: Range;
-  /** What Zig says to explain it. */
-  notes: string[];
+  /** What Zig says to explain it: at a place in the document, or with the place in its words. */
+  notes: { message: string; range?: Range }[];
   /** All of it as Zig prints it, with the reader's places. */
   text: string;
 }
@@ -52,7 +52,7 @@ export function messages(output: string, source: Source): Message[] {
   /** Goes on with the words of an error or a note. */
   let words: ((more: string) => void) | undefined;
   /** What the next underline measures. */
-  let underlined: { of: Message; line: number } | undefined;
+  let underlined: { of: { range?: Range }; line: number } | undefined;
   /** The references that are shown wait for the first one. */
   let heading: string | undefined;
   const lines = output.split("\n");
@@ -65,11 +65,14 @@ export function messages(output: string, source: Source): Message[] {
       const text = `${row === undefined ? shown : shown.replace(`${path}:${row}:${column}`, place)}\n`;
       if (kind === "note" && last) {
         last.text += text;
-        const note = last.notes.push(path === "" ? said : `${said} (${place})`) - 1;
+        const range = path === MAIN ? source.range(Number(row), Number(column), 1) : undefined;
+        const message = range || path === "" ? said : `${said} (${place})`;
+        const note = { message, ...(range ? { range } : {}) };
+        last.notes.push(note);
         words = (more) => {
-          last.notes[note] += `\n${more}`;
+          note.message += `\n${more}`;
         };
-        underlined = undefined;
+        underlined = range && { of: note, line: Number(row) };
         continue;
       }
       const next: Message = {
@@ -157,13 +160,23 @@ export function said({ ok, stderr: output, stopped }: Ran, source: Source): Mess
 export const items = (messages: Message[]): Item[] =>
   messages.map(({ text, range }) => stderr(text, range));
 
-/** The same for the editor. One without a place in the document stands where the code starts. */
-export const diagnostics = (messages: Message[], source: Source): Diagnostic[] => {
+/** The same for the editor, of the document `uri`. One without a place there stands where the code starts. */
+export const diagnostics = (
+  messages: Message[],
+  source: Source,
+  uri: string,
+): ServerDiagnostic[] => {
   const start = { line: source.firstLine, character: 0 };
   return messages.map(({ message, range, notes }) => ({
     range: range ?? { start, end: start },
     severity: 1,
     source: "zig",
-    message: [message, ...notes.map((note) => `note: ${note}`)].join("\n"),
+    message: [
+      message,
+      ...notes.flatMap((note) => (note.range ? [] : [`note: ${note.message}`])),
+    ].join("\n"),
+    relatedInformation: notes.flatMap(({ message, range }) =>
+      range ? [{ location: { uri, range }, message }] : [],
+    ),
   }));
 };

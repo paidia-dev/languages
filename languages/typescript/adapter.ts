@@ -243,10 +243,16 @@ export function adapt(host: Endpoint, server: Endpoint, { available, unsaid }: A
         }
         sendHost(answer);
       });
+      // The worker asks for the diagnostics (`pull`), and hands on the other places that they name.
+      const { textDocument, ...others } = (params["capabilities"] ?? {}) as { textDocument?: Json };
       sendServer({
         ...message,
         params: {
           ...params,
+          capabilities: {
+            ...others,
+            textDocument: { ...textDocument, diagnostic: { relatedInformation: true } },
+          },
           rootUri: SERVER,
           workspaceFolders: [{ uri: SERVER, name: "playground" }],
         },

@@ -50,7 +50,7 @@ function language(toolchain: Toolchain, { id, version }: Config) {
       const source = new Source(id, document.text);
       const ran = await toolchain.compile(source, ["-fsyntax-only"], READABLE);
       if (ran.stopped) return [stopped(ran.stopped, document.text)];
-      const found = parse(ran.stderr, source);
+      const found = parse(ran.stderr, source, document.uri);
       checked.set(document.uri, { document, found });
       return found.map(({ fixes: _, ...diagnostic }) => diagnostic);
     }, signal);

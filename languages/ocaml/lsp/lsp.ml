@@ -256,25 +256,62 @@ let warning_code message =
     if stop > n then Some (String.sub message n (stop - n)) else None
   else None
 
-(* A sub-message of an error, or its place if it has no text: OxCaml's
-   error for a [once] value used twice ends "... is also being used at:"
-   and gives the other use as a place alone. *)
+(* What an error says of another place. The page shows the name and the line of
+   an interface of the library, and leads to a place in the document. *)
+let other_place file line range words =
+  let uri, range =
+    if Filename.basename file = config.query.filename then (!uri, range ())
+    else
+      let start = position_json (line - 1, 0) in
+      ( "playground://outside/" ^ Filename.basename file,
+        obj [ ("start", start); ("end", start) ] )
+  in
+  obj
+    [
+      ("location", obj [ ("uri", str uri); ("range", range) ]);
+      ("message", str words);
+    ]
+
+(* The lines of a message, without those that only name a place and what is
+   there, on that line or the next one:
+
+     File "playground.ml", line 2, characters 2-13: Expected declaration *)
+let rec told = function
+  | [] -> ([], [])
+  | line :: rest -> (
+      let place file line start stop words =
+        let from = offset_of_position (line - 1) 0 in
+        let range () = range_json (from + start) (from + stop) in
+        (other_place file line range, words)
+      in
+      let format : _ format4 = "File %S, line %d, characters %d-%d: %s@\n" in
+      match (Scanf.sscanf_opt line format place, rest) with
+      | Some (place, ""), words :: rest ->
+          let lines, places = told rest in
+          (lines, place (String.trim words) :: places)
+      | Some (place, words), rest ->
+          let lines, places = told rest in
+          (lines, place words :: places)
+      | None, rest ->
+          let lines, places = told rest in
+          (line :: lines, places))
+
+(* A sub-message of an error. One may be a place without a text: OxCaml's error
+   for a [once] value used twice ends "... has already been used at:". *)
 let sub_message (sub : Location.msg) =
   match String.trim (print_doc sub.txt) with
   | "" when not sub.loc.loc_ghost && sub.loc <> Location.none ->
-      let start = sub.loc.loc_start and stop = sub.loc.loc_end in
-      Printf.sprintf "Line %d, characters %d-%d." start.pos_lnum
-        (start.pos_cnum - start.pos_bol)
-        (stop.pos_cnum - start.pos_bol)
-  | text -> text
+      let start = sub.loc.loc_start in
+      let range () = loc_range sub.loc in
+      ([], [ other_place start.pos_fname start.pos_lnum range "here" ])
+  | text -> ([ text ], [])
 
 let diagnostic (error : Location.error) =
-  let message =
-    String.trim
-      (String.concat "\n"
-         (print_doc error.main.txt
-         :: List.map sub_message error.sub))
+  let lines, places =
+    told (String.split_on_char '\n' (print_doc error.main.txt))
   in
+  let more, others = List.split (List.map sub_message error.sub) in
+  let message = String.trim (String.concat "\n" (List.concat (lines :: more))) in
   let severity, code =
     match (error.kind, error.source) with
     | (Report_error | Report_warning_as_error _ | Report_alert_as_error _), Warning
@@ -293,6 +330,7 @@ let diagnostic (error : Location.error) =
        ("severity", int severity);
        ("source", str "ocaml");
        ("message", str message);
+       ("relatedInformation", arr (List.concat (places :: others)));
      ]
     @ match code with Some c -> [ ("code", str c) ] | None -> [])
 

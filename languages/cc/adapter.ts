@@ -28,8 +28,8 @@
  *   they are asked for once the host has sent nothing for `PAUSE_MS`.
  * - **The standard library's modules.** A text that imports `std` gets it, compiled, in its
  *   compile command; `modules` gets it the first time.
- * - **Notes** ("previous definition is here") are part of the message they belong to, as
- *   ./diagnostics.ts has them; clangd would write line numbers there, hidden lines included.
+ * - **Notes** ("previous definition is here") are the other places of a diagnostic, each with its own
+ *   (`relatedInformation`); clangd would write them into the message, with line numbers that count hidden lines.
  * - **A completion** has the name alone as its label, by which the editor filters, and the whole
  *   declaration as its detail, as ./completion.ts has it.
  * - **clangd ends** on a text that is too much for it, a template without its base case, say: that
@@ -43,10 +43,9 @@ import type { Endpoint } from "@paidia/worker";
 import { others } from "../beside.ts";
 import { staysHere } from "../native-server.ts";
 import type { BesideFiles } from "./beside.ts";
-import { inHeader, NOTES, noted, stopped } from "./diagnostics.ts";
+import { inHeader, OUTSIDE, stopped } from "./diagnostics.ts";
 
 const HOST = "playground:///";
-const OUTSIDE = "playground://outside/";
 /** How long the host is quiet before the changed texts are checked. */
 export const PAUSE_MS = 250;
 /**
@@ -147,22 +146,20 @@ const IN_HEADER = /^In included file: /;
 const directoryOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
 const encoded = (name: string) => name.split("/").map(encodeURIComponent).join("/");
 
-/** A diagnostic of the document `uri` with its notes in its message. */
-function withNotes({ relatedInformation, ...of }: Published, uri: string, text: string): Published {
-  const lines = text.split(/\r\n|\r|\n/);
+/** How the library's templates came to use one another says nothing about the reader's code. */
+const WITHIN = /^(?:In instantiation of|Error occurred here)/;
+
+/** A diagnostic of the document `uri`. One of a file beside the code names the file and its line. */
+function named({ relatedInformation: places = [], ...found }: Published, uri: string): Published {
   const directory = `${directoryOf(uri)}/`;
-  const [first] = relatedInformation ?? [];
-  if (first && IN_HEADER.test(of.message) && first.location.uri.startsWith(directory)) {
-    const { uri: header, range } = first.location;
-    const name = decodeURIComponent(header.slice(directory.length));
-    const message = of.message.replace(IN_HEADER, "");
-    return { ...of, message: inHeader(name, range.start.line + 1, message) };
-  }
-  const notes = (relatedInformation ?? []).map(({ location, message }) => {
-    const { line } = location.range.start;
-    return noted(message, location.uri === uri && line !== of.range.start.line ? lines[line] : "");
-  });
-  return { ...of, message: of.message + [...new Set(notes)].slice(0, NOTES).join("") };
+  const isOwn = (place?: (typeof places)[number]) => place?.location.uri.startsWith(directory);
+  const relatedInformation = places.filter((p) => isOwn(p) || !WITHIN.test(p.message));
+  const [at] = places;
+  if (!at || !isOwn(at) || !IN_HEADER.test(found.message)) return { ...found, relatedInformation };
+  const name = decodeURIComponent(at.location.uri.slice(directory.length));
+  const message = found.message.replace(IN_HEADER, "");
+  const line = at.location.range.start.line + 1;
+  return { ...found, message: inHeader(name, line, message), relatedInformation };
 }
 
 export interface Server {
@@ -493,9 +490,8 @@ export function adapt(
         result.capabilities["textDocumentSync"] = { openClose: true, change: 1 };
       const params = (message["params"] ?? {}) as { uri?: string; diagnostics?: Published[] };
       const { uri, diagnostics } = params;
-      const text = documents.get(uri ?? "")?.text ?? "";
       if (uri !== undefined && diagnostics)
-        params.diagnostics = diagnostics.map((d) => withNotes(d, uri, text));
+        params.diagnostics = diagnostics.map((d) => named(d, uri));
       if (message["method"] !== undefined && message["id"] !== undefined)
         // clangd's own requests (progress, refreshes): nothing here answers them with more.
         ready.push({ jsonrpc: "2.0", id: message["id"], result: null });

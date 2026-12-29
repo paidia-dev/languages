@@ -1582,6 +1582,7 @@ lld in one WebAssembly module compile the program to WebAssembly and the run wor
 - **Hidden lines.** A page's setup and prelude are files of their own to clang (`#line`), so every
   text of an output counts the reader's lines. The editor's messages have no line numbers, since a
   language server is not told of hidden lines: a note quotes the line it is about.
+  **Amended 2026-12-29 (L93).** A note is a place that the page leads to, with the line as the reader counts it.
 - **Input.** `stdin` and `argv`, as any program reads them (L15).
 - **Sizes,** compressed: 20.2 MB for C and 44.5 MB for C++. clang and lld are 13.4 MB of it (63 MB
   as they are), clangd 6.3 MB (32 MB), and in C++ the modules `std` and `std.compat` 22.6 MB. The
@@ -6225,6 +6226,11 @@ after it, the quickest of 40 answers), `rocq-server-examples` and `rocq-examples
   instruction here.
   **Amended 2026-12-29 (L98).** Each step shows the whole state of the machine, and x86-64 has steps too: Blink stops
   after an instruction if it is asked to run one.
+- **An error leads to the other places that it names** (2026-12-29; the framework's D267): the first of two declarations, the
+  interface that a module does not match, the property that a type comes from. The servers of C, C++, Dart, Gleam, Go,
+  TypeScript and Zig name them by themselves; the compilers of Fortran, OCaml and OxCaml do in their messages, whose lines
+  about a place are taken out. A place in a header or a library is said with its file and line. Python's ty
+  names none through its WebAssembly interface.
 
 ### L91. The files beside the code are read in more languages (2026-12-26)
 

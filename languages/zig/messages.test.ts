@@ -22,18 +22,25 @@ main.zig:3:9: note: consider using 'const'
 `,
     source,
   );
-  expect(diagnostics(found, source)).toEqual([
+  expect(diagnostics(found, source, "playground:///a.zig")).toEqual([
     {
       range: range(2, 16, 19),
       severity: 1,
       source: "zig",
       message: "type 'u8' cannot represent integer value '300'",
+      relatedInformation: [],
     },
     {
       range: range(2, 8, 9),
       severity: 1,
       source: "zig",
-      message: "local variable is never mutated\nnote: consider using 'const' (main.zig:2:9)",
+      message: "local variable is never mutated",
+      relatedInformation: [
+        {
+          location: { uri: "playground:///a.zig", range: range(2, 8, 9) },
+          message: "consider using 'const'",
+        },
+      ],
     },
   ]);
   expect(found[0]?.text).toBe(
@@ -58,7 +65,7 @@ main.zig:1:1: note: a note
     "expected type '*u8', found '*const u8'\ncast discards const qualifier",
   );
   expect(found?.range).toEqual(range(0, 15, 21));
-  expect(found?.notes).toEqual(["a note (main.zig:1:1)\nof two lines"]);
+  expect(found?.notes).toEqual([{ message: "a note\nof two lines", range: range(0, 0, 1) }]);
 });
 
 test("an error in the library stands where the reader's code leads to it", () => {

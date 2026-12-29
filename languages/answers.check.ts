@@ -2,21 +2,21 @@
  * Checks answers that no other check asks for: an output's text or its link to a line, that the
  * sentence on an exit status stands apart, and a hover or a completion from the second of the places a
  * language takes them from (the reader's own names, or the library's documentation; the conformance kit asks
- * for one), with the import it brings. Run by `checks.answers` (docs/plan.md L94):
+ * for one), with the import it brings, and the other places that an error of the editor names. Run by `checks.answers` (docs/plan.md L94):
  *
  *   node languages/answers.check.ts <package-dir>…
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { hoverText, startPackage } from "@paidia/core/conformance";
-import type { Manifest, Position } from "@paidia/protocol";
+import type { Manifest, Position, ServerDiagnostic } from "@paidia/protocol";
 
 /** How long an engine may take, on a machine that does much else. */
 const PATIENCE = 120_000;
 
 /** A question about a text, and what its answer holds. */
 interface Question {
-  /** `hover`, `completion` at the text's end, or an output's id. */
+  /** `hover`, `completion` at the text's end, `problems` of the editor, or an output's id. */
   ask: string;
   text: string;
   /** The place, by the last of these characters in the text. */
@@ -75,6 +75,11 @@ const QUESTIONS: Record<string, Question[]> = {
       text: "/// The square of a number.\nint square(int n) => n * n;\n\nvoid main() => print(square(2));\n",
       at: "square(2",
       says: ["The square of a number."],
+    },
+    {
+      ask: "problems",
+      text: "void main() {\n  var a = 1;\n  var a = 2;\n  print(a);\n}\n",
+      says: ["1:6 The first definition of this name."],
     },
   ],
   egglog: [
@@ -182,6 +187,20 @@ const QUESTIONS: Record<string, Question[]> = {
     },
   ],
   nix: [{ ask: "completion", text: 'let\n  names = [ "ada" ];\nin\nnam', says: ["names"] }],
+  ocaml: [
+    {
+      ask: "problems",
+      text: 'module M : sig\n  val x : int\nend = struct\n  let x = "é"\nend\n',
+      says: ["1:2 Expected declaration", "3:6 Actual declaration"],
+    },
+  ],
+  oxcaml: [
+    {
+      ask: "problems",
+      text: "let f (g @ once) =\n  g ();\n  g ()\n",
+      says: ["has already been used at:", "1:2 here"],
+    },
+  ],
   prolog: [
     {
       ask: "hover",
@@ -238,11 +257,21 @@ const QUESTIONS: Record<string, Question[]> = {
   ],
   typescript: [
     { ask: "js", text: 'const greeting: string = "hi";\n', says: ["const greeting = "] },
+    {
+      ask: "problems",
+      text: 'interface P {\n  a: number;\n}\nexport const p: P = { a: "one" };\n',
+      says: ["1:2 The expected type comes from property 'a'"],
+    },
   ],
   zig: [
     endsWith3(
       'const std = @import("std");\npub fn main() void {\n    std.debug.print("open", .{});\n    std.process.exit(3);\n}\n',
     ),
+    {
+      ask: "problems",
+      text: "pub fn main() void {\n    const x = 1;\n    const x = 2;\n    _ = x;\n}\n",
+      says: ["1:10 previous declaration here"],
+    },
   ],
 };
 
@@ -283,6 +312,18 @@ async function answer(
       { timeoutMs: PATIENCE },
     )) as { items: Completion[] } | Completion[] | null;
     return (Array.isArray(got) ? got : (got?.items ?? [])).map(offered).join("\n");
+  }
+  if (ask === "problems") {
+    const found = await pkg.diagnostics(textDocument.uri, { timeoutMs: PATIENCE });
+    return (found as ServerDiagnostic[])
+      .flatMap(({ message, relatedInformation = [] }) => [
+        message,
+        ...relatedInformation.map(({ location: { uri, range }, message }) => {
+          const { line, character } = range.start;
+          return `${uri === textDocument.uri ? `${line}:${character}` : uri} ${message}`;
+        }),
+      ])
+      .join("\n");
   }
   const { items } = await pkg.produce(
     {

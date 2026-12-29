@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parse, pieces, stopped } from "./diagnostics.ts";
+import { OUTSIDE, parse, pieces, stopped } from "./diagnostics.ts";
 import { Source } from "./source.ts";
 
 const at = (line: number, character: number, end: number) => ({
@@ -22,14 +22,16 @@ fix-it:"main.c":{2:17-2:19}:"%ld"
 `;
 
 describe("parse", () => {
+  const uri = "playground:///a.c";
+  const outside = { uri: OUTSIDE, range: at(0, 0, 0) };
   it("gives each diagnostic its range, its notes and clang's fix", () => {
-    expect(parse(TYPO_SAID, TYPO)).toEqual([
+    expect(parse(TYPO_SAID, TYPO, uri)).toEqual([
       {
         range: at(1, 8, 14),
         severity: 1,
         source: "clang",
-        message:
-          "use of undeclared identifier 'pritnf'; did you mean 'printf'?\n'printf' declared here",
+        message: "use of undeclared identifier 'pritnf'; did you mean 'printf'?",
+        relatedInformation: [{ location: outside, message: "'printf' declared here" }],
         fixes: [
           {
             title: "change 'pritnf' to 'printf'",
@@ -56,13 +58,19 @@ describe("parse", () => {
 main.cpp:3:3: note: in instantiation of function template 'std::sort' requested here
 `;
     const source = new Source("cpp", "#include <algorithm>\nint main() {\n  sort(l);\n}\n");
-    expect(parse(`In file included from main.cpp:1:\n${error(4)}${error(8)}`, source)).toEqual([
+    const said = `In file included from main.cpp:1:\n${error(4)}${error(8)}`;
+    expect(parse(said, source, uri)).toEqual([
       {
         range: at(2, 2, 6),
         severity: 1,
         source: "clang",
-        message:
-          "no match for operator\nin instantiation of function template 'std::sort' requested here",
+        message: "no match for operator",
+        relatedInformation: [
+          {
+            location: { uri, range: at(2, 2, 6) },
+            message: "in instantiation of function template 'std::sort' requested here",
+          },
+        ],
         fixes: [],
       },
     ]);
@@ -71,7 +79,9 @@ main.cpp:3:3: note: in instantiation of function template 'std::sort' requested 
   it("puts an error of a header without such a note at its #include", () => {
     const source = new Source("c", "\n#include <threads.h>\n");
     const said = `In file included from main.c:2:\n/sysroot/threads.h:5:2: error: "no threads"\n`;
-    expect(parse(said, source)).toMatchObject([{ range: at(1, 0, 20), message: '"no threads"' }]);
+    expect(parse(said, source, uri)).toMatchObject([
+      { range: at(1, 0, 20), message: '"no threads"' },
+    ]);
   });
 });
 

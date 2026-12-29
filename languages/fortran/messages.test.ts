@@ -3,6 +3,7 @@ import { Source } from "../cc/source.ts";
 import { diagnostics, linkerSaid, messages, said, Stderr } from "./messages.ts";
 import { sourceOf } from "./source.ts";
 
+const URI = "playground:///a.f90";
 const TEXT = `program p
   real :: a(3)
   a(4) = 1; i = 2**31
@@ -26,19 +27,22 @@ const range = (line: number, from: number, to: number) => ({
 test("each message has its place, its underline's length and its notes", () => {
   const source = sourceOf(TEXT);
   const found = messages(SAID, source);
-  expect(diagnostics(found, source)).toEqual([
+  expect(diagnostics(found, URI)).toEqual([
     {
       range: range(2, 2, 6),
       severity: 1,
       source: "flang",
-      message:
-        "subscript 4 is greater than upper bound 3 for dimension 1 of array\nDeclaration of 'a': real :: a(3)",
+      message: "subscript 4 is greater than upper bound 3 for dimension 1 of array",
+      relatedInformation: [
+        { location: { uri: URI, range: range(1, 10, 11) }, message: "Declaration of 'a'" },
+      ],
     },
     {
       range: range(2, 16, 21),
       severity: 2,
       source: "flang",
       message: "INTEGER(4) power overflowed",
+      relatedInformation: [],
       code: "-Wfolding-exception",
     },
   ]);
@@ -167,7 +171,7 @@ test("what the parser expects at one place is one problem in the editor", () => 
   const text = `error: Could not parse /main.f90\n${expected("'=>'")}${expected("'('")}${expected("'='")}${expected("':'", 9)}`;
   const found = messages(text, source);
   expect(found).toHaveLength(4);
-  expect(diagnostics(found, source).map(({ message }) => message)).toEqual([
+  expect(diagnostics(found, URI).map(({ message }) => message)).toEqual([
     "expected '=>', '(' or '='",
     "expected ':'",
   ]);

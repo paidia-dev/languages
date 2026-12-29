@@ -34,7 +34,7 @@ async function start() {
     loadCompiler(libraries.flatMap((l) => l.files)),
   ]);
 
-  const check = (source: Source, wanted: () => boolean) =>
+  const check = (source: Source, uri: string, wanted: () => boolean) =>
     compiler.exclusive(async () => {
       const { main, tests } = source.parts;
       for (const what of [
@@ -47,8 +47,10 @@ async function start() {
         if (libraries.length > 0)
           for (const message of found)
             if (message.message.startsWith("no module named"))
-              message.notes.push(`this page has the modules ${available(libraries)}`);
-        if (found.length > 0) return diagnostics(found, source);
+              message.notes.push({
+                message: `this page has the modules ${available(libraries)}`,
+              });
+        if (found.length > 0) return diagnostics(found, source, uri);
       }
       return [];
     });

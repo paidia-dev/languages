@@ -13,7 +13,7 @@
  * - **The server's own requests and notifications** (logs, registrations) stay here.
  */
 import { applyChanges, renameUris } from "@paidia/protocol";
-import type { Diagnostic, Endpoint } from "@paidia/worker";
+import type { ServerDiagnostic, Endpoint } from "@paidia/worker";
 import { staysHere } from "../native-server.ts";
 import type { Json } from "./server.ts";
 import { type Beside, Source } from "./source.ts";
@@ -30,7 +30,7 @@ interface Document {
   firstLine: number;
   files: Beside[];
   /** What the server found in the text. */
-  found: Diagnostic[];
+  found: ServerDiagnostic[];
   timer?: ReturnType<typeof setTimeout>;
 }
 
@@ -51,7 +51,7 @@ export function adapt(
   host: Endpoint,
   server: { send(message: Json): Json[] },
   /** What the compiler finds in a text that the server finds no error in. */
-  check: (source: Source, wanted: () => boolean) => Promise<Diagnostic[]>,
+  check: (source: Source, uri: string, wanted: () => boolean) => Promise<ServerDiagnostic[]>,
 ): void {
   const documents = new Map<string, Document>();
   const told = new Map<string, Told>();
@@ -73,7 +73,7 @@ export function adapt(
     return OUTSIDE;
   };
 
-  const publish = (document: Document, more: Diagnostic[]) =>
+  const publish = (document: Document, more: ServerDiagnostic[]) =>
     sendHost({
       jsonrpc: "2.0",
       method: "textDocument/publishDiagnostics",
@@ -94,7 +94,7 @@ export function adapt(
     const { version, text, firstLine, files } = document;
     const wanted = () => documents.get(document.uri) === document && document.version === version;
     document.timer = setTimeout(async () => {
-      const found = await check(new Source(text, { firstLine, files }), wanted);
+      const found = await check(new Source(text, { firstLine, files }), document.uri, wanted);
       if (wanted()) publish(document, found);
     }, PAUSE_MS);
   };
@@ -103,9 +103,12 @@ export function adapt(
   function deliver(message: Json): void {
     for (const said of server.send(message)) {
       if (said["method"] === "textDocument/publishDiagnostics") {
-        const { uri, diagnostics } = said["params"] as { uri: string; diagnostics: Diagnostic[] };
+        const { uri, diagnostics } = said["params"] as {
+          uri: string;
+          diagnostics: ServerDiagnostic[];
+        };
         const own = documents.get(hostUri(uri));
-        if (own) own.found = diagnostics;
+        if (own) own.found = renameUris(diagnostics, hostUri);
       } else if (said["method"] === undefined) sendHost(answer(said));
     }
   }

@@ -126,7 +126,7 @@ describe("adapt", () => {
     expect(received).toMatchObject([{ result: { items: [put("if ($1) {\n\t$0\n}")] } }]);
   });
 
-  it("puts a diagnostic's notes into its message, without line numbers", async () => {
+  it("leads from a diagnostic to the places of its notes", async () => {
     const { say, next, received, answer } = connected();
     say(open("int x;\nint x();\n"));
     await next();
@@ -138,20 +138,19 @@ describe("adapt", () => {
       location: { uri, range: line(n) },
       message,
     });
-    const relatedInformation = [
-      note(file, 0, "Previous definition is here"),
-      note(file, 1, "Here"),
-      note("file:///sysroot/include/stdio.h", 9, "Declared here"),
-    ];
-    const diagnostics = [{ range: line(1), message: "Redefinition of 'x'", relatedInformation }];
+    const found = (own: string, header: string) => ({
+      ...{ range: line(1), message: "Redefinition of 'x'" },
+      relatedInformation: [note(own, 0, "Previous definition"), note(header, 9, "Declared here")],
+    });
+    const header = "file:///sysroot/include/stdio.h";
+    const diagnostics = [found(file, header)];
+    // Of the library's own templates the reader hears nothing.
+    diagnostics[0]?.relatedInformation.push(
+      note(header, 5, "In instantiation of 'f' requested here"),
+    );
     answer({ method: "textDocument/publishDiagnostics", params: { uri: file, diagnostics } });
-    expect(received.map((m) => (m["params"] as { diagnostics: unknown }).diagnostics)).toEqual([
-      [
-        {
-          range: line(1),
-          message: "Redefinition of 'x'\nPrevious definition is here: int x;\nHere\nDeclared here",
-        },
-      ],
+    expect(received).toMatchObject([
+      { params: { diagnostics: [found(uri, "playground://outside/")] } },
     ]);
   });
 

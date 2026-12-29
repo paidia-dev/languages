@@ -100,10 +100,10 @@ async function start(): Promise<Server> {
     diagnose: ({ uri, text }, signal) =>
       compiler.exclusive(async () => {
         const { source, found } = await check(uri, text);
-        if (found.some((m) => m.severity === "error")) return diagnostics(found, source);
+        if (found.some((m) => m.severity === "error")) return diagnostics(found, uri);
         // What Flang has not got yet it says only when it makes code.
         const lowered = await compiler.flang(source, ["-emit-hlfir", "-o", "listing"]);
-        return diagnostics(said(lowered, source), source);
+        return diagnostics(said(lowered, source), uri);
       }, signal),
 
     hover: async ({ uri, text }, position) => {

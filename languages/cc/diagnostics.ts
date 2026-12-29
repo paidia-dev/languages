@@ -9,7 +9,7 @@
  * A run shows the same text without these.
  */
 import type { Position, Range } from "@paidia/protocol";
-import type { Diagnostic } from "@paidia/worker";
+import type { Diagnostic, ServerDiagnostic } from "@paidia/worker";
 import type { Source } from "./source.ts";
 
 /** clang's options for the text `parse` reads. */
@@ -19,8 +19,7 @@ export interface Fix {
   title: string;
   edits: { range: Range; newText: string }[];
 }
-export interface Found extends Diagnostic {
-  range: Range;
+export interface Found extends ServerDiagnostic {
   fixes: Fix[];
 }
 
@@ -153,30 +152,18 @@ export function stopped(
   };
 }
 
-/** The most notes a diagnostic shows in the editor. clang gives all of them to a run. */
-export const NOTES = 6;
-
-/**
- * A note as a line of the message it belongs to, with the line of code it is about if that is
- * another one. By its text and not by its number: the editor may count from after hidden lines,
- * of which a language server is not told.
- */
-export function noted(message: string, code = ""): string {
-  const shown = code.trim();
-  if (shown === "") return `\n${message}`;
-  return `\n${message}: ${shown.length > 80 ? `${shown.slice(0, 80)}…` : shown}`;
-}
+/** A place in no document of the page: a header of the library. */
+export const OUTSIDE = "playground://outside/";
 
 /** What is wrong at a line of a file beside the code, for a mark at the `#include` that leads there. */
 export const inHeader = (file: string, line: number, message: string): string =>
   `${file}:${line}: ${message}`;
 
-/** clang's diagnostics as the editor's: each error or warning, with its notes in its message. */
-export function parse(output: string, source: Source): Found[] {
+/** clang's diagnostics as the editor's: each error or warning of the document `uri`, with its notes as its other places. */
+export function parse(output: string, source: Source, uri: string): Found[] {
   const found: Found[] = [];
   /** The last one, while its place is a header's: a note may bring it to the reader's code. */
   let elsewhere: Found | undefined;
-  let notes = 0;
   for (const said of read(output)) {
     const range = rangeOf(source, said);
     if (said.severity === "note") {
@@ -190,9 +177,11 @@ export function parse(output: string, source: Source): Found[] {
       }
       // How the library's templates came to use one another says nothing about the reader's code.
       const inside = !range && said.message.startsWith("in instantiation of");
-      const other = range && range.start.line !== of.range.start.line;
-      const line = noted(said.message, other ? source.line(range.start.line) : "");
-      if (!inside && !of.message.includes(line) && ++notes <= NOTES) of.message += line;
+      const location = range ? { uri, range } : { uri: OUTSIDE, range: { start: TOP, end: TOP } };
+      if (!inside) {
+        of.relatedInformation ??= [];
+        of.relatedInformation.push({ location, message: said.message });
+      }
       continue;
     }
     const [, message = "", code] = /^(.*?)(?: \[(-W[^\],]+)[^\]]*\])?$/.exec(said.message) ?? [];
@@ -211,12 +200,11 @@ export function parse(output: string, source: Source): Found[] {
     };
     found.push(one);
     elsewhere = range ? undefined : one;
-    notes = 0;
   }
   // A template's error comes again for each function of the library that meets it.
   const seen = new Set<string>();
   return found.filter(({ range, message }) => {
-    const key = `${range.start.line}:${range.start.character}:${message.split("\n")[0]}`;
+    const key = `${range.start.line}:${range.start.character}:${message}`;
     return !seen.has(key) && seen.add(key);
   });
 }

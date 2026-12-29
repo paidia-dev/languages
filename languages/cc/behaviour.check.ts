@@ -6,7 +6,7 @@
  *
  *   node languages/cc/behaviour.check.ts <c|cpp> <package-dir>
  */
-import type { Item } from "@paidia/protocol";
+import type { Item, ServerDiagnostic } from "@paidia/protocol";
 import { startPackage } from "@paidia/core/conformance";
 
 const [id, dir] = process.argv.slice(2);
@@ -518,11 +518,16 @@ for (const [variant, worker] of ["clangd", "clang"].entries()) {
   const twice = lsp.open("int x;\nint main() { return x; }\nfloat x;\n", {
     uri: "playground:///check/twice",
   });
-  expect(
-    `${worker}: a note shows the code it is about, and no line number`,
-    JSON.stringify((await lsp.diagnostics(twice, TIMEOUT)).map((d) => d.message)),
-    ['revious definition is here: int x;"]'],
-  );
+  const placesOf = async (uri: string) =>
+    ((await lsp.diagnostics(uri, TIMEOUT)) as ServerDiagnostic[])
+      .flatMap((d) => d.relatedInformation ?? [])
+      .map(({ location: { uri, range }, message }) =>
+        [uri, range.start.line, range.start.character, message].join(" "),
+      );
+  expect(`${worker}: a note leads to its place`, (await placesOf(twice)).join("\n"), [
+    `${twice} 0 4 `,
+    "revious definition is here",
+  ]);
   const deep = lsp.open(TOO_DEEP.both, { uri: "playground:///check/deep" });
   const messages = async (uri: string) =>
     (await lsp.diagnostics(uri, TIMEOUT))
