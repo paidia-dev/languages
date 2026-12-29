@@ -7,7 +7,7 @@
 #   lint        biome lint, from biome.json
 #   deadnix     no unused nix bindings or arguments
 #   titles      languages/titles.json has every title of every package's outputs, options, values,
-#               parts and groups, and no other (docs/plan.md L70): evaluation, no package is built
+#               parameters, parts and groups, and no other (docs/plan.md L70): evaluation, no package is built
 #   licence-names   every licence that a package names is in the list of .claude/rules/licences.md:
 #               evaluation, no package is built
 #   reuse       `reuse lint': each tracked file has a licence, and each licence its text in LICENSES/

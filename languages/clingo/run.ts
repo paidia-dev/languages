@@ -6,7 +6,7 @@
  */
 import { type ProduceContext, serve, type Server } from "@paidia/worker";
 import { Runs, type Start } from "../shared-run.ts";
-import { type Engine, ground, type Input, PARTS, solve } from "./solve.ts";
+import { type Engine, ground, type Input, PARTS, solve, withSettings } from "./solve.ts";
 
 interface Config {
   version: string;
@@ -29,9 +29,18 @@ async function start(): Promise<Server> {
     return Object.fromEntries(
       parts.map((part) => [
         part,
-        async ({ document, stdin = "", argv = [], emit, print, step, signal }: ProduceContext) => {
+        async ({
+          document,
+          stdin = "",
+          argv = [],
+          args,
+          emit,
+          print,
+          step,
+          signal,
+        }: ProduceContext) => {
           const { uri, text, firstLine } = document;
-          const input = { text, firstLine, stdin, argv: [...argv] };
+          const input = { text, firstLine, stdin, argv: withSettings(argv, args) };
           return runs.read(uri, input, part, { emit, print, step }, signal);
         },
       ]),

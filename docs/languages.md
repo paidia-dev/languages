@@ -993,9 +993,9 @@ clingo, for answer set programming, built to WebAssembly.
   definitions of the program's predicates and of clingo's directives.
 - **Outputs:** Output, the command's text; Answer sets, each as a table; Optimization, the way to an optimum;
   Statistics; Ground program.
-- **Input:** a second file of facts and rules; the arguments are clingo's options, such as `0` for all answer
-  sets.
-- **Limits:** one thread, 1 GB of memory, and 60 seconds unless `--time-limit` says otherwise. A search that
+- **Input:** a second file of facts and rules; the arguments are clingo's options, such as `--opt-mode=optN`.
+- **Parameters:** `models`, how many answer sets (0 for all); `seconds`, the most that a run may take.
+- **Limits:** one thread, 1 GB of memory, and 60 seconds unless `seconds` or `--time-limit` says otherwise. A search that
   reaches its limit shows the best found. `#script` takes Lua, not Python, and `#include` finds only
   `<incmode>`.
 - **Download:** 0.7 MB.
@@ -1042,8 +1042,9 @@ MiniZinc with the solvers Gecode, Chuffed, HiGHS and Cbc, built to WebAssembly.
 - **Outputs:** Output, the command's text; Solution, each as a table; Optimization, the way to an optimum;
   Statistics; Flat model.
 - **Input:** the model's data, in MiniZinc's notation or as JSON; the arguments are MiniZinc's options, such as
-  `--solver chuffed` or `-a`.
-- **Limits:** one thread, 2 GB of memory, and 60 seconds unless `--time-limit` says otherwise. A search that
+  `--solver chuffed`.
+- **Parameters:** `all`, whether it looks for every solution; `seconds`, the most that a run may take.
+- **Limits:** one thread, 2 GB of memory, and 60 seconds unless `seconds` or `--time-limit` says otherwise. A search that
   reaches its limit shows the best found.
 - **Download:** 4 MB.
 

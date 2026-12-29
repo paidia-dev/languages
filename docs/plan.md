@@ -5241,7 +5241,7 @@ D205). No package had any: a German page said "Ausführen" on the button and "Ou
 - **The build makes the files.** `cp.mkLanguage` here (`modules/languages/_titles.nix`) writes
   `l10n/<tag>.json` from the manifest's own titles, so no package's module says anything. A word that is
   the English one is left out, and a language with no other word gets no file.
-- **What is translated:** the titles of outputs, options, their values, parts and groups. The words of
+- **What is translated:** the titles of outputs, options, their values, parameters, parts and groups. The words of
   the framework's Check button and of its list of problems are the base of "Check" and "Problems". The name of a compiler's pass (`mem2reg`) and a flag (`-O2`) stay.
 - **One word for one thing.** The output `optimisation` of clingo and MiniZinc is now `optimization`,
   "Optimization", as the option of the compilers is spelled. Both share an entry; its note names both

@@ -15,11 +15,13 @@ import { ending } from "../ended.ts";
 import { count, Room } from "../show.ts";
 import { Found, stoppedAfter } from "./found.ts";
 import {
+  ALL_SOLUTIONS,
   countLines,
   DATA,
   FLAT,
   type Message,
   MODEL,
+  NUMBER,
   rangeOf,
   solverOf,
   Text,
@@ -66,6 +68,9 @@ export interface Input {
   argv: string[];
 }
 
+/** The options that limit the solver alone. */
+const SOLVER_LIMITS = ["-t", "--solver-time-limit", "--fzn-time-limit"];
+
 /** The number after one of `names` in the reader's arguments. */
 function numberOf(argv: string[], names: string[]): number | undefined {
   const at = argv.findLastIndex((arg) => names.includes(arg));
@@ -81,10 +86,25 @@ export function limitOf(argv: string[]): { ms: number; options: string[]; whole:
   const whole = numberOf(argv, ["--time-limit"]);
   if (whole !== undefined) return { ms: whole, options: [], whole: true };
   // A limit for the solver alone: the compiler has the time of a run beside it.
-  const solver = numberOf(argv, ["-t", "--solver-time-limit", "--fzn-time-limit"]);
+  const solver = numberOf(argv, SOLVER_LIMITS);
   if (solver !== undefined)
     return { ms: solver === 0 ? 0 : solver + LIMIT_MS, options: [], whole: false };
   return { ms: LIMIT_MS, options: ["--time-limit", String(LIMIT_MS)], whole: true };
+}
+
+/** The options that say how many solutions to print. */
+const HOW_MANY = [...ALL_SOLUTIONS, ...NUMBER];
+
+/** The parameters of the outputs (`params` in the manifest) as MiniZinc's own options; the reader's arguments win. */
+export function withSettings(argv: readonly string[], args: unknown): string[] {
+  const { seconds, all } = (args ?? {}) as { seconds?: number; all?: boolean };
+  const given = [...argv];
+  const limited = numberOf(given, ["--time-limit", ...SOLVER_LIMITS]) !== undefined;
+  return [
+    ...(seconds === undefined || limited ? [] : ["--time-limit", String(seconds * 1000)]),
+    ...(all && !given.some((arg) => HOW_MANY.includes(arg)) ? ["-a"] : []),
+    ...given,
+  ];
 }
 
 const dataFile = (stdin: string) => `${DATA}.${stdin.trimStart().startsWith("{") ? "json" : "dzn"}`;

@@ -81,6 +81,25 @@ let
         "stdin"
         "argv"
       ];
+      # Each the same, so that the reader sets it once for all outputs.
+      params = [
+        {
+          id = "models";
+          title = "Answer sets at most (0: all)";
+          type = "integer";
+          default = 1;
+          minimum = 0;
+          maximum = 1000000;
+        }
+        {
+          id = "seconds";
+          title = "Seconds at most";
+          type = "integer";
+          default = 60;
+          minimum = 1;
+          maximum = 600;
+        }
+      ];
     };
   outputs = map output [
     {

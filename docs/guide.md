@@ -166,7 +166,8 @@ program compiled to JavaScript returns while the program waits. Its run goes on 
 
 A run that reads input declares `takes: ["stdin", "argv"]` on its output, in the module's `runOutput`. The worker then
 gets `stdin` and `argv` in `produce`, as in `python` and `go`. An interpreter, a toplevel and the run of a compiled
-language take both. A checker or a proof assistant takes neither.
+language take both. A checker or a proof assistant takes neither. What a reader often sets, such as a limit or the
+number of answers, is a parameter (`params`), so that they need not know the option: `clingo` and `minizinc` do it.
 
 - **The kit** proves that the worker accepts them, and runs an example with the input that it names: `stdin`, a file, and
   `argv`.
@@ -267,8 +268,8 @@ The language proves this in two places. Copy `python`'s:
 
 ### Titles in other languages
 
-A package gives the titles of its outputs, options, values, parts and groups in English, in its `source.json` or its
-module. `languages/titles.json` has the same titles in the 27 other languages of the framework. Each package's build
+A package gives the titles of its outputs, options, values, parameters, parts and groups in English, in its `source.json` or
+its module. `languages/titles.json` has the same titles in the 27 other languages of the framework. Each package's build
 makes its files `l10n/<tag>.json` from there. `checks.titles` lists each title that the table lacks, and each entry
 that no package uses.
 

@@ -50,6 +50,7 @@ let
               values = byId titled option.values;
             }
           ) (output.options or [ ]);
+          params = byId titled (output.params or [ ]);
           parts = byId titled (output.parts or [ ]);
         }
       ) source.outputs;
@@ -75,6 +76,7 @@ in
         [ (at "output ${output.id}, option" option) ]
         ++ map (at "output ${output.id}, option ${option.id}, value") option.values
       ) (output.options or [ ])
+      ++ map (at "output ${output.id}, parameter") (output.params or [ ])
       ++ map (at "output ${output.id}, part") (output.parts or [ ])
     ) source.outputs
     ++ map (at "group") (source.groups or [ ]);

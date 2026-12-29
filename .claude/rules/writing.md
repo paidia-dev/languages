@@ -45,7 +45,7 @@ A change to one of these updates every place that lists it. `rg` finds the rest.
 |---|---|
 | A language added, renamed or dropped | `docs/guide.md`, "In this repository": its table is the whole list; and AGENTS.md's layout where the directory has another name |
 | A file that the languages share, added | the table in `.claude/rules/typescript.md` |
-| A title of an output, option, value, part or group, added or changed | `languages/titles.json` (`checks.titles`), by `docs/guide.md` ("Titles in other languages") |
+| A title of an output, option, value, parameter, part or group, added or changed | `languages/titles.json` (`checks.titles`), by `docs/guide.md` ("Titles in other languages") |
 | What the repository takes from the framework | `docs/plan.md` L1, `AGENTS.md`, README ("Development"), the framework's D72 |
 | How a language is built or wired in | `docs/guide.md` ("In this repository"), `.claude/rules/nix.md` |
 | A flake input, or where one is declared | `flake.nix` or `nix/inputs/flake.nix` (the header comments), README ("Development"), AGENTS.md (layout), `.claude/rules/nix.md` |

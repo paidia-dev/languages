@@ -103,8 +103,9 @@ export function solverOf(argv: string[]): string {
 }
 
 /** The options that ask for all solutions. */
-const ALL_SOLUTIONS = ["-a", "--all", "--all-solns", "--all-solutions"];
-const NUMBER = ["-n", "--num-solutions"];
+export const ALL_SOLUTIONS = ["-a", "--all", "--all-solns", "--all-solutions"];
+/** The options that ask for a number of them. */
+export const NUMBER = ["-n", "--num-solutions"];
 /** Whether the reader's arguments ask for all solutions; as a number of them, 0 does. */
 export const asksForAll = (argv: string[]): boolean =>
   argv.some(

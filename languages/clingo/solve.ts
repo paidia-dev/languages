@@ -44,6 +44,22 @@ type Told = Report | { type: "limit"; seconds: number } | { type: "channel"; nam
 
 const seconds = (n: number) => `${n} second${n === 1 ? "" : "s"}`;
 
+/**
+ * The parameters of the outputs (`params` in the manifest) as clingo's own options; the reader's arguments win. One
+ * answer set is what clingo does by itself, but for an optimization, where it goes on to the best. A number among the
+ * arguments counts as the reader's own number of answer sets, also where it is another option's value (`--seed 5`):
+ * clingo refuses a run that says it twice.
+ */
+export function withSettings(argv: readonly string[], args: unknown): string[] {
+  const { models = 1, seconds } = (args ?? {}) as { models?: number; seconds?: number };
+  const says = (option: RegExp) => argv.some((arg) => option.test(arg));
+  return [
+    ...(seconds === undefined || says(/^--time/) ? [] : [`--time-limit=${seconds}`]),
+    ...(models === 1 || says(/^(?:\d+$|-n|--models)/) ? [] : [`--models=${models}`]),
+    ...argv,
+  ];
+}
+
 /** The command's arguments: the document, the reader's input as a second file, their options. */
 export function argumentsOf({ stdin, argv }: Input): string[] {
   return [

@@ -91,6 +91,23 @@ let
         "stdin"
         "argv"
       ];
+      # Each the same, so that the reader sets it once for the five.
+      params = [
+        {
+          id = "seconds";
+          title = "Seconds at most";
+          type = "integer";
+          default = 60;
+          minimum = 1;
+          maximum = 600;
+        }
+        {
+          id = "all";
+          title = "All solutions";
+          type = "boolean";
+          default = false;
+        }
+      ];
     };
   outputs = map output [
     {
