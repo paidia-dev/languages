@@ -29,6 +29,8 @@ export interface Harness {
   compile(code: string): Promise<{ status: string; text: string }>;
   /** The diagnostics GHC gives while typing, as `line:column severity: first line`. */
   typecheck(code: string): Promise<string[]>;
+  /** The same diagnostics' messages, whole. */
+  messages(code: string): Promise<string[]>;
   /** Hover's markdown at a position (0-based), or "". */
   hover(code: string, line: number, character: number): Promise<string>;
   /** The labels and details of the completion items at a position (0-based). */
@@ -88,6 +90,10 @@ export async function openPackage(dir: string): Promise<Harness> {
     async typecheck(code) {
       const uri = open(code);
       return (await pkg.diagnostics(uri, { timeoutMs: 120_000 })).map(describe);
+    },
+    async messages(code) {
+      const found = await pkg.diagnostics(open(code), { timeoutMs: 120_000 });
+      return found.map(({ message }) => message);
     },
     async hover(code, line, character) {
       const uri = open(code);

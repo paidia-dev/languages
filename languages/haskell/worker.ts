@@ -42,9 +42,11 @@ import { type CompletionItem, serve, type TextDocument } from "@paidia/worker";
 import { fileAt } from "../beside.ts";
 import { Checks, Report, secret } from "../checks.ts";
 import { withoutInput } from "../ended.ts";
+import { available } from "../libraries.ts";
 import { placeOf } from "../own-names.ts";
 import { atCursor, header, without, wordAt } from "./completing.ts";
 import {
+  advised,
   diagnosticsOf,
   type GhcDiagnostic,
   lineMessage,
@@ -63,6 +65,8 @@ const HOME = "/tmp/code";
 const FLAGS = ["-fdiagnostics-as-json", "-fdiagnostics-color=never"];
 /** The package's language and extensions (the engine's arguments), for every compile. */
 let options: string[] = [];
+/** What a program can import, in a sentence. */
+let there = "";
 /** The document's file, by the name that GHC's messages give it (`fileName` of the package's engine; native checks use it too). */
 let fileName = "Main.hs";
 
@@ -177,7 +181,7 @@ async function start(): Promise<Driver> {
     part("rootfs"),
     part("packages"),
     fetch("ghc-options.json").then(
-      (r) => r.json() as Promise<{ flags?: unknown; fileName?: unknown }>,
+      (r) => r.json() as Promise<{ flags?: unknown; fileName?: unknown; libraries: string[] }>,
     ),
   ]);
   options = Array.isArray(ghcOptions.flags)
@@ -185,6 +189,8 @@ async function start(): Promise<Driver> {
     : [];
   if (typeof ghcOptions.fileName === "string" && /^[\w.-]+\.l?hs$/.test(ghcOptions.fileName))
     fileName = ghcOptions.fileName;
+  const added = available(ghcOptions.libraries.map((name) => ({ name, modules: [name] })));
+  there = `This playground has ${added === "" ? "the packages that come with GHC, and no other" : `${added}, besides the packages that come with GHC`}.`;
 
   // The file system: the packed files (views of one buffer), and an empty
   // placeholder for each library, which the host below serves from its file.
@@ -355,7 +361,7 @@ function ghc(
       if (parsed === undefined) {
         others.push(l);
         onErr(l);
-      } else diagnostics.push(parsed);
+      } else diagnostics.push({ ...parsed, message: advised(parsed.message, there) });
     };
     sink = {
       stdout: (chunk) => {

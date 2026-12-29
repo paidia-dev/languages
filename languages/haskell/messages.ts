@@ -119,6 +119,10 @@ function repaired(json: string, source: string): string {
   );
 }
 
+/** GHC's advice for a module that is not there is an option of its command line: a page says what there is. */
+export const advised = (message: string, there: string): string =>
+  message.replace("Use -v to see a list of the files searched for.", there);
+
 /** The diagnostic a stderr line carries, or undefined for any other line; `source` is what GHC reads. */
 export function lineMessage(line: string, source: string): GhcDiagnostic | undefined {
   if (!line.startsWith('{"version"')) return undefined;

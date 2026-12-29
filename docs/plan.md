@@ -4755,7 +4755,7 @@ TypeScript, Rocq and Rocq on a remote take them so, and Fortran (L54); `docs/gui
 - **Not here.** Go to definition into a library: the framework's editor ignores a place outside the
   page's own code. npm packages from a CDN: the policy forbids it.
 - **Left as they were:** OCaml, OxCaml, Haskell, Koka and Effekt, which have the two words already and
-  their own ways to build. Their errors do not list what is there yet.
+  their own ways to build. Of these only Haskell's errors list what is there (L118).
 
 Sizes of the examples the checks build, on disk and to download (brotli):
 
@@ -7079,6 +7079,8 @@ A program that cannot start is marked before it runs, and a message says what he
   - R: also after `install.packages`, which cannot work here. Its editor marks no missing package.
   - Ruby: also without libraries of the site's. The editor marks no feature that is in Ruby itself and has no file, such as
     `set`.
+  - Haskell: in place of GHC's "Use -v to see a list of the files searched for", an option that a page does not have. The
+    output Compile keeps GHC's own words.
 
 ### L119. Python shows its bytecode and its syntax tree (2026-12-29)
 

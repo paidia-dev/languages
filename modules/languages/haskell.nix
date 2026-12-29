@@ -179,7 +179,13 @@ let
         cp ${../../languages/haskell/examples}/*.{hs,expected,stdin,txt} $out/examples/
         ${lib.optionalString (hackage ? hackage) "cp -r ${hackage.hackage}/licenses $out/licenses"}
         cp ${
-          pkgs.writeText "ghc-options.json" (builtins.toJSON { inherit flags fileName; })
+          pkgs.writeText "ghc-options.json" (
+            builtins.toJSON {
+              inherit flags fileName;
+              # For the message about a module that is not there.
+              libraries = closure.names;
+            }
+          )
         } $out/ghc-options.json
       '';
     in
@@ -297,6 +303,7 @@ in
             ../../languages/own-names.ts
             tests.shared
             ../../languages/ended.ts
+            ../../languages/libraries.ts
             files.shared
             (lib.fileset.fileFilter (
               f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name

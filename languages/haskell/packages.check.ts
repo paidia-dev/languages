@@ -8,8 +8,9 @@
  *
  * It covers Template Haskell (`makeLenses`, `makeFieldLabelsNoPrefix`:
  * splices run in GHC's interpreter and load the packages' shared libraries),
- * a program using only the libraries' functions, a type error found while
- * typing, and hover and completion on names the packages export.
+ * a program using only the libraries' functions, a type error and a module that
+ * is not there, both found while typing, and hover and completion on names the
+ * packages export.
  */
 import { openPackage } from "./harness.ts";
 
@@ -132,6 +133,17 @@ main = putStrLn (view _1 (1 :: Int, 'x'))
   expect(
     "a type error with lens, while typing",
     got.some((d) => d.startsWith("4:") && d.includes("error")),
+    () => JSON.stringify(got),
+  );
+}
+
+{
+  const got = await harness.messages("import Data.Aeson\n\nmain = print 1\n");
+  const lines = got[0]?.split("\n") ?? [];
+  expect(
+    "a module that is not there: what is",
+    lines[0] === "Could not find module ‘Data.Aeson’." &&
+      lines.includes("This playground has lens, optics, besides the packages that come with GHC."),
     () => JSON.stringify(got),
   );
 }
