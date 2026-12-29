@@ -1,7 +1,8 @@
 # The Lean 4 language package (languages/lean, decision L23 in docs/plan.md):
 #
 #   packages.lean              the package directory: manifest.json, Shiki's Lean grammar with
-#                              its licence, and the examples. Its one worker runs on a remote the
+#                              its licence, the symbols that a reader types by name
+#                              (_symbols.nix), and the examples. Its one worker runs on a remote the
 #                              site operates (the framework's D71, D99): no browser variant yet.
 #                              `passthru.native` is the worker's entry (command, closure, limits),
 #                              which `lib.mkRemoteEngines` and `paidia engines --native` take.
@@ -65,6 +66,27 @@ let
     inherit outputs;
   };
 
+  # The symbols that a reader types by name: the table of Lean's extension for VS Code.
+  symbolsSource = "https://github.com/leanprover/vscode-lean4";
+  symbolsVersion = "0.0.247";
+  symbolsFrom =
+    pkgs:
+    let
+      raw = "https://raw.githubusercontent.com/leanprover/vscode-lean4/v${symbolsVersion}/lean4-unicode-input";
+    in
+    import ./_symbols.nix { inherit pkgs; } {
+      id = "lean";
+      table = pkgs.fetchurl {
+        url = "${raw}/src/abbreviations.json";
+        hash = "sha256-+l4xfU1IHIvxLWQ45Ik3aTHBhDjdCmivNoOky56StbA=";
+      };
+      licence = pkgs.fetchurl {
+        url = "${raw}/LICENSE";
+        hash = "sha256-aYSSIb+5AFPeITTvXm1UAoe0uYBiMmSS8flvXaaFUks=";
+      };
+      from = "${symbolsSource}/blob/v${symbolsVersion}/lean4-unicode-input/src/abbreviations.json";
+    };
+
   mkPackage =
     pkgs:
     {
@@ -110,6 +132,7 @@ let
       src = pkgs.runCommand "playground-lean-files" { } ''
         mkdir -p $out/examples
         cp ${root}/lean.tmLanguage.json ${root}/lean.tmLanguage.LICENSE.md $out/
+        cp ${symbolsFrom pkgs}/* $out/
         cp ${root}/examples/* $out/examples/
       '';
     in
@@ -214,6 +237,11 @@ in
     in
     {
       toolchains.lean.source = "https://github.com/leanprover/lean4";
+      toolchains.lean-symbols = {
+        source = symbolsSource;
+        languages = [ "lean" ];
+        version = symbolsVersion;
+      };
 
       # No page of a site here (its host runs no server); a browser spec, through a remote.
       remotePackages = [ lean ];

@@ -78,6 +78,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Catala | L113 |
 | Beancount | L114 |
 | AlphaTex, sheet music | L115 |
+| Symbols by name: Agda, Lean, Rzk | L116 |
 
 The partition for the inputs and the engine vocabulary are D70; the split itself is D72.
 
@@ -2621,8 +2622,8 @@ Each package here wires in what the language's own project already runs in the b
 - **The editor compiles and never runs the document,** with the same CBQN. Hover shows the help
   page of a glyph and the key that types it, both read at build time from BQN's own repository.
 - **Glyphs.** BQN is typed with a prefix: `\` and a key (`\r` gives `↑`). A package cannot change
-  what a key press does: the framework has no input method a package can declare, and asks a
-  server for no `onTypeFormatting`. So `\` opens a completion with every key and its glyph, narrowed
+  what a key press does: the framework had no input method a package can declare (L116 says what
+  the present one lacks), and asks a server for no `onTypeFormatting`. So `\` opens a completion with every key and its glyph, narrowed
   by the key or by a name (`\reverse`), and Format puts the glyph for each `\` and key in the
   document. `\` means nothing else in BQN, so neither touches a program that has none.
 - **Calls nest 1024 deep,** not CBQN's 4096, which no browser's worker holds. Chromium's stack may
@@ -7008,3 +7009,23 @@ in the text and in the score. The sound is the framework's `audio/wav`.
 - **The check listens.** It finds the pitch of each note in the samples, and compares the length, the loudness and the
   marked places with the text.
 - **Size.** 0.76 MB (brotli), 0.3 MB of it the instruments, and 2.6 MB as an npm package.
+
+### L116. Agda, Lean and Rzk: symbols by the names of their own editors (2026-12-29)
+
+The reader types `\to` and gets `→`: the framework's `editor.abbreviations` (D260), with a table in the package.
+
+- **The names come from each language's own editor,** so that they are those that its readers know: for Agda and Lean
+  their extensions for VS Code (`agda-mode-vscode`, MIT; `vscode-lean4`, Apache-2.0), for Rzk its playground
+  (BSD-3-Clause). `outdated` watches the two extensions. Agda's mode for Emacs has a newer table, but takes `\to` and
+  `\lambda` from an input method of Emacs, which is under the GPL.
+- **`languages/symbols.ts` reads the three forms** at build time, for `modules/languages/_symbols.nix`, which also writes the
+  notice that goes with the table.
+- **A list by hand stands first,** `languages/<id>/first-symbols.json`: the reader sees the table's order after a `\`, and
+  Agda's begins with rare arrows. It also gives seven names of Agda's another symbol, since the first of several counts
+  here and no key goes on through them: `\leq` is `≤` and not `<`, `\langle` is the `⟨` of the standard library and not `〈`.
+- **What a keyboard has is left out of Agda's table.** Its `\(` gives `(`, which would take the `\` from the
+  function `\(x : A) → x`. Marks that only change the letter before them are left out too, and names with a space.
+- **Rocq has no table.** In its text a `\` ends `/\`, and a name follows at once in `A/\forall x, B`: that would become
+  `A/∀ x, B`. coq-lsp's own symbols stay, which come only where the reader chooses one.
+- **BQN waits for the framework's next version.** One of its keys is the space, which is no name in this one. So
+  L41's completion stays until then.

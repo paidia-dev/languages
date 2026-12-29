@@ -9,7 +9,8 @@
     "comments": { "line": "--", "block": ["{-", "-}"] },
     "indentAfter": [":="],
     "indentUnit": "  ",
-    "wordChars": "-'#?₀₁₂ᵢ∂"
+    "wordChars": "-'#?₀₁₂ᵢ∂",
+    "abbreviations": { "path": "symbols.json" }
   },
   "workers": [
     {

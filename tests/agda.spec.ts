@@ -35,3 +35,20 @@ test("Agda checks a module, and shows a diagnostic", async ({ page }) => {
   await page.keyboard.insertText("\nbad : N\nbad = nothing\n");
   await expect(editor.locator(".cm-lintRange-error").first()).toBeAttached({ timeout: 120_000 });
 });
+
+test("a symbol comes for the name that the reader types, and Agda takes it", async ({ page }) => {
+  test.setTimeout(300_000);
+  await openHarness(page);
+  await page.evaluate(async () => {
+    await window.harness.load("agda");
+    await window.harness.playground("agda", "symbols", { code: "module Main where\n" });
+  });
+  const playground = page.locator("#symbols");
+  const editor = playground.locator(".cm-content");
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.type("f : Set \\to Set\nf = \\lambda A \\to A");
+  await expect(editor).toContainText("f : Set → Setf = λ A → A");
+  await playground.getByRole("button", { name: "Run" }).click();
+  await expect(playground).toContainText("Checked Main: no goals", { timeout: 120_000 });
+});

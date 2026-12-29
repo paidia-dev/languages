@@ -20,6 +20,7 @@
 #          cube, drawn by Rzk). Each takes an instance of its own.
 #   lsp    Rzk's own language server, one instance for each document.
 #
+# The symbols that a reader types by name are those of Rzk's own playground, in the same source (_symbols.nix).
 # The grammar is the one of Rzk's own editor extension (rzk-lang/vscode-rzk, BSD-3-Clause). The WASI
 # implementation the workers run on is browser_wasi_shim (MIT OR Apache-2.0), fetched by hash by
 # modules/languages/koka.nix.
@@ -42,6 +43,12 @@ let
         rzk-wasm
         rzk-workers
         ;
+      symbols = import ./_symbols.nix { inherit pkgs; } {
+        id = "rzk";
+        table = "${rzk-wasm.src}/rzk-playground/src/editor/agda-input.ts";
+        licence = "${rzk-wasm.src}/rzk/LICENSE";
+        from = "https://github.com/rzk-lang/rzk/blob/v${source.version}/rzk-playground/src/editor/agda-input.ts";
+      };
     in
     cp.mkLanguage pkgs {
       id = "rzk";
@@ -71,7 +78,7 @@ let
             ];
           }
         } $out/rzk.SOURCE.txt
-        cp ${rzk-grammar}/* $out/
+        cp ${rzk-grammar}/* ${symbols}/* $out/
         cp ${koka-shim}/LICENSE-MIT $out/browser_wasi_shim.LICENSE-MIT
         cp ${../../languages/rzk/examples}/*.{rzk,expected} $out/examples/
       '';

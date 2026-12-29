@@ -43,6 +43,7 @@ Look here before you write a helper. All are in `languages/`, and each header sa
 | columns counted in characters (code points) as LSP's, and back | `columns.ts` |
 | the text of a definition in a language's library, for the page | `library-text.ts` |
 | a hover or a definition without a compiler | `own-names.ts` |
+| symbols that the reader types by name (Agda, Lean, Rzk) | `symbols.ts`, run in the build by `modules/languages/_symbols.nix` |
 | completion of class names (Java, Scala) | `class-names.ts`, listed in the build by `class-names-gen.ts` |
 | to stand in front of a language server that is not ours | `native-server.ts`, `answers.ts` |
 | WASI for a compiler, an interpreter or the reader's program | `wasi.ts` |

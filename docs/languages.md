@@ -1174,7 +1174,8 @@ Agda, built to WebAssembly, with part of its standard library, version 2.4.1. Ch
 Where the browser has [JSPI](#browsers-and-phones), Agda stays loaded between checks, so a mistake is marked in under a second.
 Elsewhere each check starts Agda anew, which takes some seconds.
 
-- **Editor:** Agda itself: errors, types and completion.
+- **Editor:** Agda itself: errors, types and completion. The symbols are typed by name, as in Agda's extension for VS
+  Code: `\to` gives `→`, and a `\` shows them all.
 - **Outputs:** Check; Goals, a hole's goal and context after a check, each name with its type and where it is
   bound; Normal form, of an expression.
 - **Libraries:** [other modules of the standard library, or none](nix.md#agda).
@@ -1189,7 +1190,8 @@ Elsewhere each check starts Agda anew, which takes some seconds.
 Lean's own server, with Lean's libraries `Init`, `Std` and `Lean`. **It runs on a server that your site operates**,
 because every build of it for browsers needs threads. See [nix.md](nix.md#lean-and-rocq-on-a-server-of-yours).
 
-- **Editor:** everything that Lean's server offers, errors, hover and completion among them.
+- **Editor:** everything that Lean's server offers, errors, hover and completion among them. The symbols are typed by
+  name, as in Lean's extension for VS Code: `\to` gives `→`, and a `\` shows them all.
 - **Outputs:** Goals, those at the cursor, each subexpression with its type and docstring; Output, the messages
   of the text, and what `main` prints, which runs in a process of its own.
 - **Input:** `IO.getStdin`; arguments in the `List String` of `main`.
@@ -1240,7 +1242,7 @@ Rzk, a proof assistant for synthetic ∞-categories, built to WebAssembly. Check
 `#compute`.
 
 - **Editor:** Rzk's own language server: errors and holes, hover with types, completion, definitions, references
-  and formatting.
+  and formatting. The symbols are typed by name, as in Rzk's playground: `\to` gives `→`, and a `\` shows them all.
 - **Outputs:** Check; Goals, a hole's goal and context; Diagrams, of what maps from a cube.
 - **Download:** 1.9 MB.
 

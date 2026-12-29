@@ -16,7 +16,8 @@
     "brackets": [["{", "}"], ["[", "]"], ["(", ")"], ["⟨", "⟩"]],
     "indentAfter": [":=", "by", "do", "where", "then", "else", "=>", "↦"],
     "indentUnit": "  ",
-    "wordChars": "'!?"
+    "wordChars": "'!?",
+    "abbreviations": { "path": "symbols.json" }
   },
   "workers": [
     {

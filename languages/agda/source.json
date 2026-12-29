@@ -10,7 +10,8 @@
     "brackets": [["{", "}"], ["(", ")"]],
     "indentAfter": ["where", "=", "let", "do", "field", "private", "postulate", "mutual"],
     "indentUnit": "  ",
-    "wordChars": "-'+*!?<>=^≡∘"
+    "wordChars": "-'+*!?<>=^≡∘",
+    "abbreviations": { "path": "symbols.json" }
   },
   "workers": [
     {

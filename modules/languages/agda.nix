@@ -60,7 +60,9 @@
 # `libraries = [ ]` stdlib.bin is an empty archive.
 #
 # The grammar is the one GitHub uses (agda/agda-github-syntax-highlighting,
-# MIT), converted from YAML. The WASI implementation the workers run on is
+# MIT), converted from YAML. The symbols that a reader types by name are those of the extension for VS Code
+# (banacorn/agda-mode-vscode, MIT; _symbols.nix). The Emacs mode's own table is newer, but it takes `\to' and
+# `\lambda' from an input method of Emacs, which is under the GPL. The WASI implementation the workers run on is
 # browser_wasi_shim (MIT OR Apache-2.0), fetched by hash by modules/languages/koka.nix
 # and used here as there; languages/koka/shim.d.ts declares the part of it
 # the workers use.
@@ -118,6 +120,27 @@ let
     );
   };
 
+  # The symbols that a reader types by name: the table of Agda's extension for VS Code.
+  symbolsSource = "https://github.com/banacorn/agda-mode-vscode";
+  symbolsVersion = "0.12.5";
+  symbolsFrom =
+    pkgs:
+    let
+      raw = "https://raw.githubusercontent.com/banacorn/agda-mode-vscode/v${symbolsVersion}";
+    in
+    import ./_symbols.nix { inherit pkgs; } {
+      id = "agda";
+      table = pkgs.fetchurl {
+        url = "${raw}/asset/keymap.js";
+        hash = "sha256-UqJro/GI0fVyIdLNTHYpeiM6nAacUdP0ms8So3lTvwY=";
+      };
+      licence = pkgs.fetchurl {
+        url = "${raw}/LICENSE";
+        hash = "sha256-YDg/QTdr8yY5/JP9+JUFTH4a7TBOLwqebQg0Gfo7Uk0=";
+      };
+      from = "${symbolsSource}/blob/v${symbolsVersion}/asset/keymap.js";
+    };
+
   mkAgdaEngine =
     pkgs:
     {
@@ -152,6 +175,7 @@ let
         cp ${stdlib} $out/stdlib.bin
         cp ${agda-grammar}/agda.tmLanguage.json $out/
         cp ${agda-grammar}/agda.tmLanguage.LICENSE $out/
+        cp ${symbolsFrom pkgs}/* $out/
         cp ${agda-wasm}/LICENSE.agda $out/
         cp ${self.packages.${system}.koka-shim}/LICENSE-MIT $out/browser_wasi_shim.LICENSE-MIT
         cp ${
@@ -237,6 +261,12 @@ in
         languages = [ "agda" ];
         version = grammarRev;
         branch = "master";
+      };
+
+      toolchains.agda-symbols = {
+        source = symbolsSource;
+        languages = [ "agda" ];
+        version = symbolsVersion;
       };
 
       packages = {
