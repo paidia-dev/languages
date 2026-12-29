@@ -1,13 +1,14 @@
 /**
  * An evaluation by Nix (evaluator/main.cc), which three outputs show: the value, the value as JSON,
- * and the derivations in it. A fourth shows the expression as Nix parses it. The evaluator runs in a
- * worker of its own (../command.ts).
+ * and the derivations in it, with a graph of which needs which (derivations.ts). A fourth shows the
+ * expression as Nix parses it. The evaluator runs in a worker of its own (../command.ts).
  */
 import type { Item } from "@paidia/protocol";
 import { type Job, launchWithin, type Said } from "../command.ts";
 import type { Sink, Start } from "../shared-run.ts";
 import { ending } from "../ended.ts";
 import { code, grouped, kept, note, printed, Room } from "../show.ts";
+import { needs } from "./derivations.ts";
 import { countLines, DIRECTORY, marks, PROGRAM, type Report } from "./messages.ts";
 
 export const PARTS = ["run", "json", "derivations"] as const;
@@ -100,9 +101,10 @@ export function evaluate(engine: Engine, input: Input): Start<Part> {
       ] as const) {
         const own = reports.flatMap((report) => (report.type === type ? [report] : []));
         sink.emit(part, [
-          ...own.flatMap(({ text, error }) =>
-            text === undefined ? [printed(`${error}\n`)] : shown("json", text),
-          ),
+          ...own.flatMap(({ text, error }) => {
+            if (text === undefined) return [printed(`${error}\n`)];
+            return [...(type === "derivations" ? needs(text) : []), ...shown("json", text)];
+          }),
           ...why,
           ...(own.length + why.length === 0 ? [note("Nothing was evaluated.")] : []),
         ]);

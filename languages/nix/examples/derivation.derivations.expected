@@ -1,5 +1,47 @@
+letter -> name
+letter -> greeting
+greeting -> hello
+greeting -> name
 {
   "derivations": {
+    "7qycy3fmwf5nl0f7hbipi5m747kz20kg-letter.drv": {
+      "args": [
+        "-c",
+        "read a < /nix/store/qsgiicbf1vl4riz3zc407izahczqqbw6-greeting; read b < /nix/store/0y5sggkm7bf1lycjz5dlkvk8vy2r6wdk-name; echo $a! For $b. > $out"
+      ],
+      "builder": "/bin/sh",
+      "env": {
+        "builder": "/bin/sh",
+        "name": "letter",
+        "out": "/nix/store/cvszkpvq22l0894mc4la76vm8yi9m9yg-letter",
+        "system": "x86_64-linux"
+      },
+      "inputs": {
+        "drvs": {
+          "a0jhscgxhhrhs9cdihpr0vb65r0lmg23-name.drv": {
+            "dynamicOutputs": {},
+            "outputs": [
+              "out"
+            ]
+          },
+          "lb17h66jzji87slmpsavx53ji94pqn3n-greeting.drv": {
+            "dynamicOutputs": {},
+            "outputs": [
+              "out"
+            ]
+          }
+        },
+        "srcs": []
+      },
+      "name": "letter",
+      "outputs": {
+        "out": {
+          "path": "cvszkpvq22l0894mc4la76vm8yi9m9yg-letter"
+        }
+      },
+      "system": "x86_64-linux",
+      "version": 4
+    },
     "8lld15ax2209ippr8cqs15jv510cviyk-hello.drv": {
       "args": [
         "-c",
@@ -25,21 +67,52 @@
       "system": "x86_64-linux",
       "version": 4
     },
-    "fnrz8hx4hcr1w6l28wsnzgk4681v2l3x-greeting.drv": {
+    "a0jhscgxhhrhs9cdihpr0vb65r0lmg23-name.drv": {
       "args": [
         "-c",
-        "read line < /nix/store/cyncl06qv79g3j7bifp7vfaympacdgcz-hello; echo $line, world > $out"
+        "echo Ada > $out"
+      ],
+      "builder": "/bin/sh",
+      "env": {
+        "builder": "/bin/sh",
+        "name": "name",
+        "out": "/nix/store/0y5sggkm7bf1lycjz5dlkvk8vy2r6wdk-name",
+        "system": "x86_64-linux"
+      },
+      "inputs": {
+        "drvs": {},
+        "srcs": []
+      },
+      "name": "name",
+      "outputs": {
+        "out": {
+          "path": "0y5sggkm7bf1lycjz5dlkvk8vy2r6wdk-name"
+        }
+      },
+      "system": "x86_64-linux",
+      "version": 4
+    },
+    "lb17h66jzji87slmpsavx53ji94pqn3n-greeting.drv": {
+      "args": [
+        "-c",
+        "read a < /nix/store/cyncl06qv79g3j7bifp7vfaympacdgcz-hello; read b < /nix/store/0y5sggkm7bf1lycjz5dlkvk8vy2r6wdk-name; echo $a, $b > $out"
       ],
       "builder": "/bin/sh",
       "env": {
         "builder": "/bin/sh",
         "name": "greeting",
-        "out": "/nix/store/i832nbn9bqwwf605l20wihxssa233spg-greeting",
+        "out": "/nix/store/qsgiicbf1vl4riz3zc407izahczqqbw6-greeting",
         "system": "x86_64-linux"
       },
       "inputs": {
         "drvs": {
           "8lld15ax2209ippr8cqs15jv510cviyk-hello.drv": {
+            "dynamicOutputs": {},
+            "outputs": [
+              "out"
+            ]
+          },
+          "a0jhscgxhhrhs9cdihpr0vb65r0lmg23-name.drv": {
             "dynamicOutputs": {},
             "outputs": [
               "out"
@@ -51,7 +124,7 @@
       "name": "greeting",
       "outputs": {
         "out": {
-          "path": "i832nbn9bqwwf605l20wihxssa233spg-greeting"
+          "path": "qsgiicbf1vl4riz3zc407izahczqqbw6-greeting"
         }
       },
       "system": "x86_64-linux",

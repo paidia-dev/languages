@@ -867,8 +867,8 @@ as Nix prints them. The functions of nixpkgs' `lib` are there as `<nixpkgs/lib>`
 - **Editor:** nil, a language server for Nix: syntax errors, unbound names and unused bindings, hover with the
   documentation of the builtins and of `lib`, completion, definitions, references, rename and code actions.
   nixfmt formats.
-- **Outputs:** Value; JSON, the value as that; Derivations, with their store paths; Parsed, the expression as Nix
-  reads it.
+- **Outputs:** Value; JSON, the value as that; Derivations, with their store paths and a graph of which
+  needs which; Parsed, the expression as Nix reads it.
 - **Input:** the argument that `--arg-from-stdin` names. The arguments are the options of
   `nix-instantiate --eval`, such as `--argstr name value`.
 - **Files:** `import ./total.nix`; other files as paths.

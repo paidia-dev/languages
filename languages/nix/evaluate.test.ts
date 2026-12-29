@@ -1,6 +1,7 @@
 import type { Item } from "@paidia/protocol";
 import { expect, test, vi } from "vitest";
 import type { Said } from "../command.ts";
+import { needs } from "./derivations.ts";
 import { type Engine, evaluate, type Input, parse } from "./evaluate.ts";
 
 /** What the worker of an evaluation is made to do. */
@@ -55,6 +56,25 @@ test("each output gets its own form of the value", async () => {
       nix.ended(0);
     }),
   ).toEqual({ status: "ok", run: "1\n", json: "1", derivations: "error: not a derivation\n" });
+});
+
+test("derivations that need others are a graph too, with the outputs that are not just `out`", () => {
+  const json = (drvs: object) =>
+    JSON.stringify({ derivations: { "1x-a.drv": { inputs: { drvs } } } });
+  expect(needs(json({}))).toEqual([]);
+  const drvs = { "2y-b-1.0.drv": { outputs: ["out"] }, "3z-c.drv": { outputs: ["dev", "out"] } };
+  expect(needs(json(drvs))[0]?.data).toEqual({
+    layout: "layered",
+    nodes: [
+      { id: "1x-a.drv", label: "a" },
+      { id: "2y-b-1.0.drv", label: "b-1.0" },
+      { id: "3z-c.drv", label: "c" },
+    ],
+    edges: [
+      { from: "1x-a.drv", to: "2y-b-1.0.drv" },
+      { from: "1x-a.drv", to: "3z-c.drv", label: "dev, out" },
+    ],
+  });
 });
 
 test("an error is told in every output, in Nix's words", async () => {

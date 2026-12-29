@@ -1,5 +1,6 @@
 {
-  "greeting": "/nix/store/i832nbn9bqwwf605l20wihxssa233spg-greeting",
+  "greeting": "/nix/store/qsgiicbf1vl4riz3zc407izahczqqbw6-greeting",
   "hello": "/nix/store/cyncl06qv79g3j7bifp7vfaympacdgcz-hello",
-  "output": "/nix/store/cyncl06qv79g3j7bifp7vfaympacdgcz-hello"
+  "letter": "/nix/store/cvszkpvq22l0894mc4la76vm8yi9m9yg-letter",
+  "name": "/nix/store/0y5sggkm7bf1lycjz5dlkvk8vy2r6wdk-name"
 }

@@ -39,8 +39,8 @@
 # Two workers (the framework's docs/protocol.md §3):
 #   lsp   nil and nixfmt, on the document alone, and the names of `lib' from a list.
 #   run   Nix's evaluator, on Run. Three outputs show one evaluation: the value, the value as JSON,
-#         the derivations in it. A fourth shows the expression as Nix parses it, while the reader types.
-#         A fifth output runs a page's tests.
+#         the derivations in it, with a graph of which needs which. A fourth shows the expression as Nix
+#         parses it, while the reader types. A fifth output runs a page's tests.
 # The run worker starts one more worker for each evaluation, evaluator.js: Nix holds its thread until
 # it ends, only the end of a worker stops it at any point, and with it goes its memory, which this
 # build of Nix does not collect.
@@ -124,6 +124,7 @@ let
       id = "derivations";
       title = "Derivations";
       kinds = [
+        "application/vnd.playground.graph+json"
         code
         "text/plain"
         "text/x-ansi"

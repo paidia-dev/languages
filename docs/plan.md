@@ -2975,7 +2975,8 @@ compiled from its release source by Emscripten. nil is its language server and n
   path, as there. With `--eval`, `--json`, `--xml` or `--raw` among the arguments the text is exactly
   `nix-instantiate`'s. `json` is what `nix eval --json` prints, `derivations` what `nix derivation
   show` prints, `parsed` what `nix-instantiate --parse` prints. The first three share one evaluation;
-  the fourth evaluates nothing and follows the text.
+  the fourth evaluates nothing and follows the text. Above its JSON, `derivations` has a graph of which
+  derivation needs which, where one does and there are 60 at most: in the JSON those are hashes.
 - **A derivation is evaluated, not built.** Its paths are right: they are hashes that Nix computes. The
   store is in memory and lasts for the run. Reading what a build would make is refused in Nix's
   words, with import from derivation switched off.
