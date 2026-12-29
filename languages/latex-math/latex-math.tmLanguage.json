@@ -1,0 +1,39 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "latex-math",
+  "scopeName": "text.latex-math",
+  "patterns": [
+    { "name": "comment.line.percentage.latex-math", "match": "%.*$" },
+    {
+      "match": "(\\\\(?:begin|end))(\\{)([a-zA-Z]*\\*?)(\\})",
+      "captures": {
+        "1": { "name": "keyword.control.latex-math" },
+        "2": { "name": "punctuation.definition.arguments.latex-math" },
+        "3": { "name": "entity.name.type.environment.latex-math" },
+        "4": { "name": "punctuation.definition.arguments.latex-math" }
+      }
+    },
+    {
+      "comment": "Text among the signs, to the first brace.",
+      "match": "(\\\\(?:text(?:rm|it|bf|sf|tt)?|mbox|operatorname\\*?))(\\{)([^{}\\\\]*)(\\})",
+      "captures": {
+        "1": { "name": "support.function.latex-math" },
+        "2": { "name": "punctuation.definition.arguments.latex-math" },
+        "3": { "name": "string.unquoted.latex-math" },
+        "4": { "name": "punctuation.definition.arguments.latex-math" }
+      }
+    },
+    {
+      "name": "storage.type.function.latex-math",
+      "match": "\\\\(?:(?:re|provide)?newcommand|def|let)(?![a-zA-Z])"
+    },
+    { "name": "keyword.other.latex-math", "match": "\\\\(?:left|right|middle)(?![a-zA-Z])" },
+    { "name": "support.function.latex-math", "match": "\\\\[a-zA-Z]+" },
+    { "name": "constant.character.escape.latex-math", "match": "\\\\." },
+    { "name": "variable.parameter.latex-math", "match": "#[1-9]" },
+    { "name": "constant.numeric.latex-math", "match": "\\d+(?:\\.\\d+)?" },
+    { "name": "keyword.operator.latex-math", "match": "[\\^_&]" },
+    { "name": "punctuation.definition.string.latex-math", "match": "\\$\\$?" },
+    { "name": "punctuation.definition.arguments.latex-math", "match": "[{}]" }
+  ]
+}

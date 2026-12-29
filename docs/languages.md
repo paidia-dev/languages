@@ -36,7 +36,7 @@ your own, see [nix.md](nix.md).
 - [Games](#games):
   [chess](#chess), [Go](#go-game)
 - [Science and formulas](#science-and-formulas):
-  [Molecules (SMILES)](#smiles)
+  [Formulas (LaTeX)](#latex-math), [Molecules (SMILES)](#smiles)
 - [Data, rules and messages](#data-rules-and-messages):
   [GitHub Actions](#github-actions), [MessageFormat 2](#messageformat)
 
@@ -1295,6 +1295,33 @@ for Go games.
 
 ## Science and formulas
 
+<a id="latex-math"></a>
+### Formulas (LaTeX)
+
+`latex-math`, `tex-math` · Temml 0.14.1, Speech Rule Engine 5.0.0-rc.5
+
+Formulas as LaTeX's mathematics writes them: drawn, said in words as a screen reader says them, and in Braille. Temml
+turns LaTeX into MathML, which the browser draws, and Speech Rule Engine, which MathJax uses too, reads that. A
+blank line ends a formula, and a comment above it is its name. Dollar signs or `\[ \]` around it may stay. A paragraph
+of `\newcommand` alone holds for the formulas below it.
+
+- **Editor:** what is wrong in a formula, at its place and in plain words; hover, which says how a command is read,
+  in the language that the reader chose for In words; completion of commands and environments.
+- **Outputs:** Overview, all three together: Formula, the drawing, whose text for screen readers is its reading in the
+  page's language; In words, that reading as text; Braille (Nemeth), the code for mathematics that is used in North
+  America. With `inputs="options"` the reader chooses the language of In words (Afrikaans, Catalan, Danish, English,
+  French, German, Hindi, Italian, Korean, Norwegian in both forms, Spanish or Swedish; other pages hear English) and its
+  rules: ClearSpeak, as a teacher would say it, or MathSpeak, which says where each part begins and ends, in three
+  lengths.
+- **Tests:** a text of the same kind. Each formula in it has to be in the reader's text, and two formulas are the same when
+  they are read the same and have the same signs. So `{x \over 2}` passes for `\frac{x}{2}`, but `x/2` does not.
+- **Limits:** formulas alone, with none of LaTeX's documents, packages or pictures, but with `\ce` and `\pu` of mhchem for
+  chemistry and units. The page draws a formula in its own colour and size, without boxes, lines through a part or lines in a
+  table, and a note says so at each such command. Where the browser finds no font for mathematics, large signs and
+  brackets stay small. Speech Rule Engine knows no chemistry and reads H₂O as a formula of mathematics. It has no Nemeth
+  for some signs, ∏ and ¬ among them, and Braille names them then instead of the formula.
+- **Download:** 0.28 MB, and 0.03 MB for each further language that a formula is read in.
+
 <a id="smiles"></a>
 ### Molecules (SMILES)
 
@@ -1490,6 +1517,7 @@ under Files works on one file. Lean and Rocq with MathComp need a server of your
 | [Elpi](#elpi) | yes | yes | | yes | | |
 | [Erlang](#erlang) | yes | yes | yes | | yes | |
 | [F#](#fsharp) | yes | yes | | | | |
+| [Formulas (LaTeX)](#latex-math) | | | | | yes | |
 | [Forth](#forth) | yes | | | | | |
 | [Fortran](#fortran) | yes | yes | with JSPI | | | |
 | [GitHub Actions](#github-actions) | | | | | | |

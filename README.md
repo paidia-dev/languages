@@ -6,7 +6,7 @@
 </h1>
 
 Programming languages that run in your reader's browser, for playgrounds on any website: an editor that
-knows the language, a Run button, and outputs such as a program's text, a plot or a proof. There are 72,
+knows the language, a Run button, and outputs such as a program's text, a plot or a proof. There are 73,
 from Python and C to proof assistants and the board games chess and Go.
 
 Each is a package for [Paidia](https://github.com/paidia-dev/paidia), the framework that puts the
@@ -52,6 +52,7 @@ current Chrome, Edge, Firefox and Safari unless the last column says otherwise.
 | [Elpi](docs/languages.md#elpi) | `elpi` | Elpi, a λProlog | 0.53 MB | |
 | [Erlang](docs/languages.md#erlang) | `erlang` | Erlang on the BEAM or AtomVM | 2.9 MB | AtomVM, outside Chrome and Edge, lacks some features |
 | [F#](docs/languages.md#fsharp) | `fsharp` | F#'s own compiler and .NET 11 | 15.5 MB | One thread |
+| [Formulas (LaTeX)](docs/languages.md#latex-math) | `latex-math` | Temml, Speech Rule Engine | 0.28 MB | Drawn, said in words and in Braille; no documents |
 | [Forth](docs/languages.md#forth) | `forth` | Gforth | 0.48 MB | 32-bit cells |
 | [Fortran](docs/languages.md#fortran) | `fortran` | LLVM Flang | 12.3 MB | No coarrays |
 | [GitHub Actions](docs/languages.md#github-actions) | `github-actions` | GitHub's own language server | 0.3 MB | Checks a workflow and shows its jobs; nothing runs |

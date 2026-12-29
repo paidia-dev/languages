@@ -65,6 +65,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Go, the board game | L100 |
 | GitHub Actions | L101 |
 | MessageFormat 2 | L102 |
+| Formulas (LaTeX) | L103 |
 | Molecules (SMILES) | L104 |
 
 The partition for the inputs and the engine vocabulary are D70; the split itself is D72.
@@ -6630,6 +6631,35 @@ its plural forms at once, so that a translator sees the form that is missing.
   a new version of the library that drops one is noticed.
 - **Left out:** functions of a program's own; MessageFormat 1 (ICU), another syntax; files with many messages, whose format
   is not settled; `select=plural`, which the library fails on and which means the same as no `select`.
+
+### L103. Formulas: LaTeX, drawn, in words and in Braille (2026-12-29)
+
+The package `latex-math` takes formulas in LaTeX and shows each drawn, as a screen reader says it, and in Braille. Its
+name leaves `latex` to a package for documents; `tex-math` is its alias.
+
+- **Temml turns LaTeX into MathML** (MIT) that is made for a browser to draw. KaTeX and MathJax write MathML too, but draw with
+  HTML and fonts of their own. The framework's formula (its D194) takes no colours, sizes and lines, so a diagnostic says at
+  each command for one that the drawing is without it.
+- **Speech Rule Engine reads it** (Apache-2.0), in 13 languages. Its version is the candidate for 5.0 that npm names as
+  the latest one. The rules of a language are a file of their own, which the page fetches when a formula is first
+  read in it.
+- **One first view for all three,** a group: the same formula drawn, said and in Braille is what the package is for.
+- **In words has an item for each formula,** with its words and nothing else, and commas where a voice pauses. So it can become
+  sound without a change here, once the framework has a voice.
+- **Braille is Nemeth alone.** The engine leaves out a sign that it has no cells for, and says nothing of it. The worker
+  asks for each sign by itself and names the missing ones instead of a wrong formula. The engine's UEB is left out:
+  it writes ‖x‖ as |x|, ⟺ as ⟹, and a matrix without its rows. MathCAT (MIT, in Rust), which
+  screen readers use, writes UEB too, but has no build for a browser on npm.
+- **Each reading says its language** (the framework's `lang`), so that a screen reader takes the right voice for it. Braille has none: no
+  tag stands for Nemeth's cells.
+- **Tests compare how a formula is read,** in MathSpeak, and its Nemeth without the spaces, which tells round brackets from
+  square ones. Neither depends on how the LaTeX is written.
+- **Errors are Temml's, at its place,** with its words replaced by plain ones for the common mistakes. For a brace or an
+  environment that stays open Temml points at the end of the text, and the worker at what is open.
+- **About 470 lines are ours,** without the grammar and the checks.
+- **Left out:** links between a part of the drawing and its LaTeX, as Temml's MathML has no places; Temml's commands of the
+  LaTeX package `physics`, whose names readers define themselves; formatting.
+- **Sizes.** 0.28 MB to download, 5.5 MB as an npm package.
 
 ### L104. Molecules: SMILES on RDKit (2026-12-29)
 

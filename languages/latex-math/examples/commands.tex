@@ -1,0 +1,10 @@
+% Definitions in a paragraph of their own hold for the formulas below.
+\newcommand{\eps}{\varepsilon}
+\newcommand{\dist}[2]{\left| #1 - #2 \right|}
+
+% The triangle inequality
+\dist{a}{c} \le \dist{a}{b} + \dist{b}{c}
+
+% f is continuous at a
+\forall \eps > 0 \; \exists \delta > 0 \colon
+  \dist{x}{a} < \delta \implies \dist{f(x)}{f(a)} < \eps

@@ -1,0 +1,4 @@
+a squared plus b squared equals c squared
+2:9 error: This { has no } after it.
+5:4 error: Two indices at one place. Braces say what belongs together, as in a_{b_c} or a_{b,c}.
+8:1 error: There is no command \alhpa here.

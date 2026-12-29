@@ -145,7 +145,7 @@ export const LIBRARIES: readonly Library[] = [
   },
   {
     name: "libxml2",
-    traces: ["Extra content at the end of the document"],
+    traces: ["chunk is not well balanced"],
     notice: /Daniel Veillard/,
     licence: "MIT",
   },
@@ -241,6 +241,18 @@ export const LIBRARIES: readonly Library[] = [
     traces: ["creativecommons.org/licenses/by-sa/3.0"],
     notice: /Citation Style Language/,
     licence: "CC-BY-SA-3.0",
+  },
+  {
+    name: "wicked-good-xpath, in Speech Rule Engine",
+    traces: ["wgxpath"],
+    notice: /Cybozu Labs/,
+    licence: "MIT",
+  },
+  {
+    name: "xmldom",
+    traces: ["[xmldom "],
+    notice: /jindw/,
+    licence: "MIT",
   },
   {
     // The start of its secret. It is also in zstd and in crates of the same algorithm.
