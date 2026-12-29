@@ -58,22 +58,20 @@
     }
   ],
   "examples": [
-    { "name": "Hello", "path": "examples/hello.kk", "expected": "examples/hello.expected" },
     {
-      "name": "Input",
-      "path": "examples/input.kk",
-      "expected": "examples/input.expected",
-      "stdin": "examples/input.stdin"
+      "name": "Three doors, a car and two goats",
+      "path": "examples/monty.kk",
+      "expected": "examples/monty.expected"
     },
     {
-      "name": "An effect handler",
+      "name": "A shop's sign, tested for a whole day",
       "path": "examples/handler.kk",
       "expected": "examples/handler.expected"
     },
     {
-      "name": "Reusing memory with fip",
-      "path": "examples/fip.kk",
-      "expected": "examples/fip.expected"
+      "name": "Perfect shuffles in place, with fip",
+      "path": "examples/shuffle.kk",
+      "expected": "examples/shuffle.expected"
     },
     {
       "name": "A function that is not fip",
@@ -81,9 +79,15 @@
       "expected": "examples/fip-warning.expected"
     },
     {
-      "name": "Exceptions",
+      "name": "A bill shared by nobody, an exception",
       "path": "examples/exceptions.kk",
       "expected": "examples/exceptions.expected"
+    },
+    {
+      "name": "Darts from 501, with input",
+      "path": "examples/input.kk",
+      "expected": "examples/input.expected",
+      "stdin": "examples/input.stdin"
     }
   ],
   "license": "(MIT OR Apache-2.0) AND Apache-2.0 AND BSD-3-Clause AND BSD-2-Clause AND MIT AND ISC AND MPL-2.0 AND LGPL-3.0-or-later AND Apache-2.0 WITH LLVM-exception AND SunPro"

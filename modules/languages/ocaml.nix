@@ -283,22 +283,22 @@ let
         outputs = lib.importJSON (root + "/outputs.json") ++ [ (tests.output 20000) ];
         examples = [
           {
-            name = "Hello, world";
-            path = "examples/hello.ml";
-            expected = "examples/hello.expected";
-          }
-          {
-            name = "A recursive function";
-            path = "examples/recursion.ml";
-            expected = "examples/recursion.expected";
-          }
-          {
-            name = "An effect handler";
+            name = "Three voices sing a round";
             path = "examples/effect.ml";
             expected = "examples/effect.expected";
           }
           {
-            name = "Input and arguments";
+            name = "How a search pattern works";
+            path = "examples/regex.ml";
+            expected = "examples/regex.expected";
+          }
+          {
+            name = "The way out of a maze";
+            path = "examples/maze.ml";
+            expected = "examples/maze.expected";
+          }
+          {
+            name = "Seats for votes, from the input";
             path = "examples/input.ml";
             expected = "examples/input.expected";
             stdin = "examples/input.stdin";
@@ -310,7 +310,7 @@ let
             expected.check = "examples/tests.check.expected";
           }
           {
-            name = "A type error";
+            name = "The floor of a room, a type error";
             path = "examples/type-error.ml";
             expected = "examples/type-error.expected";
             status = "error";

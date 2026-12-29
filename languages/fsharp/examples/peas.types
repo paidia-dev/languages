@@ -1,0 +1,13 @@
+module Program
+
+type Pea =
+  {
+    Shape: string
+    Colour: string
+  }
+
+val looks: genes: string -> Pea
+
+val handedOn: string list
+
+val counted: Map<Pea,int>

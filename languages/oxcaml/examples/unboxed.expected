@@ -1,3 +1,10 @@
-5
+Against the pure notes, in cents:
+minor third   -15.6 ###############
+major third   +13.7 #############
+fourth         +2.0 #
+fifth          -2.0 #
+major sixth   +15.6 ###############
+octave         +0.0 
 module F = Stdlib_upstream_compatible.Float_u
-val hypotenuse : float# -> float# -> float# = <fun>
+val cents : float# -> float# = <fun>
+val compare_with : string -> int -> float# -> unit = <fun>

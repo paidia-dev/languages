@@ -1,18 +1,24 @@
-// The input is the field below the code: here a name, then a number a line.
+// Darts: from 501 down to nothing, and not a point further. The input has
+// the points of each turn, a line each; a turn that goes too far is lost.
 import std/os/readline
 
 // At the end of the input `readline` throws, so `Nothing` stands for the end.
-fun next-line() : console maybe<string>
+fun next-turn() : console maybe<int>
   match try(readline)
-    Ok(line) -> Just(line)
+    Ok(line) -> line.parse-int
     Error(_) -> Nothing
 
-fun total(sum : int) : <console,div> int
-  match next-line()
-    Just(line) -> total(sum + line.parse-int.default(0))
-    Nothing    -> sum
+fun play(left : int) : <console,div> ()
+  match next-turn()
+    Nothing -> println(left.show ++ " still to go")
+    Just(points)
+      | points > left ->
+          println(points.show ++ " is too much")
+          play(left)
+      | points == left -> println(points.show ++ ", and out!")
+      | True ->
+          println(points.show.pad-left(3) ++ " leaves " ++ (left - points).show)
+          play(left - points)
 
 fun main()
-  val name = next-line().default("world")
-  println("Hello, " ++ name)
-  println(total(0))
+  play(501)

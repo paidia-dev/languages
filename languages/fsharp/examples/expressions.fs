@@ -1,38 +1,24 @@
-// A small language as a union type, and functions that match on it.
-type Expression =
-    | Number of int
-    | Variable of string
-    | Sum of Expression * Expression
-    | Product of Expression * Expression
+// A small language for the beat of a song: a type says what there is in it, and
+// `play` says what each of its words means.
+type Beat =
+    | Hit
+    | Rest of int
+    | Then of Beat list
+    | Times of int * Beat
 
-let rec value names expression =
-    match expression with
-    | Number n -> Some n
-    | Variable name -> Map.tryFind name names
-    | Sum(a, b) -> both (+) names a b
-    | Product(a, b) -> both (*) names a b
+let rec play beat =
+    match beat with
+    | Hit -> "●"
+    | Rest steps -> String.replicate steps "·"
+    | Then beats -> beats |> List.map play |> String.concat ""
+    | Times(n, beat) -> String.replicate n (play beat)
 
-and both combine names a b =
-    match value names a, value names b with
-    | Some x, Some y -> Some(combine x y)
-    | _ -> None
+let every steps = Then [ Hit; Rest(steps - 1) ]
 
-let rec simplify expression =
-    match expression with
-    | Sum(a, b) ->
-        match simplify a, simplify b with
-        | Number 0, e | e, Number 0 -> e
-        | a, b -> Sum(a, b)
-    | Product(a, b) ->
-        match simplify a, simplify b with
-        | Number 0, _ | _, Number 0 -> Number 0
-        | Number 1, e | e, Number 1 -> e
-        | a, b -> Product(a, b)
-    | other -> other
+let song =
+    [ "hat", Times(8, every 2)
+      "snare", Times(2, Then [ Rest 4; every 4 ])
+      "bass", Then [ every 4; Rest 3; Hit; Rest 2; every 6 ] ]
 
-let expression = Sum(Product(Number 1, Variable "x"), Product(Number 0, Variable "y"))
-
-printfn "%A" expression
-printfn "%A" (simplify expression)
-printfn "%A" (value (Map [ "x", 6; "y", 7 ]) expression)
-printfn "%A" (value Map.empty expression)
+for drum, beat in song do
+    printfn "%-6s%s" drum (play beat)

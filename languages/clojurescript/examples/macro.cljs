@@ -1,29 +1,20 @@
-;; Code is data too: a macro is a function from forms to a form.
-(ns shapes
-  (:require [goog.string :as gstring]
-            [goog.string.format]))
+;; Code is data: a macro gets the words as they stand and gives back a form.
+;; So `miles` and `to` need not mean anything to the language.
+(ns units
+  (:require [goog.string :as gstring] [goog.string.format]))
 
-(defmacro infix
-  "Evaluates [a op b op c …] from left to right."
-  [[first-operand & more]]
-  (reduce (fn [left [op right]] (list op left right))
-          first-operand
-          (partition 2 more)))
+(def in-metres
+  '{cm 0.01, inches 0.0254, feet 0.3048, km 1000, miles 1609.344, furlongs 201.168})
 
-(println (infix [1 + 2 * 3]))
-(println (macroexpand-1 '(infix [1 + 2 * 3])))
+(defmacro convert [n from _to to]
+  `(* ~n (/ (in-metres '~from) (in-metres '~to))))
 
-;; A protocol, and two types that keep it.
-(defprotocol Shape
-  (area [shape] "The area of a shape."))
+(defmacro ask [question]
+  `(println '~question "=" (gstring/format "%.2f" ~question)))
 
-(defrecord Circle [radius]
-  Shape
-  (area [_] (* Math/PI radius radius)))
+(ask (convert 26.2188 miles to km))
+(ask (convert 6 feet to cm))
+(ask (convert 1 miles to furlongs))
 
-(defrecord Rectangle [width height]
-  Shape
-  (area [_] (* width height)))
-
-(doseq [shape [(->Circle 1) (->Rectangle 2 3)]]
-  (println (pr-str shape) (gstring/format "%.2f" (area shape))))
+;; What the program holds instead of those words:
+(macroexpand-1 '(convert 6 feet to cm))

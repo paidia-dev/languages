@@ -201,19 +201,19 @@ let
         )
         [
           {
-            name = "Hello, world";
-            file = "hello";
+            name = "A lift with safe doors";
+            file = "lift";
           }
           {
-            name = "A custom type";
-            file = "shapes";
+            name = "The notes of any scale";
+            file = "scales";
           }
           {
-            name = "Pipes and results";
-            file = "pipeline";
+            name = "An auction with sealed bids";
+            file = "auction";
           }
           {
-            name = "A type error";
+            name = "A price with tax, a type error";
             file = "type-error";
             status = "error";
           }

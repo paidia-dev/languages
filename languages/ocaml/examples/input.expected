@@ -1,3 +1,7 @@
-val total : float -> float = <fun>
-val title : string = "Sum"
-Sum: 7.5
+type party = { name : string; votes : int; mutable seats : int; }
+val read : party list -> party list = <fun>
+val seats : int = 10
+Reds     4 ●●●●
+Blues    4 ●●●●
+Greens   2 ●●
+Pirates  0 

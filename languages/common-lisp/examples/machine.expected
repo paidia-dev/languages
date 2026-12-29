@@ -1,0 +1,8 @@
+=> CAT
+asleep   sun    → asleep
+asleep   noise  → awake
+awake    mouse  → hunting
+hunting  noise  → awake
+awake    mouse  → hunting
+hunting  mouse  → eating
+eating   sun    → asleep

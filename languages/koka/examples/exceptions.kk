@@ -1,10 +1,15 @@
-// `exn` is an effect too: `safe-div` says in its type that it may throw,
-// and `try` turns the effect into a value.
-fun safe-div(x : int, y : int) : exn int
-  if y == 0 then throw("division by zero") else x / y
+// The bill for a dinner, in cents, shared by all who are there. `exn` in its
+// type says that `share` may throw, and `try` makes a value of what is thrown.
+fun share(cents : int, people : int) : exn string
+  if people <= 0 then throw("nobody is there to pay") else
+    val each = cents / people
+    val rest = cents % people
+    each.show ++ " each, and " ++ rest.show ++ " for the tip"
+
+fun report(cents : int, people : int) : console ()
+  match try({ share(cents, people) })
+    Ok(text) -> println(people.show ++ " people: " ++ text)
+    Error(e) -> println(people.show ++ " people: " ++ e.message)
 
 fun main()
-  println(safe-div(10, 2).show)
-  match try({ safe-div(1, 0) })
-    Error(e) -> println("caught: " ++ e.message)
-    Ok(v) -> println(v.show)
+  [4, 7, 0].foreach fn(people) report(8650, people)

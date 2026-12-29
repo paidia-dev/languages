@@ -11,10 +11,10 @@ import { hasPackage } from "./sites.ts";
 const LANGUAGES: Record<string, { lines: string[]; ends?: true; prints: string }> = {
   arm64: { lines: ["Ada"], prints: "Ada" },
   c: { lines: ["Ada"], ends: true, prints: "Hello, Ada!" },
-  "common-lisp": { lines: ["ada"], ends: true, prints: "Hello, Ada!" },
+  "common-lisp": { lines: ["(/ 22 7)"], ends: true, prints: "22/7" },
   cpp: { lines: ["Ada"], ends: true, prints: "1 Ada" },
-  elixir: { lines: ["Ada"], ends: true, prints: "1 Ada" },
-  erlang: { lines: ["Ada"], ends: true, prints: "1 Ada" },
+  elixir: { lines: ["Ada", "Ben"], ends: true, prints: "Ada → Ben" },
+  erlang: { lines: ["Ada"], ends: true, prints: "Delta" },
   fortran: { lines: ["Ada"], ends: true, prints: "Hello, Ada!" },
   go: { lines: ["Ada"], prints: "Hello, Ada!" },
   java: { lines: ["9000", "3000"], ends: true, prints: "1 of 2 days" },
@@ -48,7 +48,7 @@ for (const [id, { lines, ends, prints }] of Object.entries(LANGUAGES))
       const index = await (await fetch("index.json")).json();
       const { path } = index.packages.find((p: { id: string }) => p.id === id);
       const { examples } = await (await fetch(`${path}manifest.json`)).json();
-      const example = examples.find((e: { name: string }) => e.name.startsWith("Input"));
+      const example = examples.find((e: { stdin?: string }) => e.stdin);
       const code = await (await fetch(`${path}${example.path}`)).text();
       await window.harness.playground(id, "first", { code });
       await window.harness.playground(id, "second", { code });

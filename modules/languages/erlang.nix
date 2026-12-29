@@ -89,29 +89,33 @@ let
 
   examples = [
     {
-      name = "Lists and maps";
-      file = "lists";
-    }
-    {
-      name = "Processes and messages";
+      name = "A telephone exchange that survives a crash";
       file = "processes";
     }
     {
-      name = "A gen_server";
+      name = "The whispering game";
+      file = "whispers";
+    }
+    {
+      name = "Whose blood can help whom";
+      file = "blood";
+    }
+    {
+      name = "A drinks machine, as a gen_server";
       file = "gen-server";
     }
     {
-      name = "Input and arguments";
+      name = "Spelled for the phone, from the input";
       file = "input";
       stdin = "examples/input.stdin";
     }
     {
-      name = "No clause matches";
+      name = "A forgotten weight: no clause matches";
       file = "no-clause";
       status = "error";
     }
     {
-      name = "A compile error";
+      name = "Two slips of the finger, a compile error";
       file = "compile-error";
       status = "error";
     }

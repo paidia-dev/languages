@@ -1,3 +1,19 @@
-type _ Stdlib.Effect.t += Ask : int Effect.t
-val with_answer : int -> (unit -> 'a) -> 'a = <fun>
-total = 42
+type _ Stdlib.Effect.t += Next : unit Effect.t
+val next : unit -> unit = <fun>
+val sing : int -> unit -> unit = <fun>
+val round : int -> unit = <fun>
+Row, row, row your boat,
+gently down the stream.
+    Row, row, row your boat,
+Merrily, merrily,
+    gently down the stream.
+        Row, row, row your boat,
+merrily, merrily,
+    Merrily, merrily,
+        gently down the stream.
+life is but a dream!
+    merrily, merrily,
+        Merrily, merrily,
+    life is but a dream!
+        merrily, merrily,
+        life is but a dream!

@@ -1,0 +1,17 @@
+datatype tree = Leaf of int * char | Node of int * tree * tree
+val weight = fn : tree -> int
+val insert = fn : tree * tree list -> tree list
+val join = fn : tree list -> tree
+val codes = fn : string -> tree -> (char * int * string) list
+val count = fn : char list -> tree list
+val text = "she sells sea shells" : string
+val table = [(#"l", 4, "00"), (#"e", 4, "01"), (#"a", 1, "1000"), (#"h", 2, "1001"), (#" ", 3, "101"), (#"s", 6, "11")] : (char * int * string) list
+val line = fn : String.char * int * string -> unit
+l  4 times  00
+e  4 times  01
+a  1 times  1000
+h  2 times  1001
+   3 times  101
+s  6 times  11
+val bitsBefore = 160 : int
+val bitsAfter = 49 : int

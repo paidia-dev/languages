@@ -71,30 +71,30 @@ let
 
   examples = [
     {
-      name = "Pipelines and comprehensions";
-      file = "pipelines";
+      name = "One vote, three winners";
+      file = "votes";
     }
     {
-      name = "Structs and protocols";
+      name = "Four in a row, a board that draws itself";
       file = "structs";
     }
     {
-      name = "A GenServer";
+      name = "An auction among processes";
       file = "gen-server";
     }
     {
-      name = "Tests with ExUnit";
+      name = "Roman numerals, with ExUnit";
       file = "ex-unit";
       # It prints how long it took.
       timed = true;
     }
     {
-      name = "Input and arguments";
+      name = "Who gives a present to whom, from the input";
       file = "input";
       stdin = "examples/input.stdin";
     }
     {
-      name = "No clause matches";
+      name = "A time that is no time: no clause matches";
       file = "no-clause";
       status = "error";
     }

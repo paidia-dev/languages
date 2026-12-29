@@ -1,13 +1,13 @@
 import main
 
-pub fn adds_the_numbers_test() {
-  assert main.total([1, 2, 3]) == 6
+pub fn the_server_comes_first_test() {
+  assert main.score(2, 0) == "thirty–love"
 }
 
-pub fn order_does_not_matter_test() {
-  assert main.total([1, 2, 3]) == main.total([3, 1, 2])
+pub fn three_all_is_deuce_test() {
+  assert main.score(3, 3) == "deuce"
 }
 
-pub fn the_sum_of_nothing_is_zero_test() {
-  assert main.total([]) == 0 as "an empty list"
+pub fn two_points_ahead_win_test() {
+  assert main.score(3, 5) == "game, receiver" as "from deuce"
 }

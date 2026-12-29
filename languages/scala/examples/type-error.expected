@@ -1,2 +1,2 @@
-2:16 error: Found:    ("one" : String)
-Required: Int
+6:35 error: Found:    Option[String]
+Required: String

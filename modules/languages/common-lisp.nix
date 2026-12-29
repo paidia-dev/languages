@@ -243,28 +243,28 @@ let
             )
             [
               {
-                name = "Words counted";
-                file = "words";
+                name = "Every number leads to four";
+                file = "four";
               }
               {
-                name = "A macro, and its expansion";
-                file = "macro";
+                name = "The life of a cat, by a macro";
+                file = "machine";
               }
               {
-                name = "Classes and methods";
-                file = "shapes";
+                name = "When two animals meet";
+                file = "meeting";
               }
               {
-                name = "Conditions and restarts";
+                name = "Spoiled ballots, and restarts";
                 file = "restarts";
               }
               {
-                name = "Input and arguments";
+                name = "A calculator without rounding, from the input";
                 file = "input";
                 stdin = "examples/input.stdin";
               }
               {
-                name = "An error with its calls";
+                name = "The average of nothing, an error with its calls";
                 file = "error";
                 status = "error";
               }

@@ -1,0 +1,5 @@
+Seat 12 has left.
+Seat 7 has left.
+type ticket = { seat : int; }
+val ride : ticket @ unique -> unit = <fun>
+val sell : int -> ticket @ unique = <fun>

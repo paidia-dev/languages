@@ -63,29 +63,29 @@ let
 
   examples = [
     {
-      name = "Hello, world";
-      file = "hello";
+      name = "A tiny compiler";
+      file = "compiler";
     }
     {
-      name = "Lists";
-      file = "lists";
+      name = "The changes of church bells";
+      file = "bells";
     }
     {
-      name = "A datatype";
-      file = "tree";
+      name = "How a file gets smaller";
+      file = "huffman";
     }
     {
-      name = "Input";
+      name = "A word hidden in a poem, from the input";
       file = "input";
       stdin = "examples/input.stdin";
     }
     {
-      name = "A type error";
+      name = "A number in a text, a type error";
       file = "error";
       status = "error";
     }
     {
-      name = "An exception";
+      name = "A floor that is not there, an exception";
       file = "exception";
       status = "error";
     }

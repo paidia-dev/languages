@@ -1,11 +1,8 @@
-;; Greets each name in the input, a line each. The first argument, if
-;; there is one, says how.
+;; A calculator that knows no rounding. Each line of the input is Lisp, so
+;; `read` takes it apart and `eval` works it out. Fractions stay fractions.
 
-(defvar *greeting* (or (second ext:*unprocessed-ecl-command-args*) "Hello"))
-
-(let ((names (loop for line = (read-line *standard-input* nil)
-                   while line
-                   collect line)))
-  (format t "~d ~:*name~p~%" (length names))
-  (format t "~{~a, ~:(~a~)!~%~}"
-          (loop for name in names collect *greeting* collect name)))
+(loop for form = (read *standard-input* nil)
+      while form
+      do (let ((value (eval form)))
+           (format t "~(~s~) = ~a~@[ ≈ ~,4f~]~%" form value
+                   (and (typep value 'ratio) value))))

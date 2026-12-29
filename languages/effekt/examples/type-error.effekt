@@ -1,4 +1,7 @@
-def main() = {
-  val n: Int = "one"
-  println(n)
-}
+effect ask(question: String): String
+
+// The type says that nothing is asked here. But something is, and `main`
+// has no handler that answers.
+def greeting(): String = do ask("Who are you?")
+
+def main() = println(greeting())

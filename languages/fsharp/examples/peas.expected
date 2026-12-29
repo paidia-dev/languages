@@ -1,0 +1,8 @@
+ 9 in 16: round, yellow
+   313 expected, 315 counted
+ 3 in 16: round, green
+   104 expected, 108 counted
+ 3 in 16: wrinkled, yellow
+   104 expected, 101 counted
+ 1 in 16: wrinkled, green
+   35 expected, 32 counted

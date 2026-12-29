@@ -1,15 +1,15 @@
-defmodule TotalTest do
+defmodule ChangeTest do
   use ExUnit.Case
 
-  test "adds the numbers" do
-    assert Total.total([1, 2, 3]) == 6
+  test "the largest coins come first" do
+    assert Change.give(85) == [50, 20, 10, 5]
   end
 
-  test "the order does not matter" do
-    assert Total.total([3, 1, 2]) == Total.total([1, 2, 3])
+  test "a coin may come more than once" do
+    assert Change.give(440) == [200, 200, 20, 20]
   end
 
-  test "the sum of nothing is zero" do
-    assert Total.total([]) == 0
+  test "no money is no coins" do
+    assert Change.give(0) == []
   end
 end

@@ -1,3 +1,10 @@
-let () = Check.equal "sums a list" ~print:string_of_int ~expected:6 (fun () -> sum [ 1; 2; 3 ])
-let () = Check.holds "the sum of nothing is zero" (fun () -> sum [] = 0)
-let () = Check.property "order does not matter" QCheck.(list nat_small) (fun l -> sum l = sum (List.rev l))
+let hands = QCheck.Print.(list (list string))
+let () =
+  Check.equal "deals in turn" ~print:hands
+    ~expected:[ [ "ace"; "ten" ]; [ "king"; "nine" ] ]
+    (fun () -> deal 2 [ "ace"; "king"; "ten"; "nine" ])
+let () = Check.holds "without cards every hand is empty" (fun () -> deal 3 [] = [ []; []; [] ])
+let () =
+  Check.property "no card gets lost"
+    QCheck.(pair (int_range 1 6) (list nat_small))
+    (fun (n, cards) -> List.sort compare (List.concat (deal n cards)) = List.sort compare cards)

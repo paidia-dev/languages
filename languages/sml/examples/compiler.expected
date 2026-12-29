@@ -1,0 +1,13 @@
+datatype sum = Num of int | Plus of sum * sum | Times of sum * sum
+datatype code = Push of int | Add | Multiply
+val compile = fn : sum -> code list
+val step = fn : code * int list -> int list
+val word = fn : code -> string
+val run = fn : code * int list -> int list
+val code = [Push 2, Push 3, Push 4, Multiply, Add] : code list
+push 2      2
+push 3      2 3
+push 4      2 3 4
+multiply    2 12
+add         14
+val result = [14] : int list

@@ -1,5 +1,6 @@
-;; Your code: Check runs the exercise's tests on it.
-(defn total [numbers]
-  (reduce + numbers))
+;; Your code: Check runs the exercise's tests on it. Does a sentence use every
+;; letter of the alphabet?
+(defn pangram? [text]
+  (every? (set (.toLowerCase text)) "abcdefghijklmnopqrstuvwxyz"))
 
-(total [1 2 3])
+(pangram? "Sphinx of black quartz, judge my vow!")

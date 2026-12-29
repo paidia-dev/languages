@@ -1,3 +1,4 @@
-12.57
-** exception error: no function clause matching area:area({triangle,3,4,5}) (main.erl:4)
-4:1 error: exception error: no function clause matching area:area({triangle,3,4,5})
+12 g: 95 cents
+80 g: 180 cents
+** exception error: no function clause matching postage:postage(20) (main.erl:5)
+5:1 error: exception error: no function clause matching postage:postage(20)

@@ -1,9 +1,9 @@
--module(total_tests).
+-module(hands_tests).
 -include_lib("eunit/include/eunit.hrl").
 
-adds_the_numbers_test() ->
-    ?assertEqual(6, total:total([1, 2, 3])).
+rock_blunts_scissors_test() ->
+    ?assertEqual(first, hands:winner(rock, scissors)).
 
 order_test_() ->
-    [{"the order does not matter", ?_assertEqual(total:total([1, 2, 3]), total:total([3, 1, 2]))},
-     {"the sum of nothing is zero", ?_assertEqual(0, total:total([]))}].
+    [{"it matters who is first", ?_assertEqual(second, hands:winner(scissors, rock))},
+     {"the same hand wins nothing", ?_assertEqual(nobody, hands:winner(paper, paper))}].

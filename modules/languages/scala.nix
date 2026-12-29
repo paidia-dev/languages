@@ -115,19 +115,19 @@ let
 
   examples = [
     {
-      name = "Hello, world";
-      file = "hello";
+      name = "A knight on every square";
+      file = "knight";
     }
     {
-      name = "An enum and a match";
-      file = "shapes";
+      name = "What a hand of poker is worth";
+      file = "poker";
     }
     {
-      name = "Givens and extensions";
+      name = "Two rankings of the Olympic games";
       file = "givens";
     }
     {
-      name = "A type error";
+      name = "A number that may be missing, a type error";
       file = "type-error";
       status = "error";
     }

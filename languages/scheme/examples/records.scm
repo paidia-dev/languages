@@ -1,17 +1,27 @@
-(import (scheme base) (scheme write) (scheme inexact) (srfi 1))
+(import (scheme base) (scheme write) (srfi 1) (srfi 95))
 
-;; A record type, and a library beyond R7RS-small: SRFI 1 for `fold`.
-(define-record-type point
-  (make-point x y)
-  point?
-  (x point-x)
-  (y point-y set-point-y!))
+;; Who is seen first by the doctor? The most urgent, and of two the one who
+;; has waited longer. A record type holds a patient, and SRFI 95 sorts.
+(define-record-type patient
+  (make-patient name urgent waiting)
+  patient?
+  (name patient-name)
+  (urgent patient-urgent)     ; from 1, a cold, to 5, an emergency
+  (waiting patient-waiting))  ; in minutes
 
-(define (distance p)
-  (sqrt (+ (square (point-x p)) (square (point-y p)))))
+(define room
+  (list (make-patient "Ada, a cough" 1 95)
+        (make-patient "Ben, a broken arm" 3 20)
+        (make-patient "Cleo, chest pain" 5 2)
+        (make-patient "Dan, a cut" 3 45)))
 
-(define p (make-point 3 4))
-(distance p)
-(set-point-y! p 0)
-(distance p)
-(fold + 0 (map point-x (list p (make-point 10 0))))
+(define (before? a b)
+  (or (> (patient-urgent a) (patient-urgent b))
+      (and (= (patient-urgent a) (patient-urgent b))
+           (> (patient-waiting a) (patient-waiting b)))))
+
+(for-each (lambda (p) (display (patient-name p)) (newline))
+          (sort room before?))
+
+(display "Minutes waited in all: ")
+(fold + 0 (map patient-waiting room))

@@ -196,22 +196,22 @@ let
         inherit outputs;
         examples = [
           {
-            name = "Hello, world";
-            path = "examples/hello.scm";
-            expected = "examples/hello.expected";
+            name = "A save point, by call/cc";
+            path = "examples/save.scm";
+            expected = "examples/save.expected";
           }
           {
-            name = "Recursion on lists";
-            path = "examples/lists.scm";
-            expected = "examples/lists.expected";
+            name = "Rhythms by Euclid's rule";
+            path = "examples/rhythm.scm";
+            expected = "examples/rhythm.expected";
           }
           {
-            name = "A macro";
+            name = "Truth tables, by a macro";
             path = "examples/macro.scm";
             expected = "examples/macro.expected";
           }
           {
-            name = "A record type and SRFI 1";
+            name = "Who is seen first by the doctor";
             path = "examples/records.scm";
             expected = "examples/records.expected";
           }
@@ -233,7 +233,7 @@ let
             expected = "examples/minikanren.expected";
           }
           {
-            name = "Input and arguments";
+            name = "Is it a haiku? From the input";
             path = "examples/input.scm";
             expected = "examples/input.expected";
             stdin = "examples/input.stdin";

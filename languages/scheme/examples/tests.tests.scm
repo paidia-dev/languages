@@ -1,7 +1,7 @@
 (import (chibi test))
 
-(test "adds the numbers" 6 (total '(1 2 3)))
+(test "each bracket finds its partner" #t (balanced? "f(a[1], {b})"))
 
-(test "the order does not matter" (total '(1 2 3)) (total '(3 1 2)))
+(test "one is never closed" #f (balanced? "(display (car xs)"))
 
-(test "the sum of nothing is zero" 0 (total '()))
+(test "the kinds must not cross" #f (balanced? "([)]"))

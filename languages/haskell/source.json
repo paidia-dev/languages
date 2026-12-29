@@ -61,28 +61,34 @@
   ],
   "examples": [
     {
-      "name": "Hello",
-      "path": "examples/hello.hs",
-      "expected": "examples/hello.expected"
+      "name": "How long a password lasts",
+      "path": "examples/passwords.hs",
+      "expected": "examples/passwords.expected"
     },
     {
-      "name": "A type class",
-      "path": "examples/classes.hs",
-      "expected": "examples/classes.expected"
+      "name": "Exact chances with dice",
+      "path": "examples/dice.hs",
+      "expected": "examples/dice.expected"
     },
     {
-      "name": "Input and arguments",
+      "name": "A secret text and its key, from the input",
       "path": "examples/input.hs",
       "expected": "examples/input.expected",
       "stdin": "examples/input.stdin"
     },
     {
-      "name": "Files beside the code",
+      "name": "From a gene to insulin, with files",
       "path": "examples/files.hs",
       "expected": "examples/files.expected",
       "files": [
-        { "path": "Inventory.hs", "source": "examples/Inventory.hs" },
-        { "path": "stock.txt", "source": "examples/stock.txt" }
+        {
+          "path": "Genes.hs",
+          "source": "examples/Genes.hs"
+        },
+        {
+          "path": "insulin.txt",
+          "source": "examples/insulin.txt"
+        }
       ]
     },
     {

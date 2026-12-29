@@ -1,36 +1,38 @@
-;; A function that meets a problem offers ways to go on; its caller
-;; chooses one.
+;; What about a spoiled ballot? The function that counts does not decide: it
+;; offers ways to go on, and its caller takes one. The result depends on it.
 
-(define-condition bad-line (error)
-  ((line :initarg :line :reader line))
+(define-condition spoiled (error)
+  ((ballot :initarg :ballot :reader ballot))
   (:report (lambda (condition stream)
-             (format stream "~s is no number" (line condition)))))
+             (format stream "~s names nobody" (ballot condition)))))
 
-(defun read-number (line)
-  (restart-case (or (parse-integer line :junk-allowed t)
-                    (error 'bad-line :line line))
-    (use-value (value) value)
-    (skip () nil)))
+(defun read-ballot (ballot)
+  (restart-case
+      (if (member ballot '("Ada" "Ben") :test #'string=)
+          ballot
+          (error 'spoiled :ballot ballot))
+    (leave-out () nil)
+    (count-as (name) name)))
 
-(defun total (lines)
-  (reduce #'+ (remove nil (mapcar #'read-number lines))))
+(defun result (ballots)
+  (let ((names (mapcar #'read-ballot ballots)))
+    (format nil "Ada ~d, Ben ~d"
+            (count "Ada" names :test #'equal)
+            (count "Ben" names :test #'equal))))
 
-(defparameter *lines* '("1" "two" "3"))
+(defparameter *ballots* '("Ada" "Ben" "ben!" "Ada" "Ben" "B" "Ada"))
 
-;; Skip what is no number, or count it as 100: `total' stays the same.
-(handler-bind ((bad-line (lambda (condition)
-                           (format t "~a: skipped~%" condition)
-                           (invoke-restart 'skip))))
-  (total *lines*))
+;; The strict count leaves out what is not quite right.
+(handler-bind ((spoiled (lambda (c) (declare (ignore c))
+                          (invoke-restart 'leave-out))))
+  (result *ballots*))
 
-(handler-bind ((bad-line (lambda (condition)
-                           (declare (ignore condition))
-                           (invoke-restart 'use-value 100))))
-  (total *lines*))
+;; The kind one asks what the voter meant.
+(handler-bind ((spoiled (lambda (c)
+                          (when (char-equal (char (ballot c) 0) #\b)
+                            (invoke-restart 'count-as "Ben")))))
+  (result *ballots*))
 
-;; `handler-case' gives up the computation instead.
-(handler-case (total *lines*)
-  (bad-line (condition) (format nil "given up: ~a" condition)))
-
-;; Integers and ratios are exact.
-(/ (expt 2 100) 3)
+;; `handler-case` gives up the whole count.
+(handler-case (result *ballots*)
+  (spoiled (c) (format nil "No result: ~a." c)))

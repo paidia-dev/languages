@@ -47,14 +47,18 @@
     }
   ],
   "examples": [
-    { "name": "Hello", "path": "examples/hello.effekt", "expected": "examples/hello.expected" },
     {
-      "name": "An effect handler",
+      "name": "Every version of an excuse",
+      "path": "examples/excuses.effekt",
+      "expected": "examples/excuses.expected"
+    },
+    {
+      "name": "A text editor with undo",
       "path": "examples/handler.effekt",
       "expected": "examples/handler.expected"
     },
     {
-      "name": "Exceptions",
+      "name": "A suitcase that is too heavy, an exception",
       "path": "examples/exceptions.effekt",
       "expected": "examples/exceptions.expected"
     }

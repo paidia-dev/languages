@@ -1,29 +1,28 @@
 (import (scheme base) (scheme write))
 
-;; `while` is not part of Scheme; a macro adds it. The Expanded tab shows
-;; what a form becomes.
-(define-syntax while
+;; When is "a, or not b" true? A function gets values alone. A macro gets
+;; the formula itself, so it can show it and try it with every value.
+(define-syntax truth-table
   (syntax-rules ()
-    ((_ test body ...)
-     (let loop ()
-       (when test
-         body ...
-         (loop))))))
+    ((_ (a b) formula)
+     (begin
+       (row 'a 'b 'formula)
+       (for-each
+         (lambda (a)
+           (for-each (lambda (b) (row a b formula))
+                     '(#t #f)))
+         '(#t #f))
+       (newline)))))
 
-(define i 0)
-(while (< i 3)
-  (display i)
-  (newline)
-  (set! i (+ i 1)))
+(define (cell x)
+  (let ((text (cond ((symbol? x) (symbol->string x)) (x "yes") (else "no"))))
+    (string-append text (make-string (- 6 (string-length text)) #\space))))
 
-(define-syntax swap!
-  (syntax-rules ()
-    ((_ a b)
-     (let ((tmp a))
-       (set! a b)
-       (set! b tmp)))))
+(define (row a b result)
+  (display (cell a))
+  (display (cell b))
+  (display (if (pair? result) result (cell result)))
+  (newline))
 
-(define x 1)
-(define y 2)
-(swap! x y)
-(list x y)
+(truth-table (a b) (or a (not b)))
+(truth-table (rain sun) (not (and rain sun)))

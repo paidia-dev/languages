@@ -1,0 +1,18 @@
+type pattern =
+    Nothing
+  | Empty
+  | Letter of char * char
+  | Either of pattern * pattern
+  | Then of pattern * pattern
+  | Many of pattern
+val may_end : pattern -> bool = <fun>
+val after : char -> pattern -> pattern = <fun>
+val matches : pattern -> string -> bool = <fun>
+val time : pattern =
+  Then
+   (Either (Letter ('0', '9'),
+     Either (Then (Letter ('0', '1'), Letter ('0', '9')),
+      Then (Letter ('2', '2'), Letter ('0', '3')))),
+   Then (Letter (':', ':'), Then (Letter ('0', '5'), Letter ('0', '9'))))
+val answers : (string * bool) list =
+  [("7:30", true); ("19:05", true); ("24:00", false); ("9:5", false)]

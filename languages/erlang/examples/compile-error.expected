@@ -1,4 +1,4 @@
-main.erl:6:32: variable 'Nmae' is unbound, did you mean 'Name'?
-main.erl:7:5: function lenght/1 undefined
-6:32 error: variable 'Nmae' is unbound, did you mean 'Name'?
-7:5 error: function lenght/1 undefined
+main.erl:8:51: variable 'Wihs' is unbound, did you mean 'Wish'?
+main.erl:9:5: function coutn/1 undefined
+8:51 error: variable 'Wihs' is unbound, did you mean 'Wish'?
+9:5 error: function coutn/1 undefined

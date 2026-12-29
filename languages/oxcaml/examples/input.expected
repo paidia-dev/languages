@@ -1,3 +1,10 @@
-Sum: 7.5
-val total : float -> float = <fun>
-val title : string = "Sum"
+The run: 5 km in 27:15
+On average 5:27 for a kilometre
+ 1 5:40 ----------------------------
+ 2 5:25 ===========================
+ 3 5:31 ---------------------------
+ 4 5:52 -----------------------------
+ 5 4:47 =======================
+val read : unit -> int list = <fun>
+val clock : int -> string = <fun>
+val title : string = "The run"

@@ -1,10 +1,10 @@
 (require '[cljs.test :refer [deftest is]])
 
-(deftest adds-the-numbers
-  (is (= 6 (total [1 2 3]))))
+(deftest capital-letters-count-too
+  (is (= true (pangram? "The quick brown fox jumps over the lazy dog."))))
 
-(deftest order-does-not-matter
-  (is (= (total [1 2 3]) (total [3 1 2]))))
+(deftest one-letter-is-missing
+  (is (= false (pangram? "The quick brown fox jumps over the crazy dog."))))
 
-(deftest nothing-is-zero
-  (is (= 0 (total []))))
+(deftest nothing-is-no-pangram
+  (is (= false (pangram? ""))))

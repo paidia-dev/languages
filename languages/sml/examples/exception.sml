@@ -1,9 +1,13 @@
-(* An exception that nothing handles ends the program. *)
-exception Negative of int
+(* An exception that nothing handles ends the program. This lift is asked
+   for a floor that the house does not have. *)
+exception NoSuchFloor of int
 
-fun checked n = if n < 0 then raise Negative n else n
+val top = 7
 
-val fine = checked 3
-val () = print "before\n"
-val bad = checked ~1
-val () = print "never printed\n"
+fun ride floor =
+  if floor < 0 orelse floor > top then raise NoSuchFloor floor
+  else print ("Floor " ^ Int.toString floor ^ ", doors open.\n")
+
+val () = app ride [3, 0, 7]
+val () = ride 13
+val () = print "Nobody hears this.\n"

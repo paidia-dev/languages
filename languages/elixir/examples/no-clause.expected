@@ -1,11 +1,11 @@
-12.56636
-** (FunctionClauseError) no function clause matching in Area.area/1    
+450
+** (FunctionClauseError) no function clause matching in Clock.minutes/1    
     
-    The following arguments were given to Area.area/1:
+    The following arguments were given to Clock.minutes/1:
     
         # 1
-        {:triangle, 3, 4, 5}
+        ["noon"]
     
-    main.exs:2: Area.area/1
-    main.exs:7: (file)
-2:3 error: ** (FunctionClauseError) no function clause matching in Area.area/1
+    main.exs:6: Clock.minutes/1
+    main.exs:10: (file)
+6:3 error: ** (FunctionClauseError) no function clause matching in Clock.minutes/1

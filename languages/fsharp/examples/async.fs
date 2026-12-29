@@ -1,30 +1,27 @@
-// Async workflows, and an agent that keeps a state: they take turns on the page's one thread.
-type Message =
-    | Add of int
-    | Total of AsyncReplyChannel<int>
+// Three people want the last four seats at the same moment. An agent takes one
+// message after the other, so no seat is ever sold twice.
+type Message = Buy of name: string * seats: int * AsyncReplyChannel<bool>
 
-let counter =
+let office =
     MailboxProcessor.Start(fun inbox ->
-        let rec loop total =
+        let rec sell left =
             async {
-                match! inbox.Receive() with
-                | Add n -> return! loop (total + n)
-                | Total reply ->
-                    reply.Reply total
-                    return! loop total
+                let! (Buy(name, seats, reply)) = inbox.Receive()
+                printfn "%s wants %d (%d left)." name seats left
+                reply.Reply(seats <= left)
+                return! sell (if seats <= left then left - seats else left)
             }
 
-        loop 0)
+        sell 4)
 
-let work name milliseconds =
+let buyer name seats (thinks: int) =
     async {
-        do! Async.Sleep(milliseconds: int)
-        printfn "%s done" name
-        counter.Post(Add milliseconds)
-        return milliseconds
+        do! Async.Sleep thinks
+        let! sold = office.PostAndAsyncReply(fun reply -> Buy(name, seats, reply))
+        return if sold then $"{name} goes to the show." else $"{name} stays at home."
     }
 
-let results = [ work "a" 300; work "b" 100; work "c" 200 ] |> Async.Parallel |> Async.RunSynchronously
-
-printfn "%A" results
-printfn "total %d" (counter.PostAndReply Total)
+[ buyer "Ada" 2 200; buyer "Ben" 3 100; buyer "Cleo" 1 300 ]
+|> Async.Parallel
+|> Async.RunSynchronously
+|> Array.iter (printfn "%s")

@@ -1,5 +1,13 @@
-tea: 2
-Unhandled exception. System.Exception: nothing called pie is for sale
-   at Program.price(String item) in Program.fs:line 7
+2-1 gives 3 points
+0-0 gives 1 points
+Unhandled exception. System.FormatException: The input string 'O' was not in a correct format.
+   at System.Number.ThrowFormatException[TChar](ReadOnlySpan`1 value)
+   at System.Number.ThrowOverflowOrFormatException[TChar,TInteger](ParsingStatus status, ReadOnlySpan`1 value)
+   at System.Number.ParseBinaryInteger[TChar,TInteger](ReadOnlySpan`1 value, NumberStyles styles, NumberFormatInfo info)
+   at System.Int32.Parse(ReadOnlySpan`1 s, NumberStyles style, IFormatProvider provider)
+   at System.Int32.Parse(String s, NumberStyles style, IFormatProvider provider)
+   at Microsoft.FSharp.Core.LanguagePrimitives.ParseInt32(String s)
+   at Microsoft.FSharp.Collections.ArrayModule.Map[T,TResult](FSharpFunc`2 mapping, T[] array)
+   at Program.points(String result) in Program.fs:line 4
    at <StartupCode$Program>.$Program.main@() in Program.fs:line 10
-7:5 error: System.Exception: nothing called pie is for sale
+4:5 error: System.FormatException: The input string 'O' was not in a correct format.

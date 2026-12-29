@@ -1,14 +1,14 @@
 ;; An error ends the run with its place, its data and the calls it came through.
-(defn price [prices item]
-  (or (prices item)
-      (throw (ex-info (str "No price for " (name item)) {:known (keys prices)}))))
+(def tunings
+  {:violin "G D A E", :guitar "E A D G B E", :ukulele "G C E A"})
 
-(defn total [prices items]
-  (reduce (fn [sum item] (+ sum (price prices item)))
-          0
-          items))
+(defn tuning [instrument]
+  (or (tunings instrument)
+      (throw (ex-info (str "No tuning for " instrument) {:known (keys tunings)}))))
 
-(def prices {:apple 30, :pear 45})
+(defn tune [instruments]
+  (doseq [instrument instruments]
+    (println (name instrument) "-" (tuning instrument))))
 
-(println (total prices [:apple :apple :pear]))
-(println (total prices [:apple :plum]))
+;; The last one is a text and not a keyword, so the map does not know it.
+(tune [:violin :ukulele "guitar"])

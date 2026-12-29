@@ -1,8 +1,8 @@
-105
-main.cljs:4:15: No price for plum
-{:known (:apple :pear)}
-  at cljs.user/price (main.cljs:4:15)
-  at cljs.user/total (main.cljs:7:34)
-  at cljs.user/total (main.cljs:7:4)
-  at main.cljs:14:11
-4:15 error: No price for plum
+violin - G D A E
+ukulele - G C E A
+main.cljs:7:15: No tuning for guitar
+{:known (:violin :guitar :ukulele)}
+  at cljs.user/tuning (main.cljs:7:15)
+  at cljs.user/tune (main.cljs:11:37)
+  at main.cljs:14:2
+7:15 error: No tuning for guitar

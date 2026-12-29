@@ -1,5 +1,0 @@
-datatype 'a tree = Leaf | Node of 'a tree * 'a * 'a tree
-val insert = fn : int -> int tree -> int tree
-val toList = fn : 'a tree -> 'a list
-val tree = Node (Node (Node (Leaf, 1, Leaf), 2, Node (Leaf, 3, Leaf)), 5, Node (Leaf, 8, Node (Leaf, 9, Leaf))) : int tree
-val sorted = [1, 2, 3, 5, 8, 9] : int list

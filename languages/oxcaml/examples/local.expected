@@ -1,2 +1,7 @@
-sum = 10
-val sum : int list @ local -> int = <fun>
+gur gernfher vf haqre gur byq bnx
+the treasure is under the old oak
+type key = { shift : int; }
+val with_key : (key @ local -> 'a) -> 'a = <fun>
+val turn : int -> char -> char = <fun>
+val read : string -> string = <fun>
+val found : string = "gur gernfher vf haqre gur byq bnx"

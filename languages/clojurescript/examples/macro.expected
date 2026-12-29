@@ -1,4 +1,4 @@
-9
-(* (+ 1 2) 3)
-#shapes.Circle{:radius 1} 3.14
-#shapes.Rectangle{:width 2, :height 3} 6.00
+(convert 26.2188 miles to km) = 42.20
+(convert 6 feet to cm) = 182.88
+(convert 1 miles to furlongs) = 8.00
+(cljs.core/* 6 (cljs.core// (units/in-metres (quote feet)) (units/in-metres (quote cm))))

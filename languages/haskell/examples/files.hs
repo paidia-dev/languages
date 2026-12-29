@@ -1,8 +1,13 @@
--- Inventory.hs and stock.txt stand beside this program.
-import Inventory
+-- A gene is a text of four letters, and three of them stand for one
+-- building block of a protein. This one is read by your body every day:
+-- the longer chain of insulin. Genes.hs and insulin.txt are beside the code.
+import Data.List (nub)
+import Genes (translate)
 
 main :: IO ()
 main = do
-  items <- parse <$> readFile "stock.txt"
-  mapM_ (\i -> putStrLn (name i ++ ": " ++ show (count i))) items
-  putStrLn ("All of it is worth " ++ show (sum (map worth items)) ++ ".")
+  gene <- concat . lines <$> readFile "insulin.txt"
+  let protein = translate gene
+  putStrLn (unwords (take 6 protein) ++ " …")
+  putStrLn (show (length gene) ++ " letters make " ++ show (length protein) ++ " blocks,")
+  putStrLn (show (length (nub protein)) ++ " of the 20 kinds that there are.")

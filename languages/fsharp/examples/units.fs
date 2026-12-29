@@ -1,23 +1,25 @@
-// Units of measure: the compiler checks them, and they cost nothing at run time.
-[<Measure>] type m
-[<Measure>] type s
-[<Measure>] type km
-[<Measure>] type h
+// In 1983 an airliner ran out of
+// fuel in the air: somebody had
+// taken pounds for kilograms. With
+// units in the types that does not
+// compile.
+[<Measure>] type kg
+[<Measure>] type lb
+[<Measure>] type litre
 
-let metres (distance: float<km>) = distance * 1000.0<m / km>
-let seconds (time: float<h>) = time * 3600.0<s / h>
+let needed = 22300.0<kg>
+let inTheTanks = 7682.0<litre>
 
-let speed (distance: float<m>) (time: float<s>) = distance / time
+let toFill (density: float<kg / litre>) =
+    (needed - inTheTanks * density) / density
 
-let marathon = 42.195<km>
-let record = 1.99<h>
+let show what (fuel: float<litre>) =
+    let bar = String.replicate (int (fuel / 1500.0<litre>)) "■"
+    printfn "%s %s %.0f litres" what bar fuel
 
-printfn "%.2f m/s" (speed (metres marathon) (seconds record))
+show "right " (toFill 0.803<kg / litre>)
 
-// `speed marathon record` would not compile: it has kilometres where metres belong.
-
-let g = 9.81<m / s^2>
-let fall (time: float<s>) = 0.5 * g * time * time
-
-for time in [ 1.0<s> .. 1.0<s> .. 3.0<s> ] do
-    printfn "after %.0f s: %.1f m" time (fall time)
+// They took 1.77, but that is pounds. The compiler refuses
+// `toFill 1.77<lb / litre>`, so the mistake has to be written:
+let mistake = 1.0<kg / lb>
+show "theirs" (toFill (1.77<lb / litre> * mistake))

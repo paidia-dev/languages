@@ -1,15 +1,44 @@
-// An effect handler: `ask` is an operation the handler answers, and
-// `sum3` says in its type that it uses it.
-effect ask(): Int
+// A text editor. The program below only says what is written and undone;
+// the handler around it decides what that means.
+effect write(text: String): Unit
+effect undo(): Unit
 
-def sum3(): Int / ask =
-  do ask() + do ask() + do ask()
+def letter(): Unit / { write, undo } = {
+  do write("Dear Ada, ")
+  do write("I lost your book.")
+  do undo()
+  do write("I still read your book.")
+  do write(" See you on Monday!")
+}
+
+// Remembers how the text was before each change, and undo goes back to it.
+def editor { program: () => Unit / { write, undo } }: String = {
+  var now = ""
+  var before: List[String] = []
+  try { program() } with write { text =>
+    before = Cons(now, before)
+    now = now ++ text
+    resume(())
+  } with undo { () =>
+    before match {
+      case Cons(last, older) => now = last; before = older
+      case Nil() => ()
+    }
+    resume(())
+  }
+  now
+}
+
+// Writes nothing, and tells what happens.
+def log { program: () => Unit / { write, undo } }: Unit =
+  try { program() } with write { text =>
+    println("  + " ++ text); resume(())
+  } with undo { () =>
+    println("  < undo"); resume(())
+  }
 
 def main() = {
-  var n = 0
-  val total = try { sum3() } with ask { () =>
-    n = n + 1
-    resume(n)
-  }
-  println("total = " ++ show(total))
+  println(editor { letter() })
+  println("How it came about:")
+  log { letter() }
 }

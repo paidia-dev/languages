@@ -1,0 +1,27 @@
+// A text with choices. Who runs it
+// says what a choice is: here all
+// options are taken, in turn.
+effect choose(options: List[String]): String
+
+def excuse(): String / choose = {
+  val who = do choose(["My dog", "A ghost", "The wind"])
+  val did = do choose(["ate", "hid"])
+  val what = do choose(["my homework", "the keys"])
+  who ++ " " ++ did ++ " " ++ what ++ "."
+}
+
+// `resume` goes back to the choice, and on with an option.
+def every { text: () => String / choose }: Unit =
+  try { println(text()) } with choose { options =>
+    options.foreach { option => resume(option) }
+  }
+
+def count { text: () => String / choose }: Int =
+  try { text(); 1 } with choose { options =>
+    options.map { option => resume(option) }.sum
+  }
+
+def main() = {
+  println(show(count { excuse() }) ++ " excuses:")
+  every { excuse() }
+}

@@ -1,10 +1,13 @@
-(* The input is the field below the code: here a name, then a number a line. *)
-fun total sum =
+(* A poem that hides a word: read the first letter of each line. Write one
+   of your own into the field below the code. *)
+fun hidden () =
   case TextIO.inputLine TextIO.stdIn of
-    NONE => sum
-  | SOME line => total (sum + getOpt (Int.fromString line, 0))
+    NONE => ""
+  | SOME "\n" => hidden ()
+  | SOME line =>
+      let val first = String.substring (line, 0, 1) in
+        print ("[" ^ first ^ "]" ^ String.extract (line, 1, NONE));
+        first ^ hidden ()
+      end
 
-val name = getOpt (TextIO.inputLine TextIO.stdIn, "world\n")
-val sum = total 0
-
-val () = print ("Hello, " ^ name)
+val word = hidden ()

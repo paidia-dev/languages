@@ -1,5 +1,7 @@
-exception Negative of int
-val checked = fn : int -> int
-val fine = 3 : int
-before
-uncaught exception Negative ~1
+exception NoSuchFloor of int
+val top = 7 : int
+val ride = fn : int -> unit
+Floor 3, doors open.
+Floor 0, doors open.
+Floor 7, doors open.
+uncaught exception NoSuchFloor 13

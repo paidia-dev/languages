@@ -1,4 +1,6 @@
-(* A type error: the declaration before it is shown, this one is not. *)
-fun double n = n * 2
+(* A type error: SML never makes a text of a number by itself. The last
+   line wants Int.toString left. *)
+val seats = 240
+val left = seats - 198
 
-val message = "Result: " ^ double 21
+val sign = "Seats left: " ^ left

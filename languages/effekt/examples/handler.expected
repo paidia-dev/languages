@@ -1,1 +1,7 @@
-total = 6
+Dear Ada, I still read your book. See you on Monday!
+How it came about:
+  + Dear Ada, 
+  + I lost your book.
+  < undo
+  + I still read your book.
+  +  See you on Monday!

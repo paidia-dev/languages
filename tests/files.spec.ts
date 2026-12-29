@@ -20,7 +20,7 @@ type Playground = HTMLElement & {
 const LANGUAGES = {
   c: "inventory.h",
   cpp: "inventory.hpp",
-  haskell: "Inventory.hs",
+  haskell: "Genes.hs",
   java: "Backup.java",
   javascript: "distance.js",
   python: "nights.py",

@@ -1,4 +1,7 @@
-val total = fn : int -> int
-val name = "Ada\n" : string
-val sum = 7 : int
-Hello, Ada
+val hidden = fn : unit -> string
+[L]amps go out along the bay,
+[I]sland ferries sleep at the quay.
+[G]ulls fold up the last of the day,
+[H]ills turn slowly from green to grey.
+[T]hen, far out, a single ray.
+val word = "LIGHT" : string

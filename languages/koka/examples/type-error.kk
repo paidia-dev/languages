@@ -1,3 +1,4 @@
-// The compiler rejects this: an int and a string cannot be added.
+// The compiler rejects this: `++` joins texts, and 42 is a number. It wants
+// to be `42.show`.
 fun main()
-  println(1 + "one")
+  println("Seats left: " ++ 42)

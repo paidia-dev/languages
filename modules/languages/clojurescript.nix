@@ -124,29 +124,29 @@ let
         inherit outputs;
         examples = [
           {
-            name = "Words counted";
-            path = "examples/words.cljs";
-            expected = "examples/words.expected";
+            name = "Undo is a look back";
+            path = "examples/undo.cljs";
+            expected = "examples/undo.expected";
           }
           {
-            name = "A macro, and a protocol";
+            name = "Miles to km, by a macro";
             path = "examples/macro.cljs";
             expected = "examples/macro.expected";
           }
           {
-            name = "Promises, and await";
+            name = "A race of animals, with promises";
             path = "examples/waiting.cljs";
             expected = "examples/waiting.expected";
           }
           (tests.example "cljs")
           {
-            name = "Input and arguments";
+            name = "Dice as players write them, from the input";
             path = "examples/input.cljs";
             expected = "examples/input.expected";
             stdin = "examples/input.stdin";
           }
           {
-            name = "An error with its calls";
+            name = "No tuning, an error with its calls";
             path = "examples/error.cljs";
             expected = "examples/error.expected";
             status = "error";

@@ -1,9 +1,12 @@
-(* An ordinary reference may be returned. *)
-let make () = ref 0
+(* The vault lends its key for one call. *)
+type key = { shift : int }
 
-(* A local one may not: it lives in the function's stack frame, which is gone
-   when the function returns. *)
-let counter () =
-  let r = local_ ref 0 in
-  incr r;
-  r
+let with_key (use : local_ key -> 'a) =
+  let key = stack_ { shift = 13 } in
+  use key [@nontail]
+
+(* The key may be used, *)
+let shift = with_key (fun key -> key.shift)
+
+(* but not kept: when the call is over, it is gone. *)
+let stolen = with_key (fun key -> key)

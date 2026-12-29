@@ -3,7 +3,7 @@ import Test.HUnit
 tests :: Test
 tests =
   test
-    [ "adds the numbers" ~: 6 ~=? total [1, 2, 3],
-      "the order does not matter" ~: total [1, 2, 3] ~=? total [3, 1, 2],
-      "the sum of nothing is zero" ~: 0 ~=? total []
+    [ "without luck the pins are the score" ~: 20 ~=? score (replicate 20 1),
+      "a spare counts the next throw again" ~: 16 ~=? score ([5, 5, 3] ++ replicate 17 0),
+      "a perfect game is 300" ~: 300 ~=? score (replicate 12 10)
     ]

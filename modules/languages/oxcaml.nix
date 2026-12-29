@@ -254,17 +254,17 @@ let
         outputs = lib.importJSON (ocamlRoot + "/outputs.json") ++ [ (tests.output 20000) ];
         examples = [
           {
-            name = "Hello, world";
-            path = "examples/hello.ml";
-            expected = "examples/hello.expected";
-          }
-          {
-            name = "A local value";
+            name = "A key that is lent, not given";
             path = "examples/local.ml";
             expected = "examples/local.expected";
           }
           {
-            name = "Unboxed numbers";
+            name = "A ticket for one ride";
+            path = "examples/once.ml";
+            expected = "examples/once.expected";
+          }
+          {
+            name = "Why a piano is a little out of tune";
             path = "examples/unboxed.ml";
             expected = "examples/unboxed.expected";
           }
@@ -274,7 +274,7 @@ let
             expected = "examples/later-use.expected";
           }
           {
-            name = "Input and arguments";
+            name = "The pace of a run, from the input";
             path = "examples/input.ml";
             expected = "examples/input.expected";
             stdin = "examples/input.stdin";
@@ -286,7 +286,7 @@ let
             expected.check = "examples/tests.check.expected";
           }
           {
-            name = "A mode error";
+            name = "A stolen key, a mode error";
             path = "examples/mode-error.ml";
             expected = "examples/mode-error.expected";
             status = "error";

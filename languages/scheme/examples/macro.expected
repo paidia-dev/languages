@@ -1,4 +1,12 @@
-0
-1
-2
-=> (2 1)
+a     b     (or a (not b))
+yes   yes   yes   
+yes   no    yes   
+no    yes   no    
+no    no    yes   
+
+rain  sun   (not (and rain sun))
+yes   yes   no    
+yes   no    yes   
+no    yes   yes   
+no    no    yes   
+
