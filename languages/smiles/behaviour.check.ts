@@ -29,11 +29,10 @@ async function structure(text: string, character?: number) {
   const at = { line: 0, character: character ?? 0 };
   const range = character === undefined ? {} : { range: { start: at, end: at } };
   const textDocument = { uri: pkg.open(text) };
-  // A long molecule takes seconds, and more of them on a busy machine.
-  const { items } = await pkg.produce(
-    { output: "structure", trigger: "run", textDocument, ...range },
-    { timeoutMs: 60_000 },
-  );
+  const { items } = await pkg.produce({
+    ...{ output: "structure", trigger: "run", textDocument },
+    ...range,
+  });
   const picture = items.find((i) => i.kind === "image/svg+xml");
   return { svg: String(picture?.data), said: itemsToText(items), areas: picture?.areas ?? [] };
 }
@@ -205,9 +204,23 @@ expect(
   /^error\nok Ethanol\n2:3 error: /,
 );
 
-// A chain of 300 amino acids: the reader waits for its drawing, and nothing breaks.
-const chain = "NCC(=O)".repeat(300);
-expect("a long molecule", (await structure(`${chain}O`)).said, /with 1,201 atoms drawn/);
+// The longest molecule that is read, and one atom more, which is refused before RDKit runs out of stack.
+const properties = async (text: string) => {
+  const textDocument = { uri: pkg.open(text) };
+  return itemsToText(
+    (await pkg.produce({ output: "properties", trigger: "run", textDocument })).items,
+  );
+};
+const long = "C".repeat(500);
+expect("a long molecule", (await structure(long)).said, /with 500 atoms drawn/);
+expect("its properties", await properties(long), new RegExp(`Canonical SMILES\\s+${long}\\n`));
+expect("one too long", await properties(`${long}C`), /^1:1 error: This molecule has 501 atoms\./);
+expect(
+  "one too long in a test",
+  await verdicts("CCO", `${long}C`),
+  /FAIL C+: This molecule has 501 atoms\./,
+);
+expect("the next one", await properties("CCO"), /InChIKey\s+LFQSCWFLJHTTHZ-UHFFFAOYSA-N/);
 
 await pkg.close();
 process.exit(failed === 0 ? 0 : 1);

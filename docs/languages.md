@@ -1475,7 +1475,7 @@ use, reads, draws and computes.
 - **Tests:** a text of the same kind. A molecule in it has to be in the reader's text, however either writes it. The lines
   `# has: <SMARTS> <name>`, `# lacks: <SMARTS> <name>` and `# formula: C2H6O <name>` ask something of each molecule.
 - **Limits:** no reactions, no shapes in three dimensions, and no look-up: a name is only what the text says. The first
-  50 molecules are shown. The formula has carbon first, then hydrogen, then the other elements by the alphabet, so
+  50 molecules are shown, and one may have up to 500 atoms, without the hydrogens that the text leaves out. The formula has carbon first, then hydrogen, then the other elements by the alphabet, so
   hydrogen cyanide is CHN.
 - **Download:** 1.8 MB.
 

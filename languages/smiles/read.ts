@@ -57,6 +57,13 @@ const LINE = /^(\s*)([^\s#]\S*)[ \t]*(.*?)\s*$/;
 const ATOM = /\[[^\]]*\]|Br|Cl|[BCNOPSFIbcnops*]/g;
 const RING = /\[[^\]]*\]|%\d\d|%\(\d+\)|\d/g;
 
+/**
+ * As many atoms may a molecule have. RDKit goes through a molecule by recursion, and its stack is small: with
+ * 640 atoms in a row it cannot write the canonical SMILES, with 1,000 it cannot read them. After that it
+ * fails for every other text too, so the atoms are counted before RDKit sees them.
+ */
+const MOST_ATOMS = 500;
+
 const small = (n: number, digits: string) =>
   n === 1 ? "" : String(n).replace(/\d/g, (d) => digits[Number(d)] ?? d);
 
@@ -187,8 +194,8 @@ export function read(rdkit: RDKit, text: string): Reading {
   const molecules: Molecule[] = [];
   const faults: Fault[] = [];
   const patterns: Pattern[] = [];
-  for (const [line, written] of text.split(/\r?\n/).entries()) {
-    const [, before = "", word, smarts = "", called = ""] = DIRECTIVE.exec(written) ?? [];
+  for (const [line, row] of text.split(/\r?\n/).entries()) {
+    const [, before = "", word, smarts = "", called = ""] = DIRECTIVE.exec(row) ?? [];
     if (word === "find") {
       const start = before.length;
       const log = rdkit.refused(smarts);
@@ -199,9 +206,15 @@ export function read(rdkit: RDKit, text: string): Reading {
         faults.push({ range: span(line, start, start + smarts.length), severity: 1, message });
       }
     }
-    const [, blank = "", smiles, name = ""] = LINE.exec(written) ?? [];
+    const [, blank = "", smiles, name = ""] = LINE.exec(row) ?? [];
     if (!smiles) continue;
     const start = blank.length;
+    const written = smiles.match(ATOM)?.length ?? 0;
+    if (written > MOST_ATOMS) {
+      const message = `This molecule has ${written} atoms. No more than ${MOST_ATOMS} can be read here.`;
+      faults.push({ range: span(line, start, start + smiles.length), severity: 1, message });
+      continue;
+    }
     const atoms = rdkit.molecule(
       smiles,
       (mol) => atomsOf(mol.get_json(), smiles, rdkit.symbol),

@@ -6697,8 +6697,13 @@ them.
   the drawing's colours and marks (`draw.ts`), a page's tests (`tests.ts`), RDKit's interface (`rdkit.ts`) and the worker.
 - **Left out:** reactions, whose drawings RDKit makes with parts of different sizes; shapes in three dimensions, which
   need a canvas; formatting, as the canonical SMILES in Properties would throw away how the reader wrote it.
-- **Sizes.** 1.8 MB to download, 8.1 MB as an npm package. A molecule is drawn in some milliseconds, one of 1,200 atoms in five
-  seconds.
+- **A molecule has at most 500 atoms.** RDKit goes through one by recursion, and its stack is small. It cannot write the
+  canonical SMILES of 640 atoms in a row, nor read 1,000, and after such a failure every other text fails too, until the page
+  is loaded again. So the atoms are counted before RDKit gets them. One bound for all outputs is one rule for the reader, though
+  a drawing alone would go somewhat further. Insulin has about 400 atoms, without its hydrogens. (2026-12-29)
+- **Sizes.** 1.8 MB to download, 8.1 MB as an npm package. A molecule is drawn in some milliseconds, one of 500 atoms in a
+  quarter of a second. `timeoutMs` is 10 s for the drawing and the table, as a phone may need more than the 2 s that an output
+  has by default after a change.
 
 ### L105. OpenQASM and Q#: Microsoft's Quantum Development Kit, whole (2026-12-29)
 

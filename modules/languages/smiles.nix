@@ -94,6 +94,8 @@ let
 
   tests = import ./_tests.nix;
   diagnostics = "application/vnd.playground.diagnostics+json";
+  # The longest molecule takes a quarter of a second here, and more on a phone: the default after a change is 2 s.
+  timeoutMs = 10000;
   outputs = [
     {
       id = "structure";
@@ -105,6 +107,7 @@ let
       ];
       needs = "position";
       follow = "cursor";
+      inherit timeoutMs;
       kinds = [
         "image/svg+xml"
         "text/plain"
@@ -118,13 +121,14 @@ let
         "run"
         "change"
       ];
+      inherit timeoutMs;
       kinds = [
         "application/vnd.playground.table+json"
         "text/plain"
         diagnostics
       ];
     }
-    (tests.output 10000)
+    (tests.output timeoutMs)
   ];
 
   example = file: name: {
