@@ -1142,6 +1142,9 @@ every query that is written `?- Goal.`, as a table.
 - **Editor:** the same system loads the program: syntax errors, variables used once, unknown procedures; hover,
   completion and definitions.
 - **Outputs:** Output; Proof, a proof tree.
+- **Trees:** with `:- use_rendering(svgtree).` in the program, as in SWISH, Output draws each answer's terms as trees, such as
+  the parse trees of a grammar. `:- use_rendering(svgtree, [list(false)]).` leaves lists as they are. SWISH's other
+  renderers draw nothing here, and the answers stay text.
 - **Input:** `read/1`; arguments in the flag `argv`.
 - **Tests:** plunit: `test(Name, Answer == Expected) :- …` between `begin_tests` and `end_tests`.
 - **Libraries:** [packs and modules of your own](nix.md#prolog).

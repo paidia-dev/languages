@@ -1,6 +1,6 @@
 /**
- * Checks what a run and a proof say beside the answers (a cyclic term, a stack overflow, `halt`, a file
- * that is not there),
+ * Checks what a run and a proof say beside the answers (a cyclic term, a term as a tree, a stack overflow,
+ * `halt`, a file that is not there),
  * and that the reader's input reaches a Prolog program: the `run` output
  * takes `stdin` and `argv`, and the program reads the first with `read/1`,
  * the second from the flag `argv`. Run by the `prolog-input`
@@ -95,6 +95,21 @@ await expect(
       "run",
     ),
   "?- X = f(X).\nX\nf(X)\n?- L = [a|L], Y = g(Z, Z).\nL\tY\n[a|L]\tg(Z, Z)\n?- l(X).\nX\tconstraints\nf(_S1)\t_S1=[b|_S1]\n",
+);
+await expect(
+  "a term with arguments is drawn where the program asks for it, and any other value is in the table",
+  () =>
+    shown(
+      "run",
+      [
+        ":- use_rendering(svgtree, [list(false)]).",
+        ":- use_rendering(chess).",
+        "?- member(X, [a, 'B'(\"c d\", Y, [1])]), N = 2.",
+        "",
+      ].join("\n"),
+      "run",
+    ),
+  "?- member(X, [a, 'B'(\"c d\", Y, [1])]), N = 2.\nX\tN\na\t2\nN\n2\nX = 'B'(\"c d\", Y, [1])\n",
 );
 await expect(
   "halt ends the run, and a line says so",

@@ -1,0 +1,3 @@
+?- phrase(sentence(Tree), [ada, sees, boris, with, a, telescope]).
+Tree = s(np(ada), vp(v(sees), np(np(boris), pp(p(with), np(det(a), n(telescope))))))
+Tree = s(np(ada), vp(v(sees), np(boris), pp(p(with), np(det(a), n(telescope)))))

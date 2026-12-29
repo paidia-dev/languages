@@ -12,8 +12,8 @@
 #   checks.prolog-conformance the conformance kit: a diagnostic, hover and
 #                             completion, every example, cancellation
 #   checks.prolog-input       a stdin line and an argument reach the program, a term that
-#                             contains itself, the end by halt, a full stack, a file that
-#                             is not there
+#                             contains itself, terms as trees, the end by halt, a full
+#                             stack, a file that is not there
 #                             (languages/prolog/input.check.ts)
 #   checks.prolog-tests       a page's tests: their verdicts, an error, a loop
 #                             (languages/prolog/tests.check.ts)
@@ -30,7 +30,8 @@
 # the same files:
 #   lsp   consults the document with only its declarations executed:
 #         diagnostics, hover and completion.
-#   run   consults it for real, then answers each `?- Goal.` of the document,
+#   run   consults it for real, then answers each `?- Goal.` of the document
+#         (its terms as trees after `:- use_rendering(svgtree).', docs/plan.md L145),
 #         or runs the page's tests; and, on demand, the proof of the query at the cursor.
 # Two, not one, so that a program that never ends restarts the runner and not
 # the editor's diagnostics. Both run `runner.pl` (embedded in the scripts).
@@ -66,6 +67,7 @@ let
       "text/plain"
       "application/vnd.playground.code+json"
       "application/vnd.playground.table+json"
+      "image/svg+xml"
     ];
     timeoutMs = 30000;
   };
@@ -200,6 +202,11 @@ let
             expected = "examples/append.expected";
           }
           {
+            name = "A sentence as a tree";
+            path = "examples/sentence.pl";
+            expected = "examples/sentence.expected";
+          }
+          {
             name = "Constraints: SEND + MORE";
             path = "examples/puzzle.pl";
             expected = "examples/puzzle.expected";
@@ -292,10 +299,12 @@ in
               f: (f.hasExt "ts" || f.hasExt "pl") && !lib.hasSuffix ".test.ts" f.name
             ) root)
             tests.shared
+            ../../languages/chart.ts
             ../../languages/ended.ts
             ../../languages/libraries.ts
             ../../languages/own-names.ts
             ../../languages/pack.ts
+            ../../languages/show.ts
           ];
           script = "node languages/prolog/build.ts $TMPDIR/workers";
           installPhase = "cp -r $TMPDIR/workers $out";

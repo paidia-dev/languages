@@ -23,7 +23,8 @@
                            languages/checks.ts reads it
       solve(N, Max, Limit, J)
                            runs the N-th `?- Goal.` of the program, for at
-                           most Limit inferences: its answers as rows of text
+                           most Limit inferences: its answers as rows of text,
+                           and as trees if the program asks for them
       proof(N, Limit, J)   the proof of the N-th query's first answer, as a
                            tree of the program's clauses it used
       undefined(J)         the calls to predicates that exist nowhere
@@ -43,7 +44,7 @@
 :- use_module(library(solution_sequences)).
 
 :- dynamic active/1, found_query/4, query_info/3, main_query/1, note/1, errors/1,
-           hook/2, available/1, assertion/1, blocked/3.
+           hook/2, available/1, assertion/1, blocked/3, rendering/2.
 
 % Where the output goes: files that the worker's JavaScript implements.
 setup :-
@@ -87,6 +88,7 @@ load(Mode, Files, Json) :-
     retractall(query_info(_, _, _)),
     retractall(note(_)),
     retractall(errors(_)),
+    retractall(rendering(_, _)),
     assertz(active(Mode)),
     % What is only read stays as it is written: a constraint is not taken apart for speed.
     ( Mode == check -> guard, create_prolog_flag(optimise_clpfd, false, []) ; true ),
@@ -131,6 +133,13 @@ expand(_, (:- initialization(Goal, main)), []) :-
     record_query(Goal),
     aggregate_all(count, found_query(_, _, _, _), Count),
     assertz(main_query(Count)).
+% How SWISH, the web page of SWI-Prolog, is told to draw answers. Each renderer is taken, and `drawing` knows one.
+expand(_, (:- use_rendering(Renderer)), []) :-
+    !,
+    assertz(rendering(Renderer, [])).
+expand(_, (:- use_rendering(Renderer, Options)), []) :-
+    !,
+    assertz(rendering(Renderer, Options)).
 % SWI-Prolog would leave the rest of the program unread, and say no line.
 expand(_, (:- include(File)), []) :-
     ground(File),
@@ -490,8 +499,8 @@ replaced(Text, From, To, Changed) :-
                 *******************************/
 
 % Runs the query N for at most Limit inferences and answers: `status` (true, false, error or limit), the
-% variables, the rows (one list of texts per answer), the residual goals of
-% each, and whether more answers exist.
+% variables, the rows (one list of texts per answer), the drawings (a list per
+% answer too), the residual goals of each, and whether more answers exist.
 solve(N, Max, Limit, Json) :-
     found_query(N, Goal, Bindings, _),
     !,
@@ -552,34 +561,35 @@ outcome(Pairs, Max, Names, Answer) :-
         More = false
     ),
     pairs_values(Kept, Rows0),
-    maplist(row_parts, Rows0, Rows, Residuals),
+    maplist(row_parts, Rows0, Rows, Drawings, Residuals),
     (   Limited == true
     ->  Status = "limit"
     ;   Kept == []
     ->  Status = "false"
     ;   Status = "true"
     ),
-    Answer = _{status: Status, vars: Names, rows: Rows, residuals: Residuals,
-               more: More}.
+    Answer = _{status: Status, vars: Names, rows: Rows, drawings: Drawings,
+               residuals: Residuals, more: More}.
 
-row_parts(row(Values, Residual), Values, Residual).
+row_parts(row(Values, Drawings, Residual), Values, Drawings, Residual).
 
 % One answer as text. Variables still unbound are named `_A`, `_B`, … (`_`
 % when they occur once), the same names in every cell; constraints
 % attached to them are listed as goals, and so is a part that contains itself
 % and is no variable of the query (`_S1 = f(_S1)`).
-row(Names, Vars, row(Values, Residual)) :-
+row(Names, Vars, Row) :-
     copy_term(Vars, Copy0, Goals0),
     maplist(unqualified, Goals0, Goals1),
-    findall(Texts-Joined,
+    findall(row(Texts, Drawings, Joined),
             ( finite(Names, Copy0-Goals1, Copy, Goals),
               maplist(name_query_variable, Names, Copy),
               name_variables(Copy-Goals),
               maplist(show, Copy, Texts),
+              maplist(drawing, Copy, Drawings),
               maplist(show, Goals, GoalTexts),
               atomic_list_concat(GoalTexts, ', ', Joined)
             ),
-            [Values-Residual]).
+            [Row]).
 
 % A term that contains itself has no end: as in SWI-Prolog's toplevel, the
 % place where it starts again has a name.
@@ -656,12 +666,54 @@ name_shared([V|Vs], I) :-
     name_shared(Vs, I1).
 
 show(Term, Text) :-
+    show(true, Term, Text).
+
+show(Quoted, Term, Text) :-
     format(string(Text), '~W',
            [ Term,
-             [ quoted(true), portray(true), numbervars(true), max_depth(30),
+             [ quoted(Quoted), portray(true), numbervars(true), max_depth(30),
                spacing(next_argument)
              ]
            ]).
+
+                /*******************************
+                *             TREES            *
+                *******************************/
+
+% A value as a tree, where the program has `:- use_rendering(svgtree)`: as SWISH
+% does, each term that has arguments, and a list as the terms that it is made
+% of. null for any other value, and for one of more than 300 nodes.
+drawing(Term, Tree) :-
+    rendering(svgtree, Options),
+    arguments(Term, Options, _, _),
+    length(Room, 300),
+    phrase(node(Term, Options, Tree), Room, _),
+    !.
+drawing(_, null).
+
+% Each node takes a place of those that there are.
+node(Term, Options, _{label: Label, children: Children}) -->
+    [_],
+    {   arguments(Term, Options, Name, Arguments)
+    ->  true
+    ;   Name = Term,
+        Arguments = []
+    },
+    { show(false, Name, Label) },
+    nodes(Arguments, Options, Children).
+
+nodes([], _, []) --> [].
+nodes([Term|Terms], Options, [Node|Nodes]) -->
+    node(Term, Options, Node),
+    nodes(Terms, Options, Nodes).
+
+arguments(Term, Options, Name, Arguments) :-
+    compound(Term),
+    Term \= '$VAR'(_),
+    \+ is_dict(Term),
+    \+ ( is_list(Term), is_list(Options), memberchk(list(false), Options) ),
+    compound_name_arguments(Term, Name, Arguments),
+    Arguments = [_|_].
 
                 /*******************************
                 *             PROOFS           *

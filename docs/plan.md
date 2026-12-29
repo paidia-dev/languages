@@ -25,7 +25,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Rust (check only) | D31 |
 | Logic, linear logic, modal logic, λ-calculus, calculi (deduxit) | D37, the evidence in panes D56 |
 | SQL | D42, SQLite's own WebAssembly build L22 |
-| Prolog | D43, SWI-Prolog 11 from its source L26 |
+| Prolog | D43, SWI-Prolog 11 from its source L26, terms as trees L145 |
 | Gleam | D44, its own language server L29 |
 | Lua | D45 |
 | PHP | L36 |
@@ -7170,3 +7170,16 @@ A model draws its solutions with the functions of `ide/vis.mzn`, a part of MiniZ
 - **`EXPLAIN QUERY PLAN` gives the tree that the program `sqlite3` prints.** The rows that SQLite answers name their
   parents by number, which a table leaves to the reader. SQLite tells which statement it is (`sqlite3_stmt_isexplain`).
   A plain `EXPLAIN`, a list of instructions, stays a table.
+
+### L145. Prolog: terms as trees (2026-12-29)
+
+- **Asked for as in SWISH,** the web page of SWI-Prolog: `:- use_rendering(svgtree).`, with its option `list(false)`. A
+  program from there runs here, and its answers look alike. The directives for SWISH's other renderers (chess, sudoku,
+  tables, …) are accepted and draw nothing. The option `filter`, which calls the program, is not there.
+- **A picture of ours, as linguists draw one** (`languages/prolog/tree.ts`): names without boxes, and the arguments in their
+  order, so that the words of a parse tree read as the sentence. The framework's graph does not keep the order of what
+  hangs on one node, and with its boxes a short sentence is wider than a telephone. Its tree item grows by a
+  line for each name, so that two readings of a sentence do not stand on one screen.
+- **The tree stands in the place of the term's text,** which says the same in brackets. That text is the picture's own, for
+  who does not see it and for a copy. An answer's other values stand before it as a table.
+- **Limits.** 20 answers are drawn, and the table has the others. A term of more than 300 names stays text.

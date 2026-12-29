@@ -92,7 +92,7 @@ current Chrome, Edge, Firefox and Safari unless the last column says otherwise.
 | [OpenQASM](docs/languages.md#openqasm) | `openqasm` | Microsoft's Quantum Development Kit | 1.8 MB | Quantum circuits, simulated and drawn |
 | [OxCaml](docs/languages.md#oxcaml) | `oxcaml` | OxCaml's toplevel | 7.4 MB | As OCaml |
 | [PHP](docs/languages.md#php) | `php` | PHP | 3.5 MB | No gd, intl or curl |
-| [Prolog](docs/languages.md#prolog) | `prolog` | SWI-Prolog | 2.3 MB | Draws proof trees |
+| [Prolog](docs/languages.md#prolog) | `prolog` | SWI-Prolog | 2.3 MB | Draws proofs and terms as trees |
 | [Python](docs/languages.md#python) | `python` | CPython 3.14 (Pyodide) | 10.1 MB | No threads; numpy and others [with Nix](docs/nix.md#python) |
 | [Q#](docs/languages.md#qsharp) | `qsharp` | Microsoft's Quantum Development Kit | 1.8 MB | Quantum programs, simulated; draws the circuit |
 | [R](docs/languages.md#r) | `r` | R | 16.2 MB | Plots as pictures; CRAN's packages [with Nix](docs/nix.md#r) |

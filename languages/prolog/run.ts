@@ -5,7 +5,8 @@
  * document states as `?- Goal.` (and a `:- initialization(main, main).` goal),
  * in order: the query echoed as code, what the goal printed, and its answers
  * as a table, one column per variable and one row per answer, or `true.` and
- * `false.`.
+ * `false.`. After `:- use_rendering(svgtree).`, as in SWISH, the terms of the
+ * answers are drawn as trees (answers.ts).
  *
  * The status is `error` if loading or a query raised an error, or the program
  * called `halt` with a status other than 0; a line says that `halt` ended the run. A query is stopped after 300
@@ -17,6 +18,7 @@ import type { Item } from "@paidia/protocol";
 import { type Server, serve } from "@paidia/worker";
 import { Checks, Report } from "../checks.ts";
 import { withoutInput } from "../ended.ts";
+import { answers, type Solved } from "./answers.ts";
 import { fromNote, type Note } from "./notes.ts";
 import { between, fromOffset, type Range, splitLines } from "./positions.ts";
 import RUNNER from "./runner.pl?raw";
@@ -39,14 +41,6 @@ interface Loaded {
     from: number;
     to: number;
   }[];
-}
-
-interface Solved {
-  status: "true" | "false" | "error" | "limit";
-  vars: string[];
-  rows?: string[][];
-  residuals?: string[];
-  more: boolean;
 }
 
 /** The document's file: messages name it `main.pl`, whatever the page calls the document. */
@@ -223,38 +217,9 @@ function start(): Server {
             if (solved.status === "false") {
               emit([{ kind: "text/plain", data: "false.\n", ...at }]);
             } else {
-              const rows = solved.rows ?? [];
-              const residuals = solved.residuals ?? [];
-              // A variable the answers leave unbound has nothing to show.
-              const shown = solved.vars
-                .map((_, column) => column)
-                .filter((column) => rows.some((row) => row[column] !== solved.vars[column]));
-              const constrained = residuals.some((r) => r !== "");
-              if (shown.length === 0 && !constrained) {
-                if (!query.main) emit([{ kind: "text/plain", data: "true.\n", ...at }]);
-              } else {
-                const columns = shown.map((column) => solved.vars[column] as string);
-                const items: Item[] = [
-                  {
-                    kind: "application/vnd.playground.table+json",
-                    data: {
-                      columns: constrained ? [...columns, "constraints"] : columns,
-                      rows: rows.map((row, i) => {
-                        const cells = shown.map((column) => row[column] as string);
-                        return constrained ? [...cells, residuals[i] ?? ""] : cells;
-                      }),
-                    },
-                    ...at,
-                  },
-                ];
-                if (solved.more)
-                  items.push({
-                    kind: "text/plain",
-                    data: `More answers exist; the first ${MAX_ANSWERS} are shown.\n`,
-                    ...at,
-                  });
-                emit(items);
-              }
+              const items = answers(solved, MAX_ANSWERS);
+              if (items.length > 0) emit(items.map((item) => ({ ...item, ...at })));
+              else if (!query.main) emit([{ kind: "text/plain", data: "true.\n", ...at }]);
             }
           }
         } catch (error) {
