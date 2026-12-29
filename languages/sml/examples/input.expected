@@ -1,0 +1,4 @@
+val total = fn : int -> int
+val name = "Ada\n" : string
+val sum = 7 : int
+Hello, Ada

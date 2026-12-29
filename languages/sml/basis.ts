@@ -9,7 +9,7 @@
  * are, each without its rarer functions (every `scan`, say). Not possible here, or not without a
  * change of SOSML: `IntInf` (SOSML's literals and operators know no third kind of integer),
  * `Array2` (SOSML mixes up its type with `Array`'s), `OS` and the files of `TextIO` (there is no
- * system).
+ * system; its `stdIn` is the text that the page gives a run).
  */
 import { realText, sml } from "./engine.ts";
 import {
@@ -125,6 +125,31 @@ function unescaped(text: string, most: number): string | undefined {
   return result;
 }
 
+/** The standard input of the run: what it has not read yet, and what to call where a read finds the end. */
+let input = { left: "", atEnd: () => {} };
+
+export const giveInput = (left: string, atEnd: () => void) => {
+  input = { left, atEnd };
+};
+
+/** The next characters of the input. */
+function look(count: number): string {
+  if (input.left === "") input.atEnd();
+  return input.left.slice(0, count);
+}
+
+function read(count: number): string {
+  const text = look(count);
+  input.left = input.left.slice(count);
+  return text;
+}
+
+/** The next line with its end, which the last one also gets if it has none; nothing at the end. */
+function readLine(): string {
+  const line = read(input.left.indexOf("\n") + 1 || Infinity);
+  return line === "" || line.endsWith("\n") ? line : `${line}\n`;
+}
+
 const shift = (by: number, result: () => number) => (by >= 31 ? 0 : result());
 
 /** Each native function: what it takes, what it gives, and itself. */
@@ -192,6 +217,10 @@ const NATIVES: Record<string, [Kind[], Kind, (...args: never[]) => Result]> = {
   isConstant: [["string"], "bool", (s: string) => unescaped(s, Infinity) !== undefined],
   constant: [["string"], "string", (s: string) => unescaped(s, Infinity) ?? ""],
   character: [["string"], "string", (s: string) => unescaped(s, 1) ?? ""],
+  look: [["int"], "string", look],
+  read: [["int"], "string", read],
+  readAll: [[], "string", () => read(Infinity)],
+  readLine: [[], "string", readLine],
 };
 
 const CODE = `
@@ -395,6 +424,8 @@ structure TextIO :> sig
   val inputAll : instream -> string
   val input : instream -> string
   val input1 : instream -> char option
+  val inputN : instream * int -> string
+  val lookahead : instream -> char option
   val endOfStream : instream -> bool
 end = struct
   datatype outstream = OUT | ERR
@@ -409,11 +440,21 @@ end = struct
   fun output1 (stream, c) = output (stream, str c)
   val outputSubstr = output
   fun flushOut (_ : outstream) = ()
-  fun inputLine IN : string option = NONE
-  fun inputAll IN = ""
-  fun input IN = ""
-  fun input1 IN : char option = NONE
-  fun endOfStream IN = true
+  local
+    val look = Native.look
+    val read = Native.read
+    val readAll = Native.readAll
+    val readLine = Native.readLine
+    fun first s = if s = "" then NONE else SOME (String.sub (s, 0))
+  in
+    fun inputLine IN = case readLine () of "" => NONE | line => SOME line
+    fun inputAll IN = readAll ()
+    val input = inputAll
+    fun input1 IN = first (read 1)
+    fun inputN (IN, n) = if n < 0 then raise Size else read n
+    fun lookahead IN = first (look 1)
+    fun endOfStream IN = look 1 = ""
+  end
 end;
 `;
 

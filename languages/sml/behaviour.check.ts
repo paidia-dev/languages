@@ -46,7 +46,6 @@ await check("the Basis library", async () => {
       'Bool.fromString "true"',
       "Word.toString (Word.andb (0wxff, 0wx3c))",
       "0w1 - 0w2",
-      "TextIO.inputLine TextIO.stdIn",
       'String.fromString "a\\\\tb\\\\065\\\\q"',
       '(String.fromString "\\\\q", Char.fromString "\\\\nx", Char.fromString "")',
       "(Int.quot (~1073741824, ~1) handle Overflow => 0, ~1073741824 div ~1 handle Overflow => 0)",
@@ -64,7 +63,6 @@ await check("the Basis library", async () => {
       "SOME true",
       '"3C"',
       "0wx7FFFFFFF",
-      "NONE",
       'SOME "a\\tbA"',
       '(NONE, SOME #"\\n", NONE)',
       "(0, 0)",
@@ -75,6 +73,36 @@ await check("the Basis library", async () => {
     'val () = (TextIO.output (TextIO.stdOut, "a\\n"); TextIO.output (TextIO.stdErr, "b\\n"))\n',
   );
   assert.deepEqual([out, err], ["a\n", "b\n"]);
+});
+
+await check("each run reads its own input, from its start to its end", async () => {
+  const shown = async (stdin: string | undefined, ...expressions: string[]) =>
+    (
+      await run(expressions.map((e) => `val it = TextIO.${e} TextIO.stdIn\n`).join(""), { stdin })
+    ).out
+      .trimEnd()
+      .split("\n")
+      .map((line) => line.replace(/^val it = (.*) : .*$/, "$1"));
+  assert.deepEqual(
+    await shown(
+      "one\ntwo",
+      "inputLine",
+      "lookahead",
+      "input1",
+      "inputLine",
+      "endOfStream",
+      "inputLine",
+    ),
+    ['SOME "one\\n"', 'SOME #"t"', 'SOME #"t"', 'SOME "wo\\n"', "true", "NONE"],
+  );
+  assert.deepEqual(await shown("é\n\nx", "endOfStream", "inputAll", "inputAll", "input1"), [
+    "false",
+    '"é\\n\\nx"',
+    '""',
+    "NONE",
+  ]);
+  assert.deepEqual(await shown("a line\nand the rest", "inputLine"), ['SOME "a line\\n"']);
+  assert.deepEqual(await shown("", "endOfStream", "inputLine"), ["true", "NONE"]);
 });
 
 await check("an error is marked on its expression, in plain words", async () => {

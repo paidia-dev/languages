@@ -156,6 +156,7 @@
                 "php"
                 "prolog"
                 "r"
+                "sml"
                 "typescript"
               ]
             )

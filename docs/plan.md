@@ -379,7 +379,7 @@ none of the old ones is kept. What changed here:
   | JavaScript, TypeScript | `stdin`, `argv` | `prompt`, which gives the next line; `process.argv` from the third on, as in Node.js (L90) |
   | Koka, Effekt, Gleam | none | the program runs as generated JavaScript: each needs a shim for its own standard input and arguments (Gleam's stdlib has none) |
   | Haskell | `stdin`, `argv` | `getLine`, `getContents`, `interact`; `getArgs` (L90) |
-  | Standard ML | none | SOSML has no `TextIO.stdIn` |
+  | Standard ML | `stdin` | `TextIO.stdIn` (`inputLine`, `inputAll`, `input1`), which this package adds to SOSML; there is no `CommandLine` for arguments |
   | Scala | `argv` | the parameters of a `@main` method, or `main`'s `Array[String]` (L83). Standard input: the fork's run replays the program from its start with each new line, and echoes the line into the output: not a terminal |
   | Typst | none | a document compiler; `sys.inputs` could take `argv` as `key=value` words |
   | WebAssembly | `argv` | a call of an exported function: `fib 10` (L35) |

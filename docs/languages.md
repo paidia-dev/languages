@@ -657,6 +657,7 @@ SOSML, an interpreter in JavaScript. It shows each declaration's bindings as a t
 - **Editor:** SOSML's own check: errors, types on hover, completion of the library and of the program's names,
   and definitions at the top level.
 - **Outputs:** Output; Types.
+- **Input:** `TextIO.stdIn`: `TextIO.inputLine`, `inputAll`, `input1` and the like.
 - **Limits:** an `int` has 31 bits, so 13! raises `Overflow`. Of the Basis library there are `Array`, `Bool`,
   `Char`, `Int`, `List`, `ListPair`, `Math`, `Option`, `Real`, `String`, `StringCvt`, `TextIO` (without
   files), `Vector` and `Word`, each without its rarer functions.
@@ -1844,7 +1845,7 @@ under Files works on one file. Lean and Rocq with MathComp need a server of your
 | [SMT-LIB](#smtlib) | | | | | | |
 | [SPARQL](#sparql) | | | | yes | yes | |
 | [SQL](#sql) | | | | | | |
-| [Standard ML](#sml) | | | | | | |
+| [Standard ML](#sml) | yes | | | | | |
 | [Twelf](#twelf) | | | | | | |
 | [TypeScript](#typescript) | yes | yes | | yes | yes | |
 | [Typst](#typst) | | | | yes | | |

@@ -43,6 +43,7 @@ let
       id = "run";
       title = "Output";
       triggers = [ "run" ];
+      takes = [ "stdin" ];
       kinds = [
         "text/x-ansi"
         "application/vnd.playground.diagnostics+json"
@@ -74,6 +75,11 @@ let
       file = "tree";
     }
     {
+      name = "Input";
+      file = "input";
+      stdin = "examples/input.stdin";
+    }
+    {
       name = "A type error";
       file = "error";
       status = "error";
@@ -92,7 +98,7 @@ let
       inherit (self.packages.${system}) sml-interpreter sml-workers;
       source = {
         name = "Standard ML";
-        description = "Standard ML, interpreted by SOSML in your browser: each declaration's bindings and types as a toplevel prints them, with errors, hover (types) and completion. An int has 31 bits (13! raises Overflow), and of the Basis library there are Array, Bool, Char, Int, List, ListPair, Math, Option, Real, String, StringCvt, TextIO (without files), Vector and Word, each without its rarer functions.";
+        description = "Standard ML, interpreted by SOSML in your browser: each declaration's bindings and types as a toplevel prints them, with errors, hover (types) and completion. An int has 31 bits (13! raises Overflow), and of the Basis library there are Array, Bool, Char, Int, List, ListPair, Math, Option, Real, String, StringCvt, TextIO (the standard input and output, no files), Vector and Word, each without its rarer functions.";
         inherit outputs;
         version = "SOSML ${version}";
         aliases = [ "standard-ml" ];
@@ -158,12 +164,11 @@ let
         ];
         examples = map (
           e:
-          {
-            inherit (e) name;
+          removeAttrs e [ "file" ]
+          // {
             path = "examples/${e.file}.sml";
             expected = "examples/${e.file}.expected";
           }
-          // lib.optionalAttrs (e ? status) { inherit (e) status; }
         ) examples;
         # The package's own code and grammar, and SOSML (GPL-3.0).
         license = "(MIT OR Apache-2.0) AND GPL-3.0-only";
@@ -227,6 +232,7 @@ in
             (lib.fileset.fileFilter (
               f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name && !lib.hasSuffix ".check.ts" f.name
             ) root)
+            ../../languages/ended.ts
           ];
           script = "node languages/sml/build.ts $TMPDIR/workers";
           installPhase = "cp -r $TMPDIR/workers $out";

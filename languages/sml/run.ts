@@ -12,7 +12,7 @@
  * error ends the run with status `error` and a diagnostics item, an uncaught
  * exception with `uncaught exception Name` on stderr; the declarations before
  * the failure keep their output. What the page's hidden lines print or bind
- * is not shown. Each run starts from the Basis library, so
+ * is not shown. Each run starts from the Basis library and its own standard input, so
  * runs do not affect each other. A program that never ends is the host's
  * timeout, which restarts the worker (the framework's docs/protocol.md §4.4).
  *
@@ -21,7 +21,9 @@
  */
 import { type Item, type Range, positionAt } from "@paidia/protocol";
 import { serve, type Server } from "@paidia/worker";
+import { withoutInput } from "../ended.ts";
 import { analyse, type Span } from "./analyse.ts";
+import { giveInput } from "./basis.ts";
 import { diagnosticsOf } from "./diagnostics.ts";
 import type { Interpreter } from "./sosml.ts";
 
@@ -33,11 +35,12 @@ function start(): Server {
     name: "sosml",
     version: I.Version.VERSION,
     produce: {
-      run: ({ document: { text, codeStart }, emit }) => {
+      run: ({ document: { text, codeStart }, stdin, emit }) => {
         const range = (span: Span): Range => ({
           start: positionAt(text, span.start),
           end: positionAt(text, span.end),
         });
+        giveInput(stdin ?? "", withoutInput({ stdin, emit }));
         const analysis = analyse(I, text, {
           evaluate: true,
           onStep: (step) => {
