@@ -1,3 +1,4 @@
+X is Black, O is White.
  9 . . . . . . . . .
  8 . . X X . . . . .
  7 . X . X . . . . .
@@ -8,6 +9,6 @@
  2 . . . . . X . . X
  1 . . . . . . X . X
    A B C D E F G H J
-Black 23 at J1 takes 12 stones. White is next. Black has taken 12 stones.
+Black 23 at J1 takes 12 stones. Black has taken 12 stones.
 
 The ladder has reached the corner, and all of White's stones are taken.

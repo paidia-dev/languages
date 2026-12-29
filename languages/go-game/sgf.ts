@@ -4,7 +4,7 @@
  * places and says what is wrong: a bracket without its other half, a sign that SGF has not. Reading
  * ends at such a sign, and what stands before it is still a game.
  */
-import GoBoard, { type Vertex } from "@sabaki/go-board";
+import GoBoard, { type Sign, type Vertex } from "@sabaki/go-board";
 import {
   parseCompressedVertices,
   parseTokens,
@@ -188,6 +188,13 @@ export function readSgf(text: string): Reading {
     return node;
   }
 
+  /** Whose turn it is by `PL`, else by the move that follows. */
+  function turnOf({ data, children }: SgfNode): Sign | undefined {
+    const next = children[0]?.data ?? {};
+    const says = valuesOf(data, "PL")[0]?.value ?? ["B", "W"].find((name) => name in next) ?? "";
+    return ({ b: 1, w: -1 } as const)[says.trim().charAt(0).toLowerCase()];
+  }
+
   function gameOf(root: SgfNode, name: string): Game {
     const [size] = valuesOf(root.data, "SZ");
     let [width = 19, height = width] = size?.value.split(":").map(Number) ?? [];
@@ -216,6 +223,7 @@ export function readSgf(text: string): Reading {
       const { raw, parent, main } = next;
       // White stones are put on the board for a problem, whose moves have numbers, as in books.
       const node = nodeOf(raw.data, parent, view, "AW" in root.data);
+      node.next = turnOf(raw);
       Object.assign(node, spans.get(raw.id ?? -1));
       if (!main) node.line = [name, `Variation ${++variations}`].filter(Boolean).join(", ");
       nodes.push(node);

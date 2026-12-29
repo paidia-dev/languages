@@ -48,11 +48,11 @@ const diagnosticsOf = (text: string, problems: Problem[]) =>
     message: problem.message,
   }));
 
-/** The board of a position with words below it, and the comment on it. */
-function shown(node: Node, view: View, words: string, text?: string): Item[] {
+/** The board of a position, in letters too, with words below it and the comment on it. */
+function shown(node: Node, view: View, words: string): Item[] {
   const below = [words, node.comment].filter(Boolean).join("\n\n");
   return [
-    { kind: "image/svg+xml", data: draw(node, view), ...(text !== undefined && { text }) },
+    { kind: "image/svg+xml", data: draw(node, view), text: inText(node, view) },
     ...(below ? [note(below)] : []),
   ];
 }
@@ -93,7 +93,7 @@ serve({
       const game = games.findLast(({ nodes }) => (nodes[0]?.from ?? 0) < at) ?? games[0];
       if (!game) return [];
       const node = game.at(at) ?? game.whole;
-      return shown(node, game.view, caption(node, game.view), inText(node, game.view));
+      return shown(node, game.view, caption(node, game.view));
     }),
     game: output(({ games }, { document: { text } }) => {
       const all = games.flatMap(({ nodes, view }) => nodes.map((node) => ({ node, view })));

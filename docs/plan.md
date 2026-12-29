@@ -6596,6 +6596,11 @@ language.
   number (`$$Wm20`). slf-parser goes by the number and would give it to Black, so the colour is ours.
 - **Position is drawn on Run and as the reader types,** and follows the cursor. A cursor outside of a game shows
   the end of its main line, so that a page opens on a board and not on an empty one.
+- **Below a board stands what it does not show:** the move's number, what was taken, the comment. Whose turn it is follows
+  from the ring on the last stone, so it is said only at a start, on a position that was set up, and where one colour
+  moves twice. The picture's name says it always, for whoever does not see the ring. SGF's `PL` tells the turn, else the
+  move that follows. The board in letters is the `text` of each drawing, which a screen reader reads from the framework's
+  version after 1.2.0 on (its D185).
 - **Points in words** are those that players use (Q16, without the letter I), and the table has SGF's own (`pd`)
   beside them. Moves have numbers on the stones where a game begins with white stones on the board, as problems do.
 - **A diagram with an open side** is played on a board one line larger there, so that a chain at the edge of the

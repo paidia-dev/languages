@@ -119,11 +119,19 @@ export function readDiagram(text: string): Reading {
     const nodes: Node[] = [{ ...first, from: lines[0]?.from ?? 0, to: lines[0]?.from ?? 0 }];
     for (const { sign, at, label, from } of moves.sort((a, b) => a.order - b.order)) {
       const last = nodes.at(-1) as Node;
-      const node = { ...last, count: Number(label), comment: "", from, to: from + 1 };
+      const node = {
+        ...last,
+        count: Number(label),
+        next: undefined,
+        comment: "",
+        from,
+        to: from + 1,
+      };
       const doubt = play(node, sign, at, view);
       if (doubt) problems.push({ from, to: from + 1, ...doubt });
       node.numbers = new Map(node.numbers).set(`${at}`, label);
       hints.push({ from, to: from + 1, text: `${said(node, view)}.` });
+      last.next = sign;
       nodes.push(node);
     }
     return {

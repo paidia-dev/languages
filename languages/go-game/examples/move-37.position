@@ -1,3 +1,4 @@
+X is Black, O is White.
 19 . . . . . . . . . . . . . . . . . . .
 18 . . . . . . . . . . . . . . . . . . .
 17 . . . . . . . . X . . . . . . . . . .
@@ -18,6 +19,6 @@
  2 . . . X . . . . . . . . . . . . . . .
  1 . . . . . . . . . . . . . . . . . . .
    A B C D E F G H J K L M N O P Q R S T
-Black 37 at P10. White is next.
+Black 37 at P10.
 
 Move 37: a stone on the fifth line, where hardly any professional would have played it. AlphaGo won the game.

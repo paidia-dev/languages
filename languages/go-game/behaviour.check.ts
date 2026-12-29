@@ -90,16 +90,23 @@ try {
   // The board at the cursor: before the text, inside of a move, in a variation, after the game.
   const TREE = "(;SZ[9];B[aa](;W[bb];B[cc]C[Good.])(;W[dd]))";
   const at = async (text: string) => (await produce("position", text)).words.split("\n")[0];
-  assert.equal(await at(TREE), "Black 3 at C7. White is next.");
-  assert.equal(await at(`^${TREE}`), "Black 3 at C7. White is next.");
-  assert.equal(await at(`${TREE}^`), "Black 3 at C7. White is next.");
-  assert.equal(await at(TREE.replace("[bb", "[b^b")), "White 2 at B8. Black is next.");
-  assert.equal(await at(TREE.replace("[dd]", "[dd]^")), "White 2 at D6. Black is next.");
-  assert.equal(await at(`${TREE}\n(;SZ[9];B[ee]^)`), "Black 1 at E5. White is next.");
-  assert.equal(
-    await at(`${KO}^)`),
-    "Black 1 at E6 takes 1 stone. White is next. Black has taken 1 stone.",
+  assert.equal(await at(TREE), "Black 3 at C7.");
+  assert.equal(await at(`^${TREE}`), "Black 3 at C7.");
+  assert.equal(await at(`${TREE}^`), "Black 3 at C7.");
+  assert.equal(await at(TREE.replace("[bb", "[b^b")), "White 2 at B8.");
+  assert.equal(await at(TREE.replace("[dd]", "[dd]^")), "White 2 at D6.");
+  assert.equal(await at(`${TREE}\n(;SZ[9];B[ee]^)`), "Black 1 at E5.");
+  assert.equal(await at(`${KO}^)`), "Black 1 at E6 takes 1 stone. Black has taken 1 stone.");
+
+  // Whose turn it is: always in the picture's name, and below it where the ring on the last stone does not tell it.
+  assert.match(
+    (await produce("position", TREE)).svg,
+    /<title>[^<]* Black 3 at C7\. White is next\.</,
   );
+  assert.equal(await at("(;SZ[9]AB[aa]^;W[bb])"), "White is next.");
+  assert.equal(await at("(;SZ[9]AB[aa]PL[B]^)"), "Black is next.");
+  assert.equal(await at("(;SZ[9];B[aa]^;B[bb])"), "Black 1 at A9. Black is next.");
+  assert.equal(await at("(;SZ[9])"), "");
 
   // A step for each position, with its place in the text.
   const { steps } = await produce("game", TREE);
@@ -131,7 +138,7 @@ try {
   assert.equal(await at(DIAGRAM), "Black takes");
   assert.equal(
     await at(DIAGRAM.replace("1 2", "1^ 2")),
-    "Black 1 takes 1 stone. White is next. Black has taken 1 stone.",
+    "Black 1 takes 1 stone. Black has taken 1 stone.",
   );
   matches(await doubts("$$B\n$$  -----\n$$ | O 1 O |\n$$ | . O . |\n"), [
     ["? 1", /has no liberty/],
@@ -147,7 +154,7 @@ try {
   // A diagram that a comment quotes does not make the game one; variations end at some depth.
   const quoting = "(;SZ[9]C[So:\n$$ | . X |\n];B[ee])";
   matches(await doubts(quoting), []);
-  assert.equal(await at(quoting), "Black 1 at E5. White is next.");
+  assert.equal(await at(quoting), "Black 1 at E5.");
   matches(await doubts("(;".repeat(5000)), [["(", /depth of 1000/]]);
 
   // What the pointer is on, in words.

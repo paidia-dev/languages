@@ -26,18 +26,26 @@ const escaped = (text: string) =>
     .replace(/[\0-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]/gu, "")
     .replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c] ?? c);
 
-/** Whose turn it is, and who took how many. */
-export function state({ board, move }: Node): string {
+/**
+ * Whose turn it is, and who took how many. Whoever sees the board knows the turn by the ring on the last stone,
+ * so without `unseen` it is said only at a start and where one colour moves twice.
+ */
+export function state({ board, move, next }: Node, unseen = false): string {
+  const other = move && (move.sign > 0 ? -1 : 1);
+  const turn = next ?? other;
   const taken = ([1, -1] as const)
     .filter((sign) => board.getCaptures(sign) > 0)
     .map((sign) => `${colour(sign)} has taken ${count(board.getCaptures(sign), "stone")}.`);
-  return [...(move ? [`${colour(move.sign > 0 ? -1 : 1)} is next.`] : []), ...taken].join(" ");
+  return [
+    ...(turn && (unseen || turn !== other) ? [`${colour(turn)} is next.`] : []),
+    ...taken,
+  ].join(" ");
 }
 
 /** The same after the last move. */
-export function caption(node: Node, view: View): string {
+export function caption(node: Node, view: View, unseen = false): string {
   const last = said(node, view);
-  return `${last && `${last}. `}${state(node)}`;
+  return [last && `${last}.`, state(node, unseen)].filter(Boolean).join(" ");
 }
 
 export function draw(node: Node, view: View): string {
@@ -123,11 +131,11 @@ export function draw(node: Node, view: View): string {
     ? `<marker id='head' viewBox='0 0 4 4' refX='3.4' refY='2' markerWidth='4' markerHeight='4' orient='auto'><path d='M0 0 4 2 0 4z' fill='${ACCENT}' stroke='none'/></marker>`
     : "";
   // The page reads the title to whoever does not see the picture.
-  const title = `A Go board with ${black.length} black and ${count(white.length, "white stone")}. ${caption(node, view)}`;
+  const title = `A Go board with ${black.length} black and ${count(white.length, "white stone")}. ${caption(node, view, true)}`;
   return `<svg xmlns='http://www.w3.org/2000/svg' viewBox='${x0} ${y0} ${width} ${height}' width='${Math.round(width * scale)}' height='${Math.round(height * scale)}' fill='none' stroke-linecap='round' stroke-linejoin='round' font-family='system-ui,sans-serif' text-anchor='middle'><title>${title}</title>${head}<rect x='${x0}' y='${y0}' width='${width}' height='${height}' rx='2' fill='${WOOD}'/>${parts.join("")}</svg>`;
 }
 
-/** The board as text: X is Black, O is White. */
+/** The board as text. */
 export function inText({ board }: Node, { left, top, right, bottom, columns, rows }: View): string {
   const signs = { "1": "X", "0": ".", "-1": "O" };
   const line = (name: string, cells: string[]) =>
@@ -139,5 +147,9 @@ export function inText({ board }: Node, { left, top, right, bottom, columns, row
     ),
   );
   const names = columns.slice(left, right);
-  return [...body, ...(names.some(Boolean) ? [line("", names)] : [])].join("\n");
+  return [
+    "X is Black, O is White.",
+    ...body,
+    ...(names.some(Boolean) ? [line("", names)] : []),
+  ].join("\n");
 }

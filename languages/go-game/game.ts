@@ -44,6 +44,8 @@ export interface Node extends Span {
   plays: boolean;
   /** The last move; none once stones were put on the board. A pass has no point. */
   move?: { sign: Sign; taken: number; at?: Vertex };
+  /** Whose turn it is, where the text says so: by a sign of its own or by the move that follows. */
+  next?: Sign | undefined;
   /** The numbers on the stones, by point. */
   numbers: Map<string, string>;
   marks: { at: Vertex; shape?: Shape; label?: string }[];

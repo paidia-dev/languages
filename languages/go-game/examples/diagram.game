@@ -1,12 +1,63 @@
 Step 1 of 6: Start
+X is Black, O is White.
+19 . . . . . . . . . . .
+18 . . . . . . . . . . .
+17 . . . . . . . . . . .
+16 . . . O . . . . . . .
+15 . . . . . . . . . . .
+14 . . . . . . . . . . .
+13 . . . . . . . . . . .
+   A B C D E F G H J K L
+Black is next.
+
 Black approaches the corner
 Step 2 of 6: Black 1 at F17
-White is next.
+X is Black, O is White.
+19 . . . . . . . . . . .
+18 . . . . . . . . . . .
+17 . . . . . X . . . . .
+16 . . . O . . . . . . .
+15 . . . . . . . . . . .
+14 . . . . . . . . . . .
+13 . . . . . . . . . . .
+   A B C D E F G H J K L
 Step 3 of 6: White 2 at C14
-Black is next.
+X is Black, O is White.
+19 . . . . . . . . . . .
+18 . . . . . . . . . . .
+17 . . . . . X . . . . .
+16 . . . O . . . . . . .
+15 . . . . . . . . . . .
+14 . . O . . . . . . . .
+13 . . . . . . . . . . .
+   A B C D E F G H J K L
 Step 4 of 6: Black 3 at D18
-White is next.
+X is Black, O is White.
+19 . . . . . . . . . . .
+18 . . . X . . . . . . .
+17 . . . . . X . . . . .
+16 . . . O . . . . . . .
+15 . . . . . . . . . . .
+14 . . O . . . . . . . .
+13 . . . . . . . . . . .
+   A B C D E F G H J K L
 Step 5 of 6: White 4 at C17
-Black is next.
+X is Black, O is White.
+19 . . . . . . . . . . .
+18 . . . X . . . . . . .
+17 . . O . . X . . . . .
+16 . . . O . . . . . . .
+15 . . . . . . . . . . .
+14 . . O . . . . . . . .
+13 . . . . . . . . . . .
+   A B C D E F G H J K L
 Step 6 of 6: Black 5 at K17
-White is next.
+X is Black, O is White.
+19 . . . . . . . . . . .
+18 . . . X . . . . . . .
+17 . . O . . X . . . X .
+16 . . . O . . . . . . .
+15 . . . . . . . . . . .
+14 . . O . . . . . . . .
+13 . . . . . . . . . . .
+   A B C D E F G H J K L
