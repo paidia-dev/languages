@@ -5468,7 +5468,8 @@ package and how a page takes it from a CDN; here is what a language's own adds.
   hand.
 - **`npm/releases.json`** says what was published. `npm-release` compares the packages with it and writes
   the next versions (`npm/release.ts`). A release is a tag `npm-<date>`: many versions go out under one, and
-  a tag for each package would be 65. The workflow follows the framework's (its D102): staged with npm's
+  a tag for each package would be 65. `biome.json` keeps the form that `npm-release` writes, a line for each name, so
+  that a release changes only the lines of its packages. The workflow follows the framework's (its D102): staged with npm's
   trusted publishing, approved by the maintainer. It refuses a package whose files differ from its row: Go's
   cache, Haskell's packages and Effekt's compiler differ in each build, so the workflow has to take the
   build that was tested, from the binary cache.

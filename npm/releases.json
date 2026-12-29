@@ -5,7 +5,13 @@
     "needs": "^1.2.0",
     "toolchain": "2.1.0.2",
     "package": "packages/abella.e987f7953c25",
-    "names": ["language abella", "language thm", "output goals", "output run", "output theorems"]
+    "names": [
+      "language abella",
+      "language thm",
+      "output goals",
+      "output run",
+      "output theorems"
+    ]
   },
   "agda": {
     "version": "1.1.0",
@@ -13,7 +19,12 @@
     "needs": "^1.2.0",
     "toolchain": "2.9.0",
     "package": "packages/agda.eb347b81bda3",
-    "names": ["language agda", "output run", "output goals", "output normalise"]
+    "names": [
+      "language agda",
+      "output run",
+      "output goals",
+      "output normalise"
+    ]
   },
   "alphatex": {
     "version": "1.0.0",
@@ -69,7 +80,11 @@
     "needs": "^1.2.0",
     "toolchain": "CBQN 0.12.0",
     "package": "packages/bqn.54c8bfa18e1c",
-    "names": ["language bqn", "output run", "output explain"]
+    "names": [
+      "language bqn",
+      "output run",
+      "output explain"
+    ]
   },
   "c": {
     "version": "1.1.0",
@@ -120,7 +135,11 @@
     "needs": "^1.2.0",
     "toolchain": "1.3.2",
     "package": "packages/catala.80ca55e76258",
-    "names": ["language catala", "output result", "output why"]
+    "names": [
+      "language catala",
+      "output result",
+      "output why"
+    ]
   },
   "cedar": {
     "version": "1.0.0",
@@ -175,7 +194,12 @@
     "needs": "^1.2.0",
     "toolchain": "1.12.145",
     "package": "packages/clojurescript.bf6fdfc297df",
-    "names": ["language clojurescript", "language cljs", "output run", "output check"]
+    "names": [
+      "language clojurescript",
+      "language cljs",
+      "output run",
+      "output check"
+    ]
   },
   "common-lisp": {
     "version": "1.1.0",
@@ -226,7 +250,13 @@
     "needs": "^1.2.0",
     "toolchain": "15, .NET 11.0.1",
     "package": "packages/csharp.348b202e29da",
-    "names": ["language csharp", "language cs", "language c-sharp", "output run", "output il"]
+    "names": [
+      "language csharp",
+      "language cs",
+      "language c-sharp",
+      "output run",
+      "output il"
+    ]
   },
   "css": {
     "version": "1.1.0",
@@ -234,7 +264,10 @@
     "needs": "^1.2.0",
     "toolchain": "vscode-css-languageservice 6.3.10",
     "package": "packages/css.4caffe955195",
-    "names": ["language css", "output page"]
+    "names": [
+      "language css",
+      "output page"
+    ]
   },
   "d2": {
     "version": "1.0.0",
@@ -257,7 +290,10 @@
     "needs": "^1.2.0",
     "toolchain": "3.14.5",
     "package": "packages/dart.957eb4d50417",
-    "names": ["language dart", "output run"]
+    "names": [
+      "language dart",
+      "output run"
+    ]
   },
   "dbml": {
     "version": "1.0.0",
@@ -301,7 +337,10 @@
     "needs": "^1.2.0",
     "toolchain": "0.90.0",
     "package": "packages/effekt.5798c2d15ae6",
-    "names": ["language effekt", "output run"]
+    "names": [
+      "language effekt",
+      "output run"
+    ]
   },
   "egglog": {
     "version": "1.1.0",
@@ -309,7 +348,12 @@
     "needs": "^1.2.0",
     "toolchain": "3.0.0",
     "package": "packages/egglog.bdc6dda295b4",
-    "names": ["language egglog", "language egg", "output run", "output graph"]
+    "names": [
+      "language egglog",
+      "language egg",
+      "output run",
+      "output graph"
+    ]
   },
   "elixir": {
     "version": "1.1.0",
@@ -332,7 +376,10 @@
     "needs": "^1.2.0",
     "toolchain": "4.1.4",
     "package": "packages/elpi.192173e0a588",
-    "names": ["language elpi", "output run"]
+    "names": [
+      "language elpi",
+      "output run"
+    ]
   },
   "english": {
     "version": "1.0.0",
@@ -376,7 +423,11 @@
     "needs": "^1.2.0",
     "toolchain": "Gforth 1.0.2",
     "package": "packages/forth.d6c94285fa3f",
-    "names": ["language forth", "language gforth", "output run"]
+    "names": [
+      "language forth",
+      "language gforth",
+      "output run"
+    ]
   },
   "fortran": {
     "version": "1.1.0",
@@ -430,7 +481,13 @@
     "needs": "^1.2.0",
     "toolchain": "1.19.2",
     "package": "packages/gleam.e8a0a1263d20",
-    "names": ["language gleam", "output run", "output check", "output javascript", "output erlang"]
+    "names": [
+      "language gleam",
+      "output run",
+      "output check",
+      "output javascript",
+      "output erlang"
+    ]
   },
   "go": {
     "version": "1.1.0",
@@ -470,7 +527,13 @@
     "needs": "^1.2.0",
     "toolchain": "GHC 9.14.1.20261206",
     "package": "packages/haskell.3698ba4627c4",
-    "names": ["language haskell", "language hs", "output run", "output check", "output compile"]
+    "names": [
+      "language haskell",
+      "language hs",
+      "output run",
+      "output check",
+      "output compile"
+    ]
   },
   "html": {
     "version": "1.1.0",
@@ -478,7 +541,12 @@
     "needs": "^1.2.0",
     "toolchain": "parse5 8.1.1",
     "package": "packages/html.7a10250a6b05",
-    "names": ["language html", "language htm", "output page", "output tree"]
+    "names": [
+      "language html",
+      "language htm",
+      "output page",
+      "output tree"
+    ]
   },
   "idris2": {
     "version": "1.1.0",
@@ -502,7 +570,12 @@
     "needs": "^1.2.0",
     "toolchain": "inkjs 2.4.1",
     "package": "packages/ink.bfa7fb4545dc",
-    "names": ["language ink", "language inkle", "output story", "output map"]
+    "names": [
+      "language ink",
+      "language inkle",
+      "output story",
+      "output map"
+    ]
   },
   "java": {
     "version": "1.1.0",
@@ -510,7 +583,12 @@
     "needs": "^1.2.0",
     "toolchain": "25",
     "package": "packages/java.2988c928aeaf",
-    "names": ["language java", "output run", "output check", "output bytecode"]
+    "names": [
+      "language java",
+      "output run",
+      "output check",
+      "output bytecode"
+    ]
   },
   "javascript": {
     "version": "1.1.0",
@@ -518,7 +596,12 @@
     "needs": "^1.2.0",
     "toolchain": "TypeScript 6.0.3",
     "package": "packages/javascript.f467e6220e08",
-    "names": ["language javascript", "language js", "output run", "output check"]
+    "names": [
+      "language javascript",
+      "language js",
+      "output run",
+      "output check"
+    ]
   },
   "jq": {
     "version": "1.1.0",
@@ -526,7 +609,10 @@
     "needs": "^1.2.0",
     "toolchain": "1.8.2",
     "package": "packages/jq.62316c22d82d",
-    "names": ["language jq", "output run"]
+    "names": [
+      "language jq",
+      "output run"
+    ]
   },
   "koka": {
     "version": "1.1.0",
@@ -534,7 +620,12 @@
     "needs": "^1.2.0",
     "toolchain": "3.3.0-dev-d370c01",
     "package": "packages/koka.28ccf0fd1dd4",
-    "names": ["language koka", "language kk", "output run", "output compile"]
+    "names": [
+      "language koka",
+      "language kk",
+      "output run",
+      "output compile"
+    ]
   },
   "lambda": {
     "version": "1.1.0",
@@ -718,7 +809,11 @@
     "needs": "^1.2.0",
     "toolchain": "jslogo 2026-10-02",
     "package": "packages/logo.b32ccb7a04d0",
-    "names": ["language logo", "language ucblogo", "output run"]
+    "names": [
+      "language logo",
+      "language ucblogo",
+      "output run"
+    ]
   },
   "lua": {
     "version": "1.1.0",
@@ -726,7 +821,11 @@
     "needs": "^1.2.0",
     "toolchain": "5.5.1",
     "package": "packages/lua.8c909d03a43e",
-    "names": ["language lua", "output run", "output bytecode"]
+    "names": [
+      "language lua",
+      "output run",
+      "output bytecode"
+    ]
   },
   "messageformat": {
     "version": "1.0.0",
@@ -813,7 +912,12 @@
     "needs": "^1.2.0",
     "toolchain": "5.5.2",
     "package": "packages/ocaml.25f71af2d29e",
-    "names": ["language ocaml", "language ml", "output run", "output check"]
+    "names": [
+      "language ocaml",
+      "language ml",
+      "output run",
+      "output check"
+    ]
   },
   "openqasm": {
     "version": "1.0.0",
@@ -839,7 +943,12 @@
     "needs": "^1.2.0",
     "toolchain": "5.4.0-ox9",
     "package": "packages/oxcaml.da206186ea4c",
-    "names": ["language oxcaml", "language ox", "output run", "output check"]
+    "names": [
+      "language oxcaml",
+      "language ox",
+      "output run",
+      "output check"
+    ]
   },
   "php": {
     "version": "1.1.0",
@@ -847,7 +956,10 @@
     "needs": "^1.2.0",
     "toolchain": "8.6.1",
     "package": "packages/php.7f17f3da1be0",
-    "names": ["language php", "output run"]
+    "names": [
+      "language php",
+      "output run"
+    ]
   },
   "prolog": {
     "version": "1.1.0",
@@ -855,7 +967,13 @@
     "needs": "^1.2.0",
     "toolchain": "SWI-Prolog 11.0.4",
     "package": "packages/prolog.670c8eb78293",
-    "names": ["language prolog", "language swipl", "output run", "output check", "output proof"]
+    "names": [
+      "language prolog",
+      "language swipl",
+      "output run",
+      "output check",
+      "output proof"
+    ]
   },
   "python": {
     "version": "1.1.0",
@@ -863,7 +981,13 @@
     "needs": "^1.2.0",
     "toolchain": "3.14.2, Pyodide 314.0.8, ty (Ruff 0.17.8)",
     "package": "packages/python.ad845db113d5",
-    "names": ["language python", "language py", "language python3", "output run", "output check"]
+    "names": [
+      "language python",
+      "language py",
+      "language python3",
+      "output run",
+      "output check"
+    ]
   },
   "qsharp": {
     "version": "1.0.0",
@@ -889,7 +1013,12 @@
     "needs": "^1.2.0",
     "toolchain": "4.6.2",
     "package": "packages/r.952798faf0f4",
-    "names": ["language r", "language rscript", "output run", "output tree"]
+    "names": [
+      "language r",
+      "language rscript",
+      "output run",
+      "output tree"
+    ]
   },
   "riscv": {
     "version": "1.1.0",
@@ -947,7 +1076,11 @@
     "needs": "^1.2.0",
     "toolchain": "1.101.0",
     "package": "packages/rust.f0cd44c7e421",
-    "names": ["language rust", "language rs", "output expand"]
+    "names": [
+      "language rust",
+      "language rs",
+      "output expand"
+    ]
   },
   "rzk": {
     "version": "1.1.0",
@@ -955,7 +1088,12 @@
     "needs": "^1.2.0",
     "toolchain": "0.11.6",
     "package": "packages/rzk.7b1ec3000c7f",
-    "names": ["language rzk", "output run", "output goals", "output diagrams"]
+    "names": [
+      "language rzk",
+      "output run",
+      "output goals",
+      "output diagrams"
+    ]
   },
   "scala": {
     "version": "1.1.0",
@@ -963,7 +1101,10 @@
     "needs": "^1.2.0",
     "toolchain": "3.9.0-RC3",
     "package": "packages/scala.262356ade8a2",
-    "names": ["language scala", "output run"]
+    "names": [
+      "language scala",
+      "output run"
+    ]
   },
   "scheme": {
     "version": "1.1.0",
@@ -986,7 +1127,13 @@
     "needs": "^1.2.0",
     "toolchain": "Bashkit 0.25.0",
     "package": "packages/shell.8dc61e55637f",
-    "names": ["language shell", "language bash", "language sh", "output run", "output check"]
+    "names": [
+      "language shell",
+      "language bash",
+      "language sh",
+      "output run",
+      "output check"
+    ]
   },
   "smiles": {
     "version": "1.0.0",
@@ -994,7 +1141,12 @@
     "needs": "^1.2.0",
     "toolchain": "RDKit 2026.9.3",
     "package": "packages/smiles.44a6df13aad6",
-    "names": ["language smiles", "output structure", "output properties", "output check"]
+    "names": [
+      "language smiles",
+      "output structure",
+      "output properties",
+      "output check"
+    ]
   },
   "sml": {
     "version": "1.1.0",
@@ -1002,7 +1154,12 @@
     "needs": "^1.2.0",
     "toolchain": "SOSML 1.6.11",
     "package": "packages/sml.2daabd28de9d",
-    "names": ["language sml", "language standard-ml", "output run", "output types"]
+    "names": [
+      "language sml",
+      "language standard-ml",
+      "output run",
+      "output types"
+    ]
   },
   "smtlib": {
     "version": "1.1.0",
@@ -1027,7 +1184,13 @@
     "needs": "^1.2.0",
     "toolchain": "Oxigraph 0.5.14",
     "package": "packages/sparql.467d061a4c81",
-    "names": ["language sparql", "language rq", "output run", "output data", "output check"]
+    "names": [
+      "language sparql",
+      "language rq",
+      "output run",
+      "output data",
+      "output check"
+    ]
   },
   "sql": {
     "version": "1.1.0",
@@ -1035,7 +1198,12 @@
     "needs": "^1.2.0",
     "toolchain": "SQLite 3.55.0",
     "package": "packages/sql.8d5c557bbf01",
-    "names": ["language sql", "language sqlite", "output run", "output schema"]
+    "names": [
+      "language sql",
+      "language sqlite",
+      "output run",
+      "output schema"
+    ]
   },
   "twelf": {
     "version": "1.1.0",
@@ -1043,7 +1211,13 @@
     "needs": "^1.2.0",
     "toolchain": "1.7.1+",
     "package": "packages/twelf.707ac6cb9d09",
-    "names": ["language twelf", "language elf", "output run", "output answers", "output theorems"]
+    "names": [
+      "language twelf",
+      "language elf",
+      "output run",
+      "output answers",
+      "output theorems"
+    ]
   },
   "typescript": {
     "version": "1.1.0",
@@ -1051,7 +1225,13 @@
     "needs": "^1.2.0",
     "toolchain": "7.1.2",
     "package": "packages/typescript.fda236158edb",
-    "names": ["language typescript", "language ts", "output run", "output check", "output js"]
+    "names": [
+      "language typescript",
+      "language ts",
+      "output run",
+      "output check",
+      "output js"
+    ]
   },
   "typst": {
     "version": "1.1.0",
@@ -1059,7 +1239,13 @@
     "needs": "^1.2.0",
     "toolchain": "0.15.1",
     "package": "packages/typst.e1467e293cef",
-    "names": ["language typst", "language typ", "output run", "output text", "output outline"]
+    "names": [
+      "language typst",
+      "language typ",
+      "output run",
+      "output text",
+      "output outline"
+    ]
   },
   "uiua": {
     "version": "1.1.0",
@@ -1067,7 +1253,12 @@
     "needs": "^1.2.0",
     "toolchain": "0.19.1",
     "package": "packages/uiua.38fc3d1dbcd5",
-    "names": ["language uiua", "language ua", "output run", "output check"]
+    "names": [
+      "language uiua",
+      "language ua",
+      "output run",
+      "output check"
+    ]
   },
   "wat": {
     "version": "1.1.0",
