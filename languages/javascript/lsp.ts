@@ -2,8 +2,12 @@
  * The language worker of the JavaScript package: TypeScript 6's language
  * service (typescript.js, loaded as a script) over an in-memory host, serving
  * diagnostics, hover, completion and what else an editor asks (./requests.ts).
- * JavaScript is not type-checked (`checkJs: false`), so it shows only syntax
- * errors, as an editor does.
+ * JavaScript is not type-checked. With `checkJs` left unset, TypeScript still
+ * tells the errors that keep any JavaScript from starting, such as `let a`
+ * twice or `await` in a function that is not `async`; `false` would hide them.
+ * A name or a property that is nowhere, but is like one that is there, is a
+ * hint. Only a check of the types finds it, by a second service of the same
+ * files (`checkJs: true`), whose other errors are not told (docs/plan.md L118).
  *
  * The host holds the open documents, the declaration files of ECMAScript and the run's environment
  * (libs.json: ./environment.ts), and those of what the site added (./declarations.ts), nothing
@@ -22,7 +26,7 @@ import {
   type TextDocument,
 } from "@paidia/worker";
 import type * as TS from "typescript";
-import { inFile } from "../beside.ts";
+import { escaped, inFile } from "../beside.ts";
 import { directories, type SiteTypes, siteTypes } from "./declarations.ts";
 import { find, importing, nothingAt, unsaid } from "./files.ts";
 import { javascript } from "./transpile.ts";
@@ -44,7 +48,6 @@ function compilerOptions(): TS.CompilerOptions {
       moduleDetection: "force",
       types: [],
       allowJs: true,
-      checkJs: false,
       noEmit: true,
       skipLibCheck: true,
     },
@@ -64,6 +67,12 @@ function fileName(uri: string): string {
 const IMPORTED = /\.(?:m?js|json)$/;
 const SCRIPT = /\.m?js$/;
 const MAIN = "main.js";
+
+/** "Did you mean …?" of a property and of a name. */
+const MISSPELT = new Set([2551, 2552]);
+
+/** `x === {}`, which is always false: the one of TypeScript's errors in plain JavaScript that stops no program. */
+const ALWAYS_FALSE = 2839;
 
 const SEVERITY = {
   [1 /* Error */]: 1,
@@ -127,28 +136,33 @@ function start(libs: Record<string, string>, site: SiteTypes): Server {
         ? libs[name.slice(LIB_DIR.length)]
         : site.files.get(name));
 
-  const service = ts.createLanguageService(
-    {
-      getCompilationSettings: () => options,
-      getScriptFileNames: () => [
-        ENVIRONMENT,
-        ...[...documents.keys()].filter((name) => !name.endsWith(".json")),
-      ],
-      getScriptVersion: (name) => String(documents.get(name)?.version ?? 0),
-      getScriptSnapshot: (name) => {
-        const text = read(name);
-        return text === undefined ? undefined : ts.ScriptSnapshot.fromString(text);
-      },
-      getCurrentDirectory: () => "/",
-      getDefaultLibFileName: () => `${LIB_DIR}lib.esnext.d.ts`,
-      fileExists: (name) => read(name) !== undefined,
-      readFile: read,
-      directoryExists: (dir) =>
-        dir === "/" || dir === "/lib" || folders.has(dir) || directories(documents.keys()).has(dir),
-      getDirectories: () => [],
-      useCaseSensitiveFileNames: () => true,
+  const host: TS.LanguageServiceHost = {
+    getCompilationSettings: () => options,
+    getScriptFileNames: () => [
+      ENVIRONMENT,
+      ...[...documents.keys()].filter((name) => !name.endsWith(".json")),
+    ],
+    getScriptVersion: (name) => String(documents.get(name)?.version ?? 0),
+    getScriptSnapshot: (name) => {
+      const text = read(name);
+      return text === undefined ? undefined : ts.ScriptSnapshot.fromString(text);
     },
-    ts.createDocumentRegistry(true, "/"),
+    getCurrentDirectory: () => "/",
+    getDefaultLibFileName: () => `${LIB_DIR}lib.esnext.d.ts`,
+    fileExists: (name) => read(name) !== undefined,
+    readFile: read,
+    directoryExists: (dir) =>
+      dir === "/" || dir === "/lib" || folders.has(dir) || directories(documents.keys()).has(dir),
+    getDirectories: () => [],
+    useCaseSensitiveFileNames: () => true,
+  };
+  // The two services share the files that they have parsed.
+  const registry = ts.createDocumentRegistry(true, "/");
+  const service = ts.createLanguageService(host, registry);
+  const checked = { ...options, checkJs: true };
+  const typed = ts.createLanguageService(
+    { ...host, getCompilationSettings: () => checked },
+    registry,
   );
 
   /** The version of a text that a file has: one that came back is not the one that went. */
@@ -169,6 +183,27 @@ function start(libs: Record<string, string>, site: SiteTypes): Server {
       if (now.has(`${directory}${file.name}`)) put(`${directory}${file.name}`, file.text);
     put(name, text);
     return name;
+  };
+
+  /** What is wrong in a file: the syntax, and what else keeps it from starting. */
+  const wrongIn = (name: string) => [
+    ...service.getSyntacticDiagnostics(name),
+    ...service.getSemanticDiagnostics(name),
+  ];
+
+  /**
+   * The names in a file that may be misspelt. Not told are a property that the text sets, as an object may get
+   * more of them, and those that a text with `// @ts-check` has among its errors.
+   */
+  const misspelt = (name: string, wrong: readonly TS.Diagnostic[]) => {
+    const text = read(name) ?? "";
+    return typed.getSemanticDiagnostics(name).flatMap((found) => {
+      const { code, start = 0, length = 0 } = found;
+      if (!MISSPELT.has(code) || wrong.some((d) => d.start === start)) return [];
+      const word = escaped(text.slice(start, start + length));
+      if (new RegExp(`\\.${word}\\s*=(?!=)`).test(text)) return [];
+      return [{ ...found, category: ts.DiagnosticCategory.Suggestion }];
+    });
   };
 
   /** The names of modules in the document's imports. */
@@ -195,6 +230,7 @@ function start(libs: Record<string, string>, site: SiteTypes): Server {
     capabilities: {
       completionProvider: { triggerCharacters: [".", '"', "'", "/"] },
       signatureHelpProvider: { triggerCharacters: ["(", ",", "<"], retriggerCharacters: [")"] },
+      codeActionProvider: { codeActionKinds: ["quickfix"] },
       workspace: { textDocumentContent: { schemes: ["playground"] } },
     },
     diagnose: async (document) => {
@@ -214,10 +250,8 @@ function start(libs: Record<string, string>, site: SiteTypes): Server {
         code: 2307,
         message: `Cannot find module '${node.text}'.\n${nothingAt(node.text, site.available, document.files, ".js")}`,
       }));
-      const found = [
-        ...service.getSyntacticDiagnostics(name),
-        ...service.getSemanticDiagnostics(name),
-      ]
+      const wrong = wrongIn(name);
+      const found = [...wrong, ...misspelt(name, wrong)]
         .filter((d) => d.start !== undefined)
         .map((d) => {
           const start = d.start ?? 0;
@@ -226,7 +260,7 @@ function start(libs: Record<string, string>, site: SiteTypes): Server {
               start: positionAt(document.text, start),
               end: positionAt(document.text, start + (d.length ?? 0)),
             },
-            severity: SEVERITY[d.category],
+            severity: d.code === ALWAYS_FALSE ? (2 as const) : SEVERITY[d.category],
             source: "ts",
             code: d.code,
             message: ts.flattenDiagnosticMessageText(d.messageText, "\n"),
@@ -234,7 +268,8 @@ function start(libs: Record<string, string>, site: SiteTypes): Server {
         });
       const inFiles = [...(beside.get(name) ?? [])].flatMap(([path, file]) => {
         if (!SCRIPT.test(file)) return [];
-        const wrong = service.getSyntacticDiagnostics(path).map((d) => ({
+        const stops = wrongIn(path).filter(({ code }) => code !== ALWAYS_FALSE);
+        const wrong = stops.map((d) => ({
           line:
             d.start === undefined
               ? undefined
@@ -309,6 +344,7 @@ function start(libs: Record<string, string>, site: SiteTypes): Server {
     requests: requests({
       ts,
       service,
+      typed,
       sync,
       library: (name) => (documents.has(name) ? undefined : read(name)),
     }),

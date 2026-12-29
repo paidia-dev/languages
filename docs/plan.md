@@ -808,7 +808,7 @@ JavaScript keeps TypeScript 6.0.3.
   `ESNext` modules, `moduleDetection: force` (each document a module: top-level `await`, no
   shared scope), no DOM: the run's environment (`environment.ts`, console, timers, workers)
   is a file of the program. The `js` output and the run take `transpileModule`'s JavaScript.
-- **Two builds.** JavaScript needs TypeScript only for its syntax errors and its language
+- **Two builds.** JavaScript needs TypeScript only for its errors and its language
   service, which TypeScript 6's JavaScript does in 1.2 MB, against 10 MB for `tsc.wasm`; it
   keeps 6.0.3, the last release written in JavaScript. The packages shared one build; now
   each module builds its own (`modules/languages/javascript.nix`, `typescript.nix`), and the
@@ -7051,3 +7051,15 @@ The reader types `\to` and gets `→`: the framework's `editor.abbreviations` (D
   `A/∀ x, B`. coq-lsp's own symbols stay, which come only where the reader chooses one.
 - **BQN waits for the framework's next version.** One of its keys is the space, which is no name in this one. So
   L41's completion stays until then.
+
+### L118. The editor and the run say what they know (2026-12-29)
+
+A program that cannot start is marked before it runs, and a message says what helps.
+
+- **JavaScript: TypeScript without `checkJs`.** Set to `false`, it hides what no program starts with: a second
+  `let a`, `await` in a function that is not `async`, `break` to no label. Left unset, TypeScript tells these and
+  checks no types.
+- **JavaScript: misspelt names are hints.** Plain JavaScript gets such a hint of its own from TypeScript, but not for a
+  name that a library declares: `words.lenght` stayed silent. So a second service checks the types of the same files, and
+  only its "Did you mean …?" is told. `checkJs: true` for one service would take away the words of the text that
+  completion offers where a value has no type.

@@ -244,8 +244,9 @@ class library is TeaVM's, with OpenJDK's collections: most of `java.lang`, `java
 The browser's own engine runs the program as a module, with workers of its own whose console is in the
 output. An error shows its calls, properties and causes as Node.js prints them, and is marked at its line.
 
-- **Editor:** TypeScript's language service: syntax errors, hover, completion, definitions, references,
-  rename, signature help, inlay hints and formatting.
+- **Editor:** TypeScript's language service: the errors that keep a program from starting, such as a second
+  `let a`; misspelt names, with a quick fix; hover, completion, definitions, references, rename, signature
+  help, inlay hints and formatting. It checks no types.
 - **Outputs:** Output.
 - **Input:** `prompt()`; arguments in `process.argv`.
 - **Files:** `import { greet } from "./greet.js"`; a `.json` file gives its value. Write the name out, also in

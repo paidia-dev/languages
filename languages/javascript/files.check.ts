@@ -1,6 +1,7 @@
 /**
  * Checks what a JavaScript or TypeScript program makes of the files beside it (docs/plan.md L91), at a
- * run, in a page's tests and in the editor. Run by the checks `javascript-files` and `typescript-files`:
+ * run, in a page's tests and in the editor, and what the editor marks in plain JavaScript (L118). Run by the
+ * checks `javascript-files` and `typescript-files`:
  *
  *   node languages/javascript/files.check.ts <package-dir> [.ts]
  */
@@ -182,6 +183,36 @@ if (typed)
       files: [{ name: "style.css", text: "body { color: red }\n" }],
       runs: /^error[\s\S]*\nstyle\.css is beside the code, but /,
       marks: /^at 1:8 .*\nstyle\.css is beside the code, but /,
+    },
+  );
+else
+  cases.push(
+    {
+      name: "errors that keep a program from starting, and a misspelt name",
+      code: `let a = [1];
+let a = 2;
+consle.log(a.lenght, a === {});
+const wait = () => { await a; };
+const o = { name: 1 };
+o.names = [o.names];
+for (;;) break out;
+`,
+      files: [],
+      runs: /^error/,
+      marks: `at 1:5 Cannot redeclare block-scoped variable 'a'.
+at 2:5 Cannot redeclare block-scoped variable 'a'.
+at 3:22 This condition will always return 'false' since JavaScript compares objects by reference, not value.
+at 4:22 'await' expressions are only allowed within async functions and at the top levels of modules.
+at 7:10 A 'break' statement can only jump to a label of an enclosing statement.
+at 3:1 Cannot find name 'consle'. Did you mean 'console'?
+at 3:14 Property 'lenght' does not exist on type 'number[]'. Did you mean 'length'?`,
+    },
+    {
+      name: "a file that does not start",
+      code: `import "./twice.js";\n`,
+      files: [{ name: "twice.js", text: "let a = 1;\nlet a = 2;\n" }],
+      runs: /^error/,
+      marks: /^at 1:8 twice\.js:1: Cannot redeclare block-scoped variable 'a'\./,
     },
   );
 

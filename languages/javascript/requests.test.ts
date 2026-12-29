@@ -22,8 +22,8 @@ function ask<M extends keyof Requests>(
     [LIBRARY, library],
     ...beside.map(({ name, text }) => [`/${name}`, text] as const),
   ]);
-  const service = ts.createLanguageService({
-    getCompilationSettings: () => ({ allowJs: true, noLib: true, types: [] }),
+  const host = (checkJs: boolean): ts.LanguageServiceHost => ({
+    getCompilationSettings: () => ({ allowJs: true, checkJs, noLib: true, types: [] }),
     getScriptFileNames: () => [...files.keys()],
     getScriptVersion: () => "1",
     getScriptSnapshot: (name) => {
@@ -37,7 +37,8 @@ function ask<M extends keyof Requests>(
   });
   const all = requests({
     ts,
-    service,
+    service: ts.createLanguageService(host(false)),
+    typed: ts.createLanguageService(host(true)),
     sync: () => "/main.js",
     library: (name) => (name === LIBRARY ? library : undefined),
   });
@@ -117,6 +118,25 @@ test("a call shows its signature, and the parameter that the cursor is at", () =
     signatures: [{ label, parameters: [{ label: [4, 17] }, { label: [19, 36] }] }],
   });
   expect(ask("textDocument/signatureHelp", "1|;")).toBeNull();
+});
+
+test("a diagnostic's quick fix is an edit of the document", () => {
+  const fixes = (code: number, range: object, text: string) => {
+    const context = { diagnostics: [{ code, range }] };
+    const found = ask("textDocument/codeAction", text, { range, context }) as {
+      title: string;
+      edit: { changes: Record<string, object[]> };
+    }[];
+    return found.map(({ title, edit }) => [title, edit.changes[URI]]);
+  };
+  const name = at(1, 0, 5);
+  expect(fixes(2552, name, "const count = 1;\ncuont|;")).toEqual([
+    ["Change spelling to 'count'", [{ range: name, newText: "count" }]],
+  ]);
+  expect(fixes(1308, at(0, 18, 25), "const f = () => { await 1|; }")).toEqual([
+    ["Add async modifier to containing function", [{ range: at(0, 10, 10), newText: "async " }]],
+  ]);
+  expect(fixes(2451, name, "let a = 1;\nlet a = 2|;")).toEqual([]);
 });
 
 test("formatting indents as the page asks", () => {

@@ -1,10 +1,10 @@
 /**
  * What the JavaScript editor asks TypeScript's language service beside diagnostics, hover and
  * completion: definitions (also in the files beside the code, and in the declaration files, whose text the page then asks for),
- * references, rename, signature help, inlay hints and formatting.
+ * references, rename, signature help, inlay hints, quick fixes and formatting.
  */
 import { offsetAt, positionAt } from "@paidia/protocol";
-import type { Requests, TextDocument } from "@paidia/worker";
+import type { Diagnostic, Requests, TextDocument } from "@paidia/worker";
 import type * as TS from "typescript";
 import { fileAt } from "../beside.ts";
 import { CONTENT, libraryPath, libraryUri } from "../library-text.ts";
@@ -31,6 +31,9 @@ const HINTS: TS.UserPreferences = {
 /** A renamed import or shorthand property keeps the name it has elsewhere: `{ a: b }`. */
 const RENAME: TS.UserPreferences = { providePrefixAndSuffixTextForRename: true };
 
+/** The fix that hides an error, with `// @ts-ignore`. */
+const SILENCE = "disableJsDiagnostics";
+
 /** Every file but the reader's documents is below it. */
 const ROOT = "file:///";
 
@@ -38,13 +41,15 @@ const ROOT = "file:///";
 export interface Service {
   readonly ts: typeof TS;
   readonly service: TS.LanguageService;
+  /** The same with the types checked, which knows a fix for more. */
+  readonly typed: TS.LanguageService;
   /** Makes the service see the document's current text; its file name. */
   sync(document: TextDocument): string;
   /** The text of a file that is no document of the reader's. */
   library(name: string): string | undefined;
 }
 
-export function requests({ ts, service, sync, library }: Service): Requests {
+export function requests({ ts, service, typed, sync, library }: Service): Requests {
   const rangeIn = (text: string, { start, length }: TS.TextSpan) => ({
     start: positionAt(text, start),
     end: positionAt(text, start + length),
@@ -157,6 +162,29 @@ export function requests({ ts, service, sync, library }: Service): Requests {
         paddingLeft: hint.whitespaceBefore === true,
         paddingRight: hint.whitespaceAfter === true,
       }));
+    },
+    "textDocument/codeAction": ({ context }, _, document) => {
+      const name = sync(document);
+      const layout = { ...ts.getDefaultFormatCodeSettings("\n"), indentSize: 2 };
+      const told: readonly Diagnostic[] = context.diagnostics;
+      return told.flatMap((diagnostic) => {
+        const { code, range } = diagnostic;
+        if (typeof code !== "number") return [];
+        const start = offsetAt(document.text, range.start);
+        const end = offsetAt(document.text, range.end);
+        const fixes = typed.getCodeFixesAtPosition(name, start, end, [code], layout, {});
+        return fixes.flatMap(({ fixName, description: title, changes }) => {
+          if (fixName === SILENCE || changes.some(({ fileName }) => fileName !== name)) return [];
+          const edits = changes.flatMap(({ textChanges }) =>
+            textChanges.map(({ span, newText }) => ({
+              range: rangeIn(document.text, span),
+              newText,
+            })),
+          );
+          const edit = { changes: { [document.uri]: edits } };
+          return [{ title, kind: "quickfix", diagnostics: [diagnostic], edit }];
+        });
+      });
     },
     "textDocument/formatting": ({ options }, _, document) =>
       service

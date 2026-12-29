@@ -28,7 +28,8 @@
 #                            (languages/javascript/tests.check.ts, L67)
 #   checks.javascript-files  the files beside the code in a run, a page's tests and the
 #                            editor: modules, JSON, `import(…)', an error in one, two
-#                            that import each other (languages/javascript/files.check.ts, L91)
+#                            that import each other; and what the editor marks in plain
+#                            JavaScript (languages/javascript/files.check.ts, L91, L118)
 #   checks.javascript-libraries
 #                            npm packages and a module of the site's own in a
 #                            run and in the editor; a package that needs
@@ -36,8 +37,8 @@
 #
 # Two workers (the framework's docs/protocol.md §3):
 #   lsp   TypeScript's language service (lib/typescript.js, loaded as a
-#         script) over an in-memory host, with `checkJs: false`: syntax
-#         errors, hover, completion, inlay hints.
+#         script) over an in-memory host: the errors that keep a program from
+#         starting, misspelt names with a fix, hover, completion, inlay hints.
 #   run   `transpileModule` for the syntax errors, then the program runs by
 #         importing a blob: URL, so the policy is `wasm`, not `eval`. Its
 #         console is the output; the workers it starts (classic, from blob:
@@ -47,7 +48,7 @@
 #
 # Pinned: typescript 6.0.3, the release tarball by the hash package-lock.json
 # records (the npm package `typescript`, which also gives the repository its
-# `tsc`). JavaScript needs TypeScript only for its syntax errors and its
+# `tsc`). JavaScript needs TypeScript only for its errors and its
 # language service, where 7 adds nothing for eight times the download. Apache-2.0,
 # with its third-party notices beside it. The grammar is Shiki's (MIT).
 #
@@ -131,7 +132,7 @@ let
           };
       source = {
         name = "JavaScript";
-        description = "JavaScript with TypeScript's language service: syntax errors, hover, completion, definitions, references, rename, signature help, inlay hints and formatting. The program runs in your browser, with workers of its own; prompt reads its input, and process.argv has its arguments. It imports the files beside the code, as `./greet.js`. A page to change (the DOM), the network and Node.js's modules do not exist there.";
+        description = "JavaScript with TypeScript's language service: errors that keep the program from starting, misspelt names with a quick fix, hover, completion, definitions, references, rename, signature help, inlay hints and formatting. The program runs in your browser, with workers of its own; prompt reads its input, and process.argv has its arguments. It imports the files beside the code, as `./greet.js`. A page to change (the DOM), the network and Node.js's modules do not exist there.";
         aliases = [ "js" ];
         extensions = [
           ".js"
