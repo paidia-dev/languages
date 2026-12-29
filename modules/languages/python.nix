@@ -32,6 +32,9 @@
 #   checks.python-modules     a run leaves the standard library's modules
 #                             loaded and forgets the program's own
 #                             (languages/python/modules.check.ts)
+#   checks.python-listings    the bytecode and the syntax tree, and the parts of
+#                             the program that they lead to
+#                             (languages/python/listings.check.ts, L119)
 #   checks.python-session     what the runs of one session share, what is kept
 #                             from the others, Stop, a time limit and a crash
 #                             in a session, 200 runs with level memory; what
@@ -242,9 +245,22 @@ let
   tests = import ./_tests.nix;
   files = import ./_files.nix;
 
+  # Neither runs the program.
+  listing = id: title: kind: {
+    inherit id title;
+    triggers = [ "change" ];
+    kinds = [
+      kind
+      "application/vnd.playground.diagnostics+json"
+    ];
+    timeoutMs = 20000;
+  };
+
   outputs = [
     runOutput
     (tests.output 20000)
+    (listing "bytecode" "Bytecode" "application/vnd.playground.code+json")
+    (listing "tree" "Syntax tree" "application/vnd.playground.tree+json")
   ];
 
   mkPackage =
@@ -719,6 +735,13 @@ in
           full = true;
           files = [ (root + "/modules.check.ts") ];
           script = "node languages/python/modules.check.ts ${python}";
+        };
+
+        python-listings = config.npmTask {
+          name = "python-listings";
+          full = true;
+          files = [ (root + "/listings.check.ts") ];
+          script = "node languages/python/listings.check.ts ${python}";
         };
 
         python-session = config.npmTask {

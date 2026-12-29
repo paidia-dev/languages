@@ -17,8 +17,8 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Effekt | D24, 0.89.0 L25, 0.90.0 L81 |
 | OxCaml | D25 |
 | Haskell | D26, local packages, a Compile output and the native GHC D58; Stop L63 |
-| JavaScript, TypeScript | D27 |
-| Python | D28, Pyodide's packages L28 |
+| JavaScript, TypeScript | D27, JavaScript's errors in the editor L118 |
+| Python | D28, Pyodide's packages L28, bytecode and syntax tree L119 |
 | Rocq | D29; 9.3 with MathComp, on a remote L46 |
 | Agda | D30, Agda 2.9.0 built from its release and staying between texts L27, answers from the last check L81 |
 | Abella, Elpi (after the split) | L56 |
@@ -7068,3 +7068,17 @@ A program that cannot start is marked before it runs, and a message says what he
   completion offers where a value has no type.
 - **Python: a name that a module has gets its import,** as a quick fix of ty's. ty's other fix, a comment that hides the
   error, is not offered, and neither is TypeScript's.
+
+### L119. Python shows its bytecode and its syntax tree (2026-12-29)
+
+Python has both in its standard library, so a reader sees what Python itself makes of the program.
+
+- **Bytecode is what `dis` prints,** of the program and then of each class and function in it. It is an item of code whose
+  instructions lead to the part of the program that they belong to, and not a table: its columns, labels and tables of
+  exceptions are those that a reader finds in books and at Python's prompt. Only the addresses of code objects are left out,
+  as they change with each run, and the lines are counted as in the editor.
+- **The syntax tree has the names of `ast`,** and what fits into a word is in the label: `BinOp Add`, `Name x`. A field is
+  named where a node has several.
+- **Neither runs the program,** so both follow the text as the reader types.
+- **`languages/python/listings.py` has a namespace of its own.** It uses functions of `runner.py`, and a name that both
+  have would break the next run.

@@ -300,7 +300,8 @@ a notebook a value that has HTML of its own (`_repr_html_`) is shown as that.
 - **Editor:** ty, Astral's type checker: errors, with the import that a name needs as a quick fix; hover,
   completion, definitions, references, rename, signature help and inlay hints, with the types of the packages
   that a site adds. Ruff formats.
-- **Outputs:** Output, with matplotlib's figures as images.
+- **Outputs:** Output, with matplotlib's figures as images; Bytecode, as `dis` prints it; Syntax tree, that of `ast`. In
+  the last two each part leads to its place in the program, and neither runs it.
 - **Input:** `input()`, `sys.stdin`; arguments in `sys.argv`. A program can also wait for a line from the
   reader, with [JSPI](#browsers-and-phones).
 - **Files:** `import greet` for `greet.py`, `import shapes.round` for `shapes/round.py`; `open("stock.csv")`

@@ -36,6 +36,8 @@
  *
  * `check` runs the page's tests after the program (`./checks.py`, docs/plan.md L67). What they and the
  * program print is not shown.
+ *
+ * `bytecode` and `tree` show the program without running it (`./listings.py`).
  */
 import type { Item } from "@paidia/protocol";
 import { type ProduceContext, serve, type Server } from "@paidia/worker";
@@ -44,7 +46,10 @@ import { Checks, skipped } from "../checks.ts";
 import { endedWith, ending } from "../ended.ts";
 import BACKEND from "./backend.py?raw";
 import CHECKS from "./checks.py?raw";
+import LISTINGS from "./listings.py?raw";
 import RUNNER from "./runner.py?raw";
+
+const DIAGNOSTICS = "application/vnd.playground.diagnostics+json";
 
 type Stream = "stdout" | "stderr";
 
@@ -144,8 +149,7 @@ function produced(answer: unknown) {
   const { diagnostics, ended, exit } = JSON.parse(String(answer)) as Answer;
   const items: Item[] = [];
   if (exit !== undefined) items.push(ending(`${endedWith(exit)}\n`));
-  if (diagnostics.length > 0)
-    items.push({ kind: "application/vnd.playground.diagnostics+json", data: diagnostics });
+  if (diagnostics.length > 0) items.push({ kind: DIAGNOSTICS, data: diagnostics });
   return { status: ended ? ("ok" as const) : ("error" as const), items };
 }
 
@@ -288,11 +292,29 @@ async function start(): Promise<Server> {
     };
   };
 
+  let listings: Pyodide["globals"] | undefined;
+  /** An output that shows the program without running it (`./listings.py`), as an item of `kind`. */
+  const shown =
+    (name: "listing" | "tree", kind: string, more: object = {}) =>
+    ({ document: { text, firstLine } }: ProduceContext) => {
+      if (!listings) {
+        listings = pyodide.runPython("globals().copy()", {
+          globals: pyodide.globals,
+        }) as Pyodide["globals"];
+        pyodide.runPython(LISTINGS, { globals: listings });
+      }
+      const show = listings.get(name) as (source: string, before: number) => string;
+      const data = JSON.parse(show(text, firstLine)) as Partial<Answer>;
+      return data.diagnostics
+        ? { status: "error" as const, items: [{ kind: DIAGNOSTICS, data: data.diagnostics }] }
+        : { status: "ok" as const, items: [{ kind, data: { ...more, ...data } }] };
+    };
+
   let knowsTests = false;
   return {
     name: "pyodide",
     version: pyodide.version,
-    sideBySide: ["run", "check"],
+    sideBySide: ["run", "check", "bytecode", "tree"],
     produce: {
       run: (ctx) => {
         const { text: source } = ctx.document;
@@ -346,6 +368,8 @@ async function start(): Promise<Server> {
         if (typeof answer === "string" || answer.status === "error") return answer;
         return { ...answer, status: checks.close("tests.py") };
       },
+      bytecode: shown("listing", "application/vnd.playground.code+json", { language: "text" }),
+      tree: shown("tree", "application/vnd.playground.tree+json"),
     },
     reset: (session) => forget(session),
     release: (_refs, sessions) => {
