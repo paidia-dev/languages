@@ -1,0 +1,151 @@
+A year has 8760 hours.Step	Line	Function	Instruction	Result
+1	21	@main	%hours = call i32 @times(i32 365, i32 24)	calls @times(i32 365, i32 24)
+2	8	@times	br label %loop	to %loop
+3	10	@times	%round = phi i32 [ 1, %start ], [ %next, %loop ]	i32 1
+4	11	@times	%sum = phi i32 [ 0, %start ], [ %more, %loop ]	i32 0
+5	12	@times	%more = add i32 %sum, %a	i32 365
+6	13	@times	%next = add i32 %round, 1	i32 2
+7	14	@times	%last = icmp eq i32 %round, %b	F
+8	15	@times	br i1 %last, label %end, label %loop	to %loop
+9	10	@times	%round = phi i32 [ 1, %start ], [ %next, %loop ]	i32 2
+10	11	@times	%sum = phi i32 [ 0, %start ], [ %more, %loop ]	i32 365
+11	12	@times	%more = add i32 %sum, %a	i32 730
+12	13	@times	%next = add i32 %round, 1	i32 3
+13	14	@times	%last = icmp eq i32 %round, %b	F
+14	15	@times	br i1 %last, label %end, label %loop	to %loop
+15	10	@times	%round = phi i32 [ 1, %start ], [ %next, %loop ]	i32 3
+16	11	@times	%sum = phi i32 [ 0, %start ], [ %more, %loop ]	i32 730
+17	12	@times	%more = add i32 %sum, %a	i32 1095
+18	13	@times	%next = add i32 %round, 1	i32 4
+19	14	@times	%last = icmp eq i32 %round, %b	F
+20	15	@times	br i1 %last, label %end, label %loop	to %loop
+21	10	@times	%round = phi i32 [ 1, %start ], [ %next, %loop ]	i32 4
+22	11	@times	%sum = phi i32 [ 0, %start ], [ %more, %loop ]	i32 1095
+23	12	@times	%more = add i32 %sum, %a	i32 1460
+24	13	@times	%next = add i32 %round, 1	i32 5
+25	14	@times	%last = icmp eq i32 %round, %b	F
+26	15	@times	br i1 %last, label %end, label %loop	to %loop
+27	10	@times	%round = phi i32 [ 1, %start ], [ %next, %loop ]	i32 5
+28	11	@times	%sum = phi i32 [ 0, %start ], [ %more, %loop ]	i32 1460
+29	12	@times	%more = add i32 %sum, %a	i32 1825
+30	13	@times	%next = add i32 %round, 1	i32 6
+31	14	@times	%last = icmp eq i32 %round, %b	F
+32	15	@times	br i1 %last, label %end, label %loop	to %loop
+33	10	@times	%round = phi i32 [ 1, %start ], [ %next, %loop ]	i32 6
+34	11	@times	%sum = phi i32 [ 0, %start ], [ %more, %loop ]	i32 1825
+35	12	@times	%more = add i32 %sum, %a	i32 2190
+36	13	@times	%next = add i32 %round, 1	i32 7
+37	14	@times	%last = icmp eq i32 %round, %b	F
+38	15	@times	br i1 %last, label %end, label %loop	to %loop
+39	10	@times	%round = phi i32 [ 1, %start ], [ %next, %loop ]	i32 7
+40	11	@times	%sum = phi i32 [ 0, %start ], [ %more, %loop ]	i32 2190
+41	12	@times	%more = add i32 %sum, %a	i32 2555
+42	13	@times	%next = add i32 %round, 1	i32 8
+43	14	@times	%last = icmp eq i32 %round, %b	F
+44	15	@times	br i1 %last, label %end, label %loop	to %loop
+45	10	@times	%round = phi i32 [ 1, %start ], [ %next, %loop ]	i32 8
+46	11	@times	%sum = phi i32 [ 0, %start ], [ %more, %loop ]	i32 2555
+47	12	@times	%more = add i32 %sum, %a	i32 2920
+48	13	@times	%next = add i32 %round, 1	i32 9
+49	14	@times	%last = icmp eq i32 %round, %b	F
+50	15	@times	br i1 %last, label %end, label %loop	to %loop
+51	10	@times	%round = phi i32 [ 1, %start ], [ %next, %loop ]	i32 9
+52	11	@times	%sum = phi i32 [ 0, %start ], [ %more, %loop ]	i32 2920
+53	12	@times	%more = add i32 %sum, %a	i32 3285
+54	13	@times	%next = add i32 %round, 1	i32 10
+55	14	@times	%last = icmp eq i32 %round, %b	F
+56	15	@times	br i1 %last, label %end, label %loop	to %loop
+57	10	@times	%round = phi i32 [ 1, %start ], [ %next, %loop ]	i32 10
+58	11	@times	%sum = phi i32 [ 0, %start ], [ %more, %loop ]	i32 3285
+59	12	@times	%more = add i32 %sum, %a	i32 3650
+60	13	@times	%next = add i32 %round, 1	i32 11
+61	14	@times	%last = icmp eq i32 %round, %b	F
+62	15	@times	br i1 %last, label %end, label %loop	to %loop
+63	10	@times	%round = phi i32 [ 1, %start ], [ %next, %loop ]	i32 11
+64	11	@times	%sum = phi i32 [ 0, %start ], [ %more, %loop ]	i32 3650
+65	12	@times	%more = add i32 %sum, %a	i32 4015
+66	13	@times	%next = add i32 %round, 1	i32 12
+67	14	@times	%last = icmp eq i32 %round, %b	F
+68	15	@times	br i1 %last, label %end, label %loop	to %loop
+69	10	@times	%round = phi i32 [ 1, %start ], [ %next, %loop ]	i32 12
+70	11	@times	%sum = phi i32 [ 0, %start ], [ %more, %loop ]	i32 4015
+71	12	@times	%more = add i32 %sum, %a	i32 4380
+72	13	@times	%next = add i32 %round, 1	i32 13
+73	14	@times	%last = icmp eq i32 %round, %b	F
+74	15	@times	br i1 %last, label %end, label %loop	to %loop
+75	10	@times	%round = phi i32 [ 1, %start ], [ %next, %loop ]	i32 13
+76	11	@times	%sum = phi i32 [ 0, %start ], [ %more, %loop ]	i32 4380
+77	12	@times	%more = add i32 %sum, %a	i32 4745
+78	13	@times	%next = add i32 %round, 1	i32 14
+79	14	@times	%last = icmp eq i32 %round, %b	F
+80	15	@times	br i1 %last, label %end, label %loop	to %loop
+81	10	@times	%round = phi i32 [ 1, %start ], [ %next, %loop ]	i32 14
+82	11	@times	%sum = phi i32 [ 0, %start ], [ %more, %loop ]	i32 4745
+83	12	@times	%more = add i32 %sum, %a	i32 5110
+84	13	@times	%next = add i32 %round, 1	i32 15
+85	14	@times	%last = icmp eq i32 %round, %b	F
+86	15	@times	br i1 %last, label %end, label %loop	to %loop
+87	10	@times	%round = phi i32 [ 1, %start ], [ %next, %loop ]	i32 15
+88	11	@times	%sum = phi i32 [ 0, %start ], [ %more, %loop ]	i32 5110
+89	12	@times	%more = add i32 %sum, %a	i32 5475
+90	13	@times	%next = add i32 %round, 1	i32 16
+91	14	@times	%last = icmp eq i32 %round, %b	F
+92	15	@times	br i1 %last, label %end, label %loop	to %loop
+93	10	@times	%round = phi i32 [ 1, %start ], [ %next, %loop ]	i32 16
+94	11	@times	%sum = phi i32 [ 0, %start ], [ %more, %loop ]	i32 5475
+95	12	@times	%more = add i32 %sum, %a	i32 5840
+96	13	@times	%next = add i32 %round, 1	i32 17
+97	14	@times	%last = icmp eq i32 %round, %b	F
+98	15	@times	br i1 %last, label %end, label %loop	to %loop
+99	10	@times	%round = phi i32 [ 1, %start ], [ %next, %loop ]	i32 17
+100	11	@times	%sum = phi i32 [ 0, %start ], [ %more, %loop ]	i32 5840
+101	12	@times	%more = add i32 %sum, %a	i32 6205
+102	13	@times	%next = add i32 %round, 1	i32 18
+103	14	@times	%last = icmp eq i32 %round, %b	F
+104	15	@times	br i1 %last, label %end, label %loop	to %loop
+105	10	@times	%round = phi i32 [ 1, %start ], [ %next, %loop ]	i32 18
+106	11	@times	%sum = phi i32 [ 0, %start ], [ %more, %loop ]	i32 6205
+107	12	@times	%more = add i32 %sum, %a	i32 6570
+108	13	@times	%next = add i32 %round, 1	i32 19
+109	14	@times	%last = icmp eq i32 %round, %b	F
+110	15	@times	br i1 %last, label %end, label %loop	to %loop
+111	10	@times	%round = phi i32 [ 1, %start ], [ %next, %loop ]	i32 19
+112	11	@times	%sum = phi i32 [ 0, %start ], [ %more, %loop ]	i32 6570
+113	12	@times	%more = add i32 %sum, %a	i32 6935
+114	13	@times	%next = add i32 %round, 1	i32 20
+115	14	@times	%last = icmp eq i32 %round, %b	F
+116	15	@times	br i1 %last, label %end, label %loop	to %loop
+117	10	@times	%round = phi i32 [ 1, %start ], [ %next, %loop ]	i32 20
+118	11	@times	%sum = phi i32 [ 0, %start ], [ %more, %loop ]	i32 6935
+119	12	@times	%more = add i32 %sum, %a	i32 7300
+120	13	@times	%next = add i32 %round, 1	i32 21
+121	14	@times	%last = icmp eq i32 %round, %b	F
+122	15	@times	br i1 %last, label %end, label %loop	to %loop
+123	10	@times	%round = phi i32 [ 1, %start ], [ %next, %loop ]	i32 21
+124	11	@times	%sum = phi i32 [ 0, %start ], [ %more, %loop ]	i32 7300
+125	12	@times	%more = add i32 %sum, %a	i32 7665
+126	13	@times	%next = add i32 %round, 1	i32 22
+127	14	@times	%last = icmp eq i32 %round, %b	F
+128	15	@times	br i1 %last, label %end, label %loop	to %loop
+129	10	@times	%round = phi i32 [ 1, %start ], [ %next, %loop ]	i32 22
+130	11	@times	%sum = phi i32 [ 0, %start ], [ %more, %loop ]	i32 7665
+131	12	@times	%more = add i32 %sum, %a	i32 8030
+132	13	@times	%next = add i32 %round, 1	i32 23
+133	14	@times	%last = icmp eq i32 %round, %b	F
+134	15	@times	br i1 %last, label %end, label %loop	to %loop
+135	10	@times	%round = phi i32 [ 1, %start ], [ %next, %loop ]	i32 23
+136	11	@times	%sum = phi i32 [ 0, %start ], [ %more, %loop ]	i32 8030
+137	12	@times	%more = add i32 %sum, %a	i32 8395
+138	13	@times	%next = add i32 %round, 1	i32 24
+139	14	@times	%last = icmp eq i32 %round, %b	F
+140	15	@times	br i1 %last, label %end, label %loop	to %loop
+141	10	@times	%round = phi i32 [ 1, %start ], [ %next, %loop ]	i32 24
+142	11	@times	%sum = phi i32 [ 0, %start ], [ %more, %loop ]	i32 8395
+143	12	@times	%more = add i32 %sum, %a	i32 8760
+144	13	@times	%next = add i32 %round, 1	i32 25
+145	14	@times	%last = icmp eq i32 %round, %b	T
+146	15	@times	br i1 %last, label %end, label %loop	to %end
+147	17	@times	ret i32 %more	
+148	21	@main	%hours = call i32 @times(i32 365, i32 24)	i32 8760
+149	22	@main	call i32 (ptr, ...) @printf(ptr @text, i32 %hours)	i32 22
+150	23	@main	ret i32 0	

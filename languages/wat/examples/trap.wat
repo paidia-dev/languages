@@ -1,14 +1,17 @@
-;; A division by zero stops the module: a trap, at its instruction.
+;; How fast did you walk? After no time at all, nobody can say.
 (module
   (import "console" "log" (func $log (param i32 f32)))
 
-  ;; What each of some people gets, and the share of the whole.
-  (func $divide (param $total i32) (param $people i32)
+  ;; Kilometres an hour, as a whole number and with a fraction.
+  (func $speed (param $km i32) (param $hours i32)
     (call $log
-      (i32.div_s (local.get $total) (local.get $people))
-      (f32.div (f32.const 1) (f32.convert_i32_s (local.get $people)))))
+      (i32.div_s (local.get $km) (local.get $hours))
+      (f32.div
+        (f32.convert_i32_s (local.get $km))
+        (f32.convert_i32_s (local.get $hours)))))
 
   (func (export "main")
-    (call $divide (i32.const 12) (i32.const 3))
-    ;; Floating point divides by zero (1 / 0 is infinity); integers do not.
-    (call $divide (i32.const 12) (i32.const 0))))
+    (call $speed (i32.const 13) (i32.const 2))
+    ;; With a fraction 13 / 0 is infinite. A whole number has no such
+    ;; value: the division stops the module, which is called a trap.
+    (call $speed (i32.const 13) (i32.const 0))))

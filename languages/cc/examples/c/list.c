@@ -1,47 +1,29 @@
+// A message from Mars goes from station to station.
 #include <stdio.h>
-#include <stdlib.h>
 
-struct node {
-  int value;
-  struct node *next;
+struct station {
+  const char *name;
+  struct station *next; // All that a station knows of the way
 };
 
-/* Puts a value in front of a list and gives the new list. */
-struct node *push(struct node *list, int value) {
-  struct node *node = malloc(sizeof *node);
-  if (!node)
-    abort();
-  *node = (struct node){.value = value, .next = list};
-  return node;
+// Puts in a station after another: two pointers change, nothing moves.
+void insert(struct station *before, struct station *extra) {
+  extra->next = before->next;
+  before->next = extra;
 }
 
-struct node *reverse(struct node *list) {
-  struct node *reversed = nullptr;
-  while (list) {
-    struct node *next = list->next;
-    list->next = reversed;
-    reversed = list;
-    list = next;
-  }
-  return reversed;
-}
-
-void show(const struct node *list) {
-  for (; list; list = list->next)
-    printf("%d -> ", list->value);
-  puts("end");
+void show(const struct station *station) {
+  for (; station; station = station->next)
+    printf("%s%s", station->name, station->next ? " → " : "\n");
 }
 
 int main(void) {
-  struct node *list = nullptr;
-  for (int i = 1; i <= 4; i++)
-    list = push(list, i * i);
-  show(list);
-  list = reverse(list);
-  show(list);
-  while (list) {
-    struct node *next = list->next;
-    free(list);
-    list = next;
-  }
+  struct station earth = {"Earth", nullptr};
+  struct station orbiter = {"Orbiter", &earth};
+  struct station rover = {"Rover", &orbiter};
+  show(&rover);
+
+  struct station relay = {"Relay", nullptr};
+  insert(&orbiter, &relay);
+  show(&rover);
 }

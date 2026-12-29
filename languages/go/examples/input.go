@@ -1,21 +1,29 @@
+// How far away is the storm? Count the seconds from each flash to its
+// thunder. With no input given, the program asks as it reads.
 package main
 
-import (
-	"bufio"
-	"fmt"
-	"os"
-	"strings"
-)
+import "fmt"
 
-// Standard input and the arguments are the fields below the code; with no input given, the program
-// asks for each line as it reads it.
+const speedOfSound = 0.343 // kilometres a second
+
 func main() {
-	fmt.Print("What is your name? ")
-	name, _ := bufio.NewReader(os.Stdin).ReadString('\n')
-	name = strings.TrimSpace(name)
-	if name == "" {
-		name = "world"
+	fmt.Println("Seconds until the thunder?")
+	last := 0.0
+	for {
+		var seconds float64
+		if _, err := fmt.Scanln(&seconds); err != nil {
+			break // no number any more
+		}
+		distance := seconds * speedOfSound
+		fmt.Printf("%.1f km away", distance)
+		switch {
+		case last == 0:
+		case distance < last:
+			fmt.Print(", and nearer")
+		case distance > last:
+			fmt.Print(", and farther")
+		}
+		fmt.Println()
+		last = distance
 	}
-	fmt.Printf("\nHello, %s!\n", name)
-	fmt.Println("Arguments:", os.Args[1:])
 }

@@ -94,24 +94,28 @@ let
 
   examples = [
     {
-      name = "Shapes";
-      file = "shapes";
+      name = "Heat spreads through a metal plate";
+      file = "heat";
     }
     {
-      name = "Whole arrays";
-      file = "arrays";
+      name = "A wave on a plucked string";
+      file = "string";
     }
     {
-      name = "The sieve of Eratosthenes";
-      file = "primes";
+      name = "How fast a mouse falls, and you";
+      file = "falling";
     }
     {
-      name = "Input and arguments";
+      name = "A matrix tells next week's weather";
+      file = "weather";
+    }
+    {
+      name = "Input: a pendulum knows its planet";
       file = "input";
       stdin = "examples/input.stdin";
     }
     {
-      name = "Out of bounds";
+      name = "Out of bounds: the day after the last";
       file = "bounds";
       status = "error";
     }

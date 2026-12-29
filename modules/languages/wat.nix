@@ -171,26 +171,26 @@ let
         )
         [
           {
-            name = "Hello, world";
-            file = "hello";
+            name = "A maze from coin tosses";
+            file = "maze";
             outputs = [ "binary" ];
           }
           {
-            name = "Factorial, folded and flat";
+            name = "How far a car brakes, folded and flat";
             file = "input";
             argv = [
-              "recursive"
-              "5"
+              "folded"
+              "50"
             ];
             outputs = [ "run" ];
           }
           {
-            name = "Structs and a tail call";
+            name = "Structs and a tail call: a train";
             file = "structs";
             outputs = [ "run" ];
           }
           {
-            name = "A trap";
+            name = "A trap: a walk in no time";
             file = "trap";
             status = "error";
           }

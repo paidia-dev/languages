@@ -1,21 +1,19 @@
-# The sum of a table of numbers.
+# How often does a church clock strike in a day? Once at one o'clock,
+# twice at two, up to twelve, and all of it twice.
         .data
-table:  .word 3, 1, 4, 1
-total:  .word 0
+strikes: .word 0
 
         .text
         .globl main
-main:   la $s0, table
-        li $s1, 4               # how many are left
-        li $s2, 0
-next:   lw $t0, 0($s0)
-        addu $s2, $s2, $t0
-        addiu $s0, $s0, 4
-        addiu $s1, $s1, -1
-        bnez $s1, next
+main:   li $t0, 12              # the hour
+        li $s0, 0
+hour:   addu $s0, $s0, $t0
+        addiu $t0, $t0, -1
+        bnez $t0, hour
+        sll $s0, $s0, 1         # the day has two halves
 
-        sw $s2, total
-        move $a0, $s2
+        sw $s0, strikes
+        move $a0, $s0
         li $v0, 1               # PrintInt
         syscall
         li $v0, 10              # Exit

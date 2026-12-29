@@ -1,14 +1,12 @@
-# With delay slots, as in a processor: the instruction after a branch runs before it is taken.
+# With delay slots, as in a processor: the instruction behind a branch
+# runs before the jump. So this counts down in the slot, to 0.
         .set noreorder
         .text
         .globl main
-main:   li $t0, 5
-        li $a0, 0
-loop:   addiu $t0, $t0, -1
-        bnez $t0, loop
-        addiu $a0, $a0, 1       # in the slot, so it runs each time, the last one too
-
+main:   li $a0, 3
         li $v0, 1               # PrintInt
-        syscall
+loop:   syscall
+        bgtz $a0, loop
+        addiu $a0, $a0, -1      # in the slot, so it runs each time
         li $v0, 10              # Exit
         syscall

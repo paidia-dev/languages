@@ -1,15 +1,18 @@
-Type some lines, then end the input.
-ADA
-GRACE
+cn y rd ths wtht vwls?
+yr ys knw th wrds
 Register	Hexadecimal	Signed
 x0	0x0	0
-x1	0x9d	157
+x1	0x74	116
 x2	0x100	256
-x3	0x6	6
-x4	0xa	10
-x5	0xffffffa9	4294967209
+x3	0x8d	141
+x4	0x86	134
+x5	0x104111	1065233
+x6	0xa	10
+x7	0xffffffa9	4294967209
 x8	0x5d	93
 N	Z	C	V	pc	Instructions
-0	1	1	0	0x74	123
+0	1	1	0	0x6c	531
 Address	Label	Hexadecimal	Value
-0x9d	line	47 52 41 43 45 0a	"GRACE\n"
+0x74	line	79 72 20 79 73 20 6b 6e 77 20 74 68 20 77 72 64	"yr ys knw th wrd"
+0x84	line+16	73 0a 20 77 6f 72 64 73 0a 20 76 6f 77 65 6c 73	"s\n words\n vowels"
+0x94	line+32	3f 0a	"?\n"

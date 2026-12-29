@@ -1,4 +1,3 @@
-ok the sum is in $s2
-ok total = 9
-ok the table is as it was
-ok output = "9"
+ok the sum is in $s0
+ok strikes = 156
+ok output = "156"

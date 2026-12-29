@@ -1,0 +1,16 @@
+LANX NOW
+L?ND NOW
+LAND %OW
+LAND NOW
+Register	Hexadecimal	Signed
+rax	0x3c	60
+rcx	0x401043	4198467
+rdx	0x24	36
+rbx	0x574f4e20444e3f4c	6291333104951770956
+rsi	0x402000	4202496
+rdi	0x0	0
+r11	0x202	514
+CF	PF	AF	ZF	SF	OF	DF	rip	Instructions
+0	1	0	1	0	0	0	0x40104a	17
+Address	Label	Hexadecimal	Value
+0x40201b	whole	0x574f4e20444e414c	6291333104951771468

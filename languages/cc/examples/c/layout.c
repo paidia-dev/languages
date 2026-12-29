@@ -1,32 +1,24 @@
-#include <stddef.h>
+// A buoy reports the sea. The order of its numbers decides how many
+// bytes are empty, because a double starts at a multiple of 8.
+// "Memory layout" draws both structs.
 #include <stdint.h>
 #include <stdio.h>
 
-/* A number stands at a multiple of its size, so the order of the members
-   decides how many bytes hold nothing. "Memory layout" draws them. */
-struct wasteful {
-  char kind;
-  double time;
-  char level;
-  int32_t length;
+struct careless {
+  char state;
+  double depth;
+  char battery;
+  int32_t wave;
 };
 
-struct compact {
-  double time;
-  int32_t length;
-  char kind;
-  char level;
-};
-
-/* Members that share one byte. */
-struct permissions {
-  uint8_t read : 1, write : 1, execute : 1;
+struct careful {
+  double depth;
+  int32_t wave;
+  char state, battery;
 };
 
 int main(void) {
-  printf("wasteful: %zu bytes, time at %zu\n", sizeof(struct wasteful),
-         offsetof(struct wasteful, time));
-  printf("compact: %zu bytes, time at %zu\n", sizeof(struct compact),
-         offsetof(struct compact, time));
-  printf("permissions: %zu byte\n", sizeof(struct permissions));
+  // A million of n bytes are n MB.
+  printf("A million careless reports: %zu MB\n", sizeof(struct careless));
+  printf("A million careful reports:  %zu MB\n", sizeof(struct careful));
 }

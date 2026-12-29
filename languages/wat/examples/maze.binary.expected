@@ -1,0 +1,90 @@
+000000  00 61 73 6d              ;; "\0asm", the magic number
+000004  01 00 00 00              ;; version 1
+000008  01 0d                    ;; type section, 13 bytes
+00000a  03                       ;; 3 types
+00000b  60 02 7f 7f 00           (type (;0;) (func (param i32 i32)))
+000010  60 00 01 7f              (type (;1;) (func (result i32)))
+000014  60 00 00                 (type (;2;) (func))
+000017  02 11                    ;; import section, 17 bytes
+000019  01                       ;; 1 import
+00001a  07 63 6f 6e 73 6f 6c 65  (import "console" "write" (func $write (;0;) (type 0) (param i32 i32)))
+000022  05 77 72 69 74 65 00 00
+00002a  03 03                    ;; function section, 3 bytes
+00002c  02                       ;; 2 functions
+00002d  01                       ;; function $toss has type 1
+00002e  02                       ;; function 2 has type 2
+00002f  05 03                    ;; memory section, 3 bytes
+000031  01                       ;; 1 memory
+000032  00 01                    (memory (;0;) 1)
+000034  06 07                    ;; global section, 7 bytes
+000036  01                       ;; 1 global
+000037  7f 01 41 eb 0f 0b        (global $seed (;0;) (mut i32) i32.const 2027)
+00003d  07 11                    ;; export section, 17 bytes
+00003f  02                       ;; 2 exports
+000040  06 6d 65 6d 6f 72 79 02  (export "memory" (memory 0))
+000048  00
+000049  04 6d 61 69 6e 00 02     (export "main" (func 2))
+000050  0a 60                    ;; code section, 96 bytes
+000052  02                       ;; 2 bodies
+000053  17                       ;; function $toss, 23 bytes
+000054  00                       ;; no locals
+000055  41 b9 e0 00              i32.const 12345
+000059  23 00                    global.get $seed
+00005b  41 ed 9c 99 8e 04        i32.const 1103515245
+000061  6c                       i32.mul
+000062  6a                       i32.add
+000063  24 00                    global.set $seed
+000065  23 00                    global.get $seed
+000067  41 1f                    i32.const 31
+000069  76                       i32.shr_u
+00006a  0b                       end
+00006b  46                       ;; function 2, 70 bytes
+00006c  01 02 7f                 ;; locals: 2 i32
+00006f  03 40                    loop $rows
+000071  41 00                    i32.const 0
+000073  21 01                    local.set $at
+000075  03 40                    loop $signs
+000077  20 01                    local.get $at
+000079  41 e2 ab 02              i32.const 38370
+00007d  3b 01 00                 i32.store16
+000080  20 01                    local.get $at
+000082  41 b1 01                 i32.const 177
+000085  10 01                    call $toss
+000087  6a                       i32.add
+000088  3a 00 02                 i32.store8 offset=2
+00008b  20 01                    local.get $at
+00008d  41 03                    i32.const 3
+00008f  6a                       i32.add
+000090  21 01                    local.set $at
+000092  20 01                    local.get $at
+000094  41 e6 00                 i32.const 102
+000097  49                       i32.lt_u
+000098  0d 00                    br_if $signs
+00009a  0b                       end
+00009b  41 00                    i32.const 0
+00009d  41 e7 00                 i32.const 103
+0000a0  10 00                    call $write
+0000a2  20 00                    local.get $row
+0000a4  41 01                    i32.const 1
+0000a6  6a                       i32.add
+0000a7  21 00                    local.set $row
+0000a9  20 00                    local.get $row
+0000ab  41 0e                    i32.const 14
+0000ad  49                       i32.lt_u
+0000ae  0d 00                    br_if $rows
+0000b0  0b                       end
+0000b1  0b                       end
+0000b2  0b 08                    ;; data section, 8 bytes
+0000b4  01                       ;; 1 data segment
+0000b5  00 41 e6 00 0b 01 0a     (data (;0;) (i32.const 102) "\0a")
+0000bc  00 3e                    ;; custom section, 62 bytes
+0000be  04 6e 61 6d 65           ;; "name"
+0000c3  01 0e 02 00 05 77 72 69  ;; function names
+0000cb  74 65 01 04 74 6f 73 73
+0000d3  02 0c 01 02 02 00 03 72  ;; local names
+0000db  6f 77 01 02 61 74
+0000e1  03 10 01 02 02 00 04 72  ;; label names
+0000e9  6f 77 73 01 05 73 69 67
+0000f1  6e 73
+0000f3  07 07 01 00 04 73 65 65  ;; global names
+0000fb  64

@@ -1,8 +1,15 @@
-Nobody will ever send an answer.
+Right robot: After you!
+Left robot: After you!
 fatal error: all goroutines are asleep - deadlock!
 
 goroutine 1 [chan receive]:
 main.main()
-	./main.go:8 +0x8
+	./main.go:14 +0xd
+
+goroutine 7 [chan receive]:
+main.main.func1()
+	./main.go:10 +0x7
+created by main.main in goroutine 1
+	./main.go:8 +0x7
 exit status 2
-8:2 error: fatal error: all goroutines are asleep - deadlock!
+14:2 error: fatal error: all goroutines are asleep - deadlock!

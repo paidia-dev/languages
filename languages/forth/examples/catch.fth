@@ -1,14 +1,12 @@
-\ THROW leaves a word with a number, CATCH takes it: 0 if there was none.
-: SHARE ( total people -- each )
-  DUP 0= IF -10 THROW THEN / ;
+\ The arm of a robot is 90 cm long. THROW leaves all words with a
+\ number, up to the CATCH around them, which says 0 if all went well.
+: REACH ( cm -- )
+  DUP 90 > IF 1 THROW THEN
+  ." Got it at " . ." cm" CR ;
 
-: REPORT ( total people -- )
-  ['] SHARE CATCH
-  CASE
-    0   OF ." Each gets " . ENDOF
-    -10 OF 2DROP ." Nobody to share with" ENDOF
-    ." Something else went wrong: " DUP .
-  ENDCASE CR ;
+: GRAB ( cm -- )
+  ['] REACH CATCH IF DROP ." That is too far away" CR THEN ;
 
-12 4 REPORT
-12 0 REPORT
+35 GRAB
+120 GRAB
+70 GRAB

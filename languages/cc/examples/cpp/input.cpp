@@ -1,14 +1,15 @@
+// A fax does not send each dot. It sends how many alike follow each
+// other. Type a line of dots and Xs, and count what that saves.
+#include <functional>
 #include <iostream>
-#include <map>
+#include <print>
+#include <ranges>
 #include <string>
 
-// Counts the words of the standard input, or greets if there are none.
-int main(int argc, char *argv[]) {
-  std::map<std::string, int> words;
-  for (std::string word; std::cin >> word;)
-    ++words[word];
-  for (const auto &[word, count] : words)
-    std::cout << count << ' ' << word << '\n';
-  if (words.empty())
-    std::cout << "Hello, " << (argc > 1 ? argv[1] : "world") << "!\n";
+int main() {
+  for (std::string line; std::getline(std::cin, line);) {
+    for (auto run : line | std::views::chunk_by(std::ranges::equal_to{}))
+      std::print("{}{} ", run.size(), run.front());
+    std::println();
+  }
 }

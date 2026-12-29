@@ -1,12 +1,12 @@
-30 spent, 70 left
-50 spent, 20 left
-error: InsufficientFunds
-main.zig:7:39: in main.Account.withdraw
-    if (amount > account.balance) return error.InsufficientFunds;
-                                  ^
-main.zig:14:9: in main.spend
-    try account.withdraw(amount);
+300 kg burnt, 600 kg left
+450 kg burnt, 150 kg left
+error: OutOfFuel
+main.zig:9:38: in main.Lander.burn
+    if (kilograms > lander.fuel) return error.OutOfFuel;
+                                 ^
+main.zig:16:9: in main.land
+    try lander.burn(kilograms);
     ^
-main.zig:22:5: in main.main
-    try spend(&account, &.{ 30, 50, 40 });
+main.zig:23:5: in main.main
+    try land(&lander, &.{ 300, 450, 200 });
     ^

@@ -1,0 +1,20 @@
+200
+140
+98
+69
+48
+34
+24
+16
+12
+Register	Hexadecimal	Signed
+t0 (x5)	0x00000000	0
+a0 (x10)	0x0000000a	10
+a7 (x17)	0x0000000a	10
+Register	Hexadecimal	Value	Precision
+fs0 (f8)	0x4020243598684131	8.070721399999998	double
+fs1 (f9)	0x3fe6666666666666	0.7	double
+fs2 (f18)	0x4024000000000000	10	double
+pc	Instructions
+0x00400044	89
+The program wrote nothing to the memory.

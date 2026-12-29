@@ -1,52 +1,46 @@
-; Greets the name in the first line of the input, or its first argument.
+; What does a program get when you type a letter? One byte, as a
+; number. And for an é, or an emoji? Type a line.
         default rel
         global  _start
 
         section .text
-_start: mov     r12, [rsp + 16]     ; the first argument, or 0
-        mov     r13d, 0             ; its length
-        test    r12, r12
-        jz      .read
-.count: cmp     byte [r12 + r13], 0
-        je      .greet
-        inc     r13
-        jmp     .count
-
-.read:  xor     eax, eax            ; call 0 is read
+_start: xor     eax, eax            ; call 0 is read
         xor     edi, edi            ; from standard input
         lea     rsi, [line]
-        mov     edx, 256
+        mov     edx, 64
         syscall
-        lea     r12, [line]
-        lea     r13, [rax - 1]      ; without the new line
-        cmp     rax, 1
-        jg      .greet
-        lea     r12, [world]        ; nothing came
-        mov     r13d, 5
 
-.greet: lea     rsi, [hello]
-        mov     edx, 7
-        call    write
-        mov     rsi, r12
-        mov     rdx, r13
-        call    write
-        lea     rsi, [mark]
-        mov     edx, 2
-        call    write
-        mov     eax, 60
+        lea     r8, [digits]
+        lea     rdi, [text]         ; where the next digit goes
+        lea     rdx, [rsi + rax]    ; the end of the line
+        jmp     .test
+.next:  movzx   eax, byte [rsi]
+        inc     rsi
+        mov     ebx, eax
+        shr     eax, 4              ; four bits are a digit from 0 to F
+        and     ebx, 15
+        mov     al, [r8 + rax]
+        mov     bl, [r8 + rbx]
+        mov     [rdi], al
+        mov     [rdi + 1], bl
+        mov     byte [rdi + 2], ' '
+        add     rdi, 3
+.test:  cmp     rsi, rdx
+        jb      .next
+
+        lea     rsi, [text]
+        mov     rdx, rdi
+        sub     rdx, rsi            ; the length
+        mov     eax, 1              ; call 1 is write
+        mov     edi, 1
+        syscall
+        mov     eax, 60             ; call 60 is exit
         xor     edi, edi
         syscall
 
-; Writes rdx bytes from rsi.
-write:  mov     eax, 1
-        mov     edi, 1
-        syscall
-        ret
-
         section .rodata
-hello:  db      "Hello, "
-world:  db      "world"
-mark:   db      "!", 10
+digits: db      "0123456789ABCDEF"
 
         section .bss
-line:   resb    256
+line:   resb    64
+text:   resb    3 * 64

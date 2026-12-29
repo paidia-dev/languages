@@ -204,33 +204,33 @@ let
         )
         [
           {
-            name = "Hello, world";
-            file = "hello";
+            name = "Letters walk to their places, with no jump";
+            file = "letters";
           }
           {
-            name = "Hello, world, by Linux's calls";
-            file = "linux-hello";
+            name = "Half a butterfly, and rbit makes it whole";
+            file = "mirror";
           }
           {
-            name = "Recursion and a stack";
-            file = "factorial";
+            name = "Recursion: the folds of a strip of paper";
+            file = "folds";
           }
           {
-            name = "Sorting in memory, checked";
-            file = "sort";
+            name = "A lost disk comes back, checked";
+            file = "parity";
           }
           {
-            name = "Input";
+            name = "Input: ask a cricket how warm it is";
             file = "input";
             stdin = "examples/input.stdin";
           }
           {
-            name = "Lines of input, by Linux's calls";
+            name = "Lines by Linux's calls: text without vowels";
             file = "linux-read";
             stdin = "examples/linux-read.stdin";
           }
           {
-            name = "A load outside the memory";
+            name = "A load outside the memory: a day too many";
             file = "outside";
             status = "error";
           }

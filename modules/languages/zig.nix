@@ -97,32 +97,37 @@ let
 
   examples = [
     {
-      name = "Shapes";
-      file = "shapes";
+      name = "A checksum whose table the compiler makes";
+      file = "checksum";
       shows = [ "run" ];
     }
     {
-      name = "Tests";
+      name = "A colour in two bytes";
+      file = "colour";
+      shows = [ "run" ];
+    }
+    {
+      name = "Tests: words in Morse code";
       file = "tests";
       shows = [ "check" ];
     }
     {
-      name = "Input and arguments";
+      name = "Input: how long does the download take?";
       file = "input";
       stdin = "examples/input.stdin";
       shows = [ "run" ];
     }
     {
-      name = "Files beside the code";
+      name = "Files: a sign for the door";
       file = "files";
       files = [
-        "stats.zig"
-        "readings.txt"
+        "font.zig"
+        "font.txt"
       ];
       shows = [ "run" ];
     }
     {
-      name = "An error and its way";
+      name = "An error and its way: out of fuel";
       file = "errors";
       shows = [
         "run"

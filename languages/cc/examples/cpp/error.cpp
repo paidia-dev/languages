@@ -1,10 +1,11 @@
-#include <algorithm>
-#include <list>
-#include <vector>
+// Texts in quotes are plain arrays, and + does not join those.
+// Make a std::string of one of them: "SOS"s
+#include <iostream>
+#include <string>
+
+using namespace std::string_literals;
 
 int main() {
-  std::vector<int> numbers{3, 1, 2};
-  std::ranges::sort(numbers);
-  std::list<int> list{3, 1, 2};
-  std::ranges::sort(list);
+  std::string signal = "SOS" + " from the lifeboat";
+  std::cout << signal << '\n';
 }

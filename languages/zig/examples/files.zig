@@ -1,19 +1,18 @@
+// A sign for the door. Its letters are drawn in font.txt.
 const std = @import("std");
-// A file beside the code: what it declares as `pub` is used by its name.
-const stats = @import("stats.zig");
+const font = @import("font.zig");
 
-// The text of another file, taken into the program when it is compiled.
-const readings = @embedFile("readings.txt");
+const text = "OPEN";
 
-pub fn main() !void {
-    var buffer: [16]f64 = undefined;
-    var values: std.ArrayList(f64) = .initBuffer(&buffer);
-    var lines = std.mem.tokenizeScalar(u8, readings, '\n');
-    while (lines.next()) |line| {
-        try values.appendBounded(try std.fmt.parseFloat(f64, line));
+pub fn main(init: std.process.Init) !void {
+    var stdout = std.Io.File.stdout().writer(init.io, &.{});
+    const out = &stdout.interface;
+    for (0..5) |row| {
+        for (text) |letter| {
+            for (font.signs[letter][row]) |dot|
+                try out.writeAll(if (dot) "██" else "  ");
+            try out.writeAll("  ");
+        }
+        try out.writeAll("\n");
     }
-    std.debug.print("{d} readings, {d:.1} on average\n", .{
-        values.items.len,
-        stats.mean(values.items),
-    });
 }

@@ -145,15 +145,19 @@ let
     ];
     examples = [
       {
-        name = "A struct and a trait";
-        path = "examples/shapes.rs";
+        name = "A match that forgets a case";
+        path = "examples/missing.rs";
       }
       {
-        name = "A macro";
+        name = "A pattern reads what a GPS receiver says";
+        path = "examples/patterns.rs";
+      }
+      {
+        name = "A macro makes an enum from a table";
         path = "examples/macros.rs";
       }
       {
-        name = "A type error";
+        name = "A type error: perhaps there is no echo";
         path = "examples/type-error.rs";
       }
     ];

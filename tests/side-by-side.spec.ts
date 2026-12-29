@@ -9,22 +9,22 @@ import { hasPackage } from "./sites.ts";
 
 /** What a reader answers, whether the program reads to the end of the input, and what it then prints. */
 const LANGUAGES: Record<string, { lines: string[]; ends?: true; prints: string }> = {
-  arm64: { lines: ["Ada"], prints: "Ada" },
-  c: { lines: ["Ada"], ends: true, prints: "Hello, Ada!" },
+  arm64: { lines: ["14"], prints: "19 degrees" },
+  c: { lines: ["4242 4242 4242 4243"], ends: true, prints: "a digit is wrong" },
   "common-lisp": { lines: ["(/ 22 7)"], ends: true, prints: "22/7" },
-  cpp: { lines: ["Ada"], ends: true, prints: "1 Ada" },
+  cpp: { lines: ["..XXX"], ends: true, prints: "2. 3X" },
   elixir: { lines: ["Ada", "Ben"], ends: true, prints: "Ada → Ben" },
   erlang: { lines: ["Ada"], ends: true, prints: "Delta" },
-  fortran: { lines: ["Ada"], ends: true, prints: "Hello, Ada!" },
-  go: { lines: ["Ada"], prints: "Hello, Ada!" },
+  fortran: { lines: ["1.0 20.1"], ends: true, prints: "as on the Earth" },
+  go: { lines: ["14"], ends: true, prints: "4.8 km away" },
   java: { lines: ["9000", "3000"], ends: true, prints: "1 of 2 days" },
-  "llvm-ir": { lines: ["a", "b"], ends: true, prints: "Nobody, that is 2 lines." },
-  mips: { lines: ["a", "b"], ends: true, prints: "2 lines, 4 characters" },
+  "llvm-ir": { lines: ["abcde"], ends: true, prints: "sum 240" },
+  mips: { lines: ["We are", "here"], ends: true, prints: "3 words" },
   python: { lines: ["Canberra", "Ottawa", "Rabat"], prints: "3 of 3" },
-  riscv: { lines: ["a", "b"], ends: true, prints: "2 lines, 4 characters" },
+  riscv: { lines: ["the", "sea"], ends: true, prints: "e 2" },
   ruby: { lines: ["Ada 9", "Ben 4"], ends: true, prints: "Team 2, 4 points: Ben" },
-  "x86-64": { lines: ["Ada"], prints: "Ada" },
-  zig: { lines: ["Ada"], ends: true, prints: "Hello, Ada!" },
+  "x86-64": { lines: ["Ada"], prints: "41 64 61" },
+  zig: { lines: ["100 50"], ends: true, prints: "4 h 26 min" },
 };
 
 async function answer(playground: Locator, lines: string[]) {

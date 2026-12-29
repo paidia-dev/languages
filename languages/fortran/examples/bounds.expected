@@ -1,6 +1,7 @@
- 1
- 4
- 9
- 16
- 25
-fatal Fortran runtime error(main.f90:7): index 6 is outside dimension 1 of `squares`, 1:5
+after day 1: +2
+after day 2: +5
+after day 3: +1
+after day 4: -7
+after day 5: -2
+after day 6: +4
+after day 7: fatal Fortran runtime error(main.f90:9): index 8 is outside dimension 1 of `degrees`, 1:7

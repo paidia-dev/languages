@@ -1,13 +1,14 @@
-// The loop goes one number too far: after the last one the memory ends.
+// The kilometres of a week, but the loop counts eight days: behind
+// the last one the memory ends.
         .text
-        adr     x1, numbers
+        adr     x1, week
         mov     x2, #0
-        mov     x3, #9              // one more than there are
-loop:   ldr     x0, [x1], #8
+        mov     x3, #8              // one more than there are
+day:    ldr     x0, [x1], #8
         add     x2, x2, x0
         subs    x3, x3, #1
-        b.ne    loop
+        b.ne    day
         hlt     #0
 
         .data
-numbers: .quad 1, 2, 3, 4, 5, 6, 7, 8
+week:   .quad   5, 0, 8, 3, 0, 12, 21

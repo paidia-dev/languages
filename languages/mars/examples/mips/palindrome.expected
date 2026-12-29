@@ -1,0 +1,15 @@
+rotator reads the same from both endsRegister	Hexadecimal	Signed
+$at ($1)	0x10010000	268500992
+$v0 ($2)	0x0000000a	10
+$a0 ($4)	0x10010008	268501000
+$a1 ($5)	0x10010003	268500995
+$t0 ($8)	0x00000074	116
+$t1 ($9)	0x00000074	116
+$sp ($29)	0x7fffeffc	2147479548
+$ra ($31)	0x00400020	4194336
+hi	lo	pc	Instructions
+0x00000000	0x00000000	0x00400044	64
+Address	Place	Hexadecimal	Value
+0x7fffeff0	stack	0x00400074	4194420
+0x7fffeff4	stack	0x00400074	4194420
+0x7fffeff8	stack	0x00400020	4194336

@@ -1,3 +1,3 @@
-@total = 9   # the sum is in memory
-@table = 3, 1, 4, 1   # the table is as it was
-output = "sum 9\n"
+@highest = 402   # the highest tide is in memory
+@tides = 385, 112, 402, 97   # the table is as it was
+output = "402 cm high\n"

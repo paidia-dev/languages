@@ -138,24 +138,24 @@ let
       license = "(MIT OR Apache-2.0) AND ISC AND Apache-2.0 AND BSD-2-Clause AND Zlib AND Apache-2.0 WITH LLVM-exception AND MIT AND CC0-1.0";
       examples = [
         {
-          name = "Hello, world";
-          file = "hello";
+          name = "Your weight on eight planets at once, with AVX";
+          file = "planets";
         }
         {
-          name = "Factorials: a function and the stack";
-          file = "factorial";
+          name = "A function that asks itself: ways up the stairs";
+          file = "stairs";
         }
         {
-          name = "Eight numbers at a time, with AVX";
-          file = "vectors";
+          name = "Three damaged messages make a whole one";
+          file = "majority";
         }
         {
-          name = "Input and arguments";
+          name = "Input: the bytes of what you type";
           file = "input";
           stdin = "examples/input.stdin";
         }
         {
-          name = "A division that fails";
+          name = "A division that fails: the weeks of 100 days";
           file = "division";
           status = "error";
         }
@@ -216,34 +216,34 @@ let
       license = "(MIT OR Apache-2.0) AND ISC AND Apache-2.0 AND Apache-2.0 WITH LLVM-exception AND BSD-2-Clause AND MIT AND CC0-1.0";
       examples = [
         {
-          name = "Hello, world";
-          file = "hello";
+          name = "One instruction turns a word around";
+          file = "backwards";
         }
         {
-          name = "A function compiled from C";
+          name = "What gcc makes of a function in C";
           file = "compiled";
           # Its result is the status.
           status = "error";
         }
         {
-          name = "A function that calls itself, and the stack";
-          file = "recursion";
+          name = "A function that calls itself draws a ruler";
+          file = "ruler";
         }
         {
-          name = "Macros and floating point";
+          name = "Macros: the assembler measures a well";
           file = "macros";
         }
         {
-          name = "Four numbers at a time, with SSE";
+          name = "Four prices at a time, with SSE";
           file = "vectors";
         }
         {
-          name = "Input";
+          name = "Input: a telegram";
           file = "input";
           stdin = "examples/input.stdin";
         }
         {
-          name = "A read outside the memory";
+          name = "A read outside the memory: a value for an address";
           file = "outside";
           status = "error";
         }

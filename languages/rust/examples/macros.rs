@@ -1,18 +1,30 @@
-// Put the cursor on a macro call and open "Expand macro".
+// One table, and a macro writes the enum and its function from it.
+// Put the cursor on `status!` below the macro and open "Expand macro".
 
-macro_rules! square {
-    ($x:expr) => {
-        $x * $x
+macro_rules! status {
+    ($($code:literal $name:ident $says:literal)*) => {
+        #[derive(Debug, Clone, Copy)]
+        enum Status { $($name = $code),* }
+
+        impl Status {
+            const ALL: &[Status] = &[$(Status::$name),*];
+
+            fn says(self) -> &'static str {
+                match self { $(Status::$name => $says),* }
+            }
+        }
     };
 }
 
-#[derive(Debug, Clone, PartialEq)]
-struct Point {
-    x: i32,
-    y: i32,
+status! {
+    200 Ok          "here it is"
+    404 NotFound    "there is no such page"
+    418 Teapot      "I make tea, not coffee"
+    503 Unavailable "too many came at once"
 }
 
 fn main() {
-    let p = Point { x: 3, y: square!(4) };
-    println!("{:?}", p);
+    for &status in Status::ALL {
+        println!("{} {status:?}: {}", status as u16, status.says());
+    }
 }

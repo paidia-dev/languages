@@ -1,11 +1,10 @@
-\ ACCEPT reads a line of the input, and says how long it is.
-CREATE WHO 80 ALLOT
-VARIABLE LENGTH
+\ What you type is a program too, in words made for it. Add up times:
+\ 1 hours 50 minutes 25 minutes
+: hours ( sum n -- sum )  60 * + ;
+: minutes ( sum n -- sum )  + ;
 
-: ASK ( -- ) WHO 80 ACCEPT LENGTH ! ;
-: GREET ( -- )
-  ." Hello, "
-  LENGTH @ IF WHO LENGTH @ TYPE ELSE ." whoever you are" THEN
-  ." !" CR ;
+CREATE LINE 80 ALLOT
+: SUM ( -- minutes )
+  0  LINE DUP 80 ACCEPT EVALUATE ;
 
-ASK GREET
+SUM 60 /MOD  . ." hours and " . ." minutes" CR

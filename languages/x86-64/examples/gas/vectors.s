@@ -1,5 +1,5 @@
-# Four numbers at a time: what eight things cost, each price times how many, with SSE.
-# Run it, then look at the registers, or at the diagram.
+# What do eight things cost in all? Each price times how many, four
+# at a time. The answer is in xmm0, and in the memory at total.
         .globl  _start
         .text
 _start: leaq    prices(%rip), %rsi

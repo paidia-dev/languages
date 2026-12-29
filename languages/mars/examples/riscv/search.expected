@@ -1,0 +1,11 @@
+45 71 59 67 Found.Register	Hexadecimal	Signed
+t0 (x5)	0x10010028	268501032
+t1 (x6)	0x10010028	268501032
+t2 (x7)	0x10010028	268501032
+s0 (x8, fp)	0x00000043	67
+a0 (x10)	0x1001003c	268501052
+a7 (x17)	0x0000000a	10
+t3 (x28)	0x00000043	67
+pc	Instructions
+0x00400074	74
+The program wrote nothing to the memory.

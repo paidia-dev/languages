@@ -1,34 +1,36 @@
+// Words in Morse code. The tests also ask what happens without memory.
 const std = @import("std");
 const testing = std.testing;
 
-/// Gives the words of a text, in the order of the alphabet; the caller frees the list.
-fn sortedWords(gpa: std.mem.Allocator, text: []const u8) ![][]const u8 {
-    var words: std.ArrayList([]const u8) = .empty;
-    defer words.deinit(gpa);
-    var rest = std.mem.tokenizeScalar(u8, text, ' ');
-    while (rest.next()) |word| try words.append(gpa, word);
-    std.mem.sortUnstable([]const u8, words.items, {}, before);
-    return words.toOwnedSlice(gpa);
+const codes = [26][]const u8{
+    ".-",   "-...", "-.-.", "-..",  ".",   "..-.", "--.",  "....", "..",
+    ".---", "-.-",  ".-..", "--",   "-.",  "---",  ".--.", "--.-", ".-.",
+    "...",  "-",    "..-",  "...-", ".--", "-..-", "-.--", "--..",
+};
+
+/// The caller frees the text.
+fn morse(gpa: std.mem.Allocator, word: []const u8) ![]u8 {
+    var signals: std.ArrayList(u8) = .empty;
+    errdefer signals.deinit(gpa);
+    for (word) |letter| {
+        if (!std.ascii.isAlphabetic(letter)) return error.NotALetter;
+        try signals.appendSlice(gpa, codes[std.ascii.toLower(letter) - 'a']);
+        try signals.append(gpa, ' ');
+    }
+    return signals.toOwnedSlice(gpa);
 }
 
-fn before(_: void, a: []const u8, b: []const u8) bool {
-    return std.mem.lessThan(u8, a, b);
-}
-
-test "words are sorted" {
+test "SOS is three short, three long, three short" {
     // This allocator fails a test that does not give its memory back.
-    const words = try sortedWords(testing.allocator, "pear apple fig");
-    defer testing.allocator.free(words);
-    try testing.expectEqual(3, words.len);
-    try testing.expectEqualStrings("apple", words[0]);
+    const signals = try morse(testing.allocator, "SOS");
+    defer testing.allocator.free(signals);
+    try testing.expectEqualStrings("... --- ... ", signals);
 }
 
-test "an empty text has no words" {
-    const words = try sortedWords(testing.allocator, "");
-    defer testing.allocator.free(words);
-    try testing.expectEqual(0, words.len);
+test "there is no code for a heart" {
+    try testing.expectError(error.NotALetter, morse(testing.allocator, "I<3U"));
 }
 
 test "no memory is an error, not a crash" {
-    try testing.expectError(error.OutOfMemory, sortedWords(testing.failing_allocator, "a b"));
+    try testing.expectError(error.OutOfMemory, morse(testing.failing_allocator, "SOS"));
 }

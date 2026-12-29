@@ -19,7 +19,7 @@ if (!dir || !texts) throw new Error("usage: native.check.ts <package-dir> <texts
 /** What each program is given; the same in modules/languages/llvm-ir.nix. */
 const INPUT = { stdin: "-9000000000 2.5 word and\nmore\nlines", argv: ["first", "second one"] };
 /** What the interpreter does not know: a jump out of a call, much of the C library. */
-const INTERPRETED = /^(?:vectors|squares|variables|list)$/;
+const INTERPRETED = /^(?:vectors|hours|variables|list)$/;
 
 const pkg = await startPackage(dir, { roles: ["outputs"], variant: 0 });
 const read = (name: string) => readFileSync(join(texts, name), "utf8");

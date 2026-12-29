@@ -1,2 +1,2 @@
-5:2 error: "os" imported and not used
-16:17 error: multiple-value half(10) (value of type (int, error)) in single-value context
+7:2 error: "os" imported and not used
+12:12 error: assignment mismatch: 1 variable but strconv.Atoi returns 2 values

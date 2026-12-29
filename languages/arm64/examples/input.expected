@@ -1,13 +1,13 @@
-What is your name?
-Hello, Ada!
+How many chirps in 8 seconds?
+19 degrees Celsius
 Register	Hexadecimal	Signed
 x0	0x0	0
-x1	0xa7	167
-x3	0xa7	167
-x4	0xaa	170
-x5	0x1a6	422
-x30	0x60	96
+x1	0x95	149
+x2	0x13	19
+x3	0xa	10
+x4	0x31	49
+x5	0x39	57
+x30	0x4c	76
 N	Z	C	V	pc	Instructions
-0	0	1	0	0x60	179
-Address	Label	Hexadecimal	Value
-0xa7	name	41 64 61	"Ada"
+1	0	1	0	0x4c	224
+The program wrote nothing to the memory.

@@ -1,54 +1,43 @@
-# Counts the lines and the characters of the input, and prints the program's arguments.
+# How long does a speech take? Type or paste it. Who speaks calmly
+# says two words a second.
         .eqv SIZE, 64
         .data
 buffer: .space SIZE
-lines:  .asciiz " lines, "
-chars:  .asciiz " characters\n"
+words:  .asciiz " words, "
+seconds: .asciiz " seconds\n"
 
         .text
         .globl main
-main:   move $s0, $a0           # how many arguments there are
-        move $s1, $a1           # the addresses of their texts
-arguments:
-        beqz $s0, input
-        lw $a0, 0($s1)
-        li $v0, 4               # PrintString
-        syscall
-        li $a0, '\n'
-        li $v0, 11              # PrintChar
-        syscall
-        addiu $s1, $s1, 4
-        addiu $s0, $s0, -1
-        b arguments
-
-input:  li $s2, 0               # lines
-        li $s3, 0               # characters
+main:   li $s0, 0               # words
+        li $s1, 1               # 1 where a word can begin
 read:   li $a0, 0               # from the input
         la $a1, buffer
         li $a2, SIZE
         li $v0, 14              # Read
         syscall
         beqz $v0, done          # the input has ended
-        addu $s3, $s3, $v0
         la $t0, buffer
         addu $t1, $t0, $v0
-count:  lbu $t2, 0($t0)
-        seq $t2, $t2, 10        # 1 for the end of a line
-        addu $s2, $s2, $t2
+next:   lbu $t2, 0($t0)
+        sgtu $t2, $t2, ' '      # 1 for a letter, 0 for a blank
+        and $t3, $t2, $s1       # 1 for the first of a word
+        addu $s0, $s0, $t3
+        xori $s1, $t2, 1
         addiu $t0, $t0, 1
-        bne $t0, $t1, count
+        bne $t0, $t1, next
         b read
 
-done:   move $a0, $s2
+done:   move $a0, $s0
         li $v0, 1               # PrintInt
         syscall
-        la $a0, lines
-        li $v0, 4
+        la $a0, words
+        li $v0, 4               # PrintString
         syscall
-        move $a0, $s3
+        addiu $a0, $s0, 1       # rounded up
+        srl $a0, $a0, 1
         li $v0, 1
         syscall
-        la $a0, chars
+        la $a0, seconds
         li $v0, 4
         syscall
         li $v0, 10              # Exit

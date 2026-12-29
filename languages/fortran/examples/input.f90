@@ -1,25 +1,17 @@
-! Standard input and the arguments are the fields below the code.
-program input
+! On which world are you? Let a stone swing on a string. Type its
+! length in metres, and the seconds of ten swings, there and back.
+program pendulum
   implicit none
-  character(100) :: name, argument
-  integer :: status, i
-  real :: x, total
+  character(*), parameter :: worlds(3) = ["the Moon ", "Mars     ", "the Earth"]
+  real, parameter :: known(3) = [1.62, 3.73, 9.81], pi = acos(-1.0)
+  real :: length, seconds, gravity
+  integer :: status
 
-  read (*, '(a)', iostat=status) name
-  if (status /= 0 .or. name == "") name = "world"
-  print '(3a)', "Hello, ", trim(name), "!"
-
-  ! Every number after the name.
-  total = 0
   do
-    read (*, *, iostat=status) x
+    read (*, *, iostat=status) length, seconds
     if (status /= 0) exit
-    total = total + x
+    gravity = length * (2 * pi / (seconds / 10))**2
+    print '(f5.2, 2a)', gravity, " m/s2 as on ", &
+      worlds(minloc(abs(known - gravity), dim=1))
   end do
-  print '(a, f6.2)', "The sum is", total
-
-  do i = 1, command_argument_count()
-    call get_command_argument(i, argument)
-    print '(a, i0, 2a)', "Argument ", i, ": ", trim(argument)
-  end do
-end program input
+end program pendulum

@@ -1,50 +1,40 @@
+// A server of short links, and a visitor. Both are in this program:
+// nothing leaves the page.
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
 	"net/http/httptest"
 )
 
-type Greeting struct {
-	Name string `json:"name"`
-	Text string `json:"text"`
+var links = map[string]string{
+	"moon": "/articles/why-the-moon-has-phases",
+	"tide": "/articles/two-tides-a-day",
 }
 
-func greet(w http.ResponseWriter, r *http.Request) {
-	name := r.PathValue("name")
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(Greeting{name, "Hello, " + name + "!"})
-}
-
-func ask(url string) (*Greeting, error) {
-	answer, err := http.Get(url)
-	if err != nil {
-		return nil, err
-	}
-	defer answer.Body.Close()
-	if answer.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("the server says %s", answer.Status)
-	}
-	var greeting Greeting
-	return &greeting, json.NewDecoder(answer.Body).Decode(&greeting)
-}
-
-// Both ends of the connection are in this program: nothing leaves the page.
 func main() {
-	routes := http.NewServeMux()
-	routes.HandleFunc("GET /hello/{name}", greet)
-	server := httptest.NewServer(routes)
+	site := http.NewServeMux()
+	site.HandleFunc("GET /{short}", func(w http.ResponseWriter, r *http.Request) {
+		if long, ok := links[r.PathValue("short")]; ok {
+			http.Redirect(w, r, long, http.StatusFound)
+		} else {
+			http.NotFound(w, r)
+		}
+	})
+	site.HandleFunc("GET /articles/{name}", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintln(w, "The article")
+	})
+	server := httptest.NewServer(site)
 	defer server.Close()
 
-	greeting, err := ask(server.URL + "/hello/gopher")
-	if err != nil {
-		log.Fatal(err)
+	for _, short := range []string{"/moon", "/mars"} {
+		answer, err := http.Get(server.URL + short)
+		if err != nil {
+			log.Fatal(err)
+		}
+		answer.Body.Close()
+		fmt.Printf("%s: %s\n  %s\n", short, answer.Status, answer.Request.URL.Path)
 	}
-	fmt.Printf("%+v\n", *greeting)
-
-	_, err = ask(server.URL + "/goodbye")
-	fmt.Println("Error:", err)
 }

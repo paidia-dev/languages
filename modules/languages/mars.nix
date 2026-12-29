@@ -111,18 +111,18 @@ let
         "rars"
       ];
       examples = [
-        (example "Hello, world" "hello")
-        (example "Recursion and the stack" "factorial")
-        (example "Sorting in memory" "sort")
-        (example "Floating point" "root")
+        (example "A search that needs four looks" "search")
+        (example "Recursion and the stack: how large is the lake?" "lake")
+        (example "A photo turned by 90 degrees" "turn")
+        (example "Floating point: a ball bounces" "bounce")
         (
-          example "Input and arguments" "input"
+          example "Input: which letter comes most often?" "input"
           // {
             stdin = "examples/input.stdin";
           }
         )
-        (example "64 bits" "wide")
-        (fault "A load from nowhere" "outside")
+        (example "64 bits: the metres of a light-year" "wide")
+        (fault "A load from nowhere: the end of a chain" "outside")
       ];
       wordChars = ".%";
       probes = {
@@ -152,18 +152,18 @@ let
         "mars"
       ];
       examples = [
-        (example "Hello, world" "hello")
-        (example "Recursion and the stack" "factorial")
-        (example "Sorting in memory" "sort")
-        (example "Floating point" "root")
+        (example "The stack turns binary digits round" "binary")
+        (example "Recursion: the same from both ends?" "palindrome")
+        (example "A noisy thermometer, made calm" "smooth")
+        (example "Floating point: when can you drink the coffee?" "coffee")
         (
-          example "Input and arguments" "input"
+          example "Input: how long does the speech take?" "input"
           // {
             stdin = "examples/input.stdin";
           }
         )
-        (example "Delay slots" "delay")
-        (fault "A sum that does not fit" "overflow")
+        (example "Delay slots: a countdown" "delay")
+        (fault "A sum that does not fit: views of a video" "overflow")
       ];
       wordChars = ".$%";
       probes = {

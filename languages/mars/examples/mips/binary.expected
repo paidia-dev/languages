@@ -1,0 +1,15 @@
+13 in binary: 1101Register	Hexadecimal	Signed
+$at ($1)	0x10010000	268500992
+$v0 ($2)	0x0000000a	10
+$a0 ($4)	0x00000001	1
+$t0 ($8)	0x00000000	0
+$t1 ($9)	0x00000001	1
+$s0 ($16)	0x00000000	0
+$sp ($29)	0x7fffeffc	2147479548
+hi	lo	pc	Instructions
+0x00000000	0x00000000	0x0040005c	59
+Address	Place	Hexadecimal	Value
+0x7fffefec	stack	0x00000001	1
+0x7fffeff0	stack	0x00000001	1
+0x7fffeff4	stack	0x00000000	0
+0x7fffeff8	stack	0x00000001	1

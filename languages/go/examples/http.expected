@@ -1,2 +1,4 @@
-{Name:gopher Text:Hello, gopher!}
-Error: the server says 404 Not Found
+/moon: 200 OK
+  /articles/why-the-moon-has-phases
+/mars: 404 Not Found
+  /mars

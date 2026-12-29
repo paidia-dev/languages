@@ -1,9 +1,9 @@
-line 4: Nothing is at the address 0x00000000
-4:9 error: Nothing is at the address 0x00000000
+line 11: Nothing is at the address 0x00000000
+11:9 error: Nothing is at the address 0x00000000
 Register	Hexadecimal	Signed
 t0 (x5)	0x00000000	0
-t1 (x6)	0x00000000	0
-a7 (x17)	0x00000000	0
+t1 (x6)	0x0000000f	15
+s0 (x8, fp)	0x00000023	35
 pc	Instructions
-0x00400008	2
+0x00400010	16
 The program wrote nothing to the memory.

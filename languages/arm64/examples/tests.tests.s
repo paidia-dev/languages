@@ -1,5 +1,5 @@
 # What the program leaves, a line for each thing
-x0 = 9   # the sum is in x0
-total = 9
-table = 3, 1, 4, 1   # the table is as it was
-output = "9"
+x0 = 7   # the distance is in x0
+blocks = 7
+from = 2, 7   # the street corners are as they were
+output = "7"

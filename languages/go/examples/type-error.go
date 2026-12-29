@@ -1,18 +1,14 @@
+// Go does not let an error pass that nobody looks at, nor an import
+// that nobody uses.
 package main
 
 import (
 	"fmt"
 	"os"
+	"strconv"
 )
 
-func half(n int) (int, error) {
-	if n%2 != 0 {
-		return 0, fmt.Errorf("%d is odd", n)
-	}
-	return n / 2, nil
-}
-
 func main() {
-	var n string = half(10)
-	fmt.Println(n)
+	metres := strconv.Atoi("10935")
+	fmt.Println("The sea is", metres, "m deep at its deepest.")
 }

@@ -1,3 +1,2 @@
-wasteful: 24 bytes, time at 8
-compact: 16 bytes, time at 0
-permissions: 1 byte
+A million careless reports: 24 MB
+A million careful reports:  16 MB

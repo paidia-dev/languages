@@ -1,0 +1,13 @@
+desserts
+Register	Hexadecimal	Signed
+rax	0x3c	60
+rcx	0x401029	4198441
+rdx	0x9	9
+rsi	0x402000	4202496
+rdi	0x0	0
+r11	0x246	582
+CF	PF	AF	ZF	SF	OF	DF	rip	Instructions
+0	1	0	1	0	0	0	0x40104b	18
+Address	Label	Hexadecimal	Value
+0x402000	word	0x7374726573736564	8319400191714354532
+0x4ffffffffec8	stack	0x0000000000401044	4198468

@@ -250,19 +250,19 @@ let
 
   examples = [
     {
-      name = "Squares";
-      file = "squares";
+      name = "LLVM sees through a loop";
+      file = "hours";
     }
     {
       name = "Variables, for the passes";
       file = "variables";
     }
     {
-      name = "A linked list";
+      name = "A linked list leads a robot home";
       file = "list";
     }
     {
-      name = "Poison";
+      name = "Poison: is n always less than n + 1?";
       file = "poison";
       status = "error";
     }
@@ -272,7 +272,7 @@ let
       status = "error";
     }
     {
-      name = "Input and arguments";
+      name = "Input: a checksum that sees swapped letters";
       file = "input";
       stdin = "examples/input.stdin";
     }
@@ -443,7 +443,7 @@ in
               done
             done
             node ${root}/native/calls.ts > calls.ll
-            cp ${root}/native/*.ll ${root}/examples/{squares,variables,list,input}.ll .
+            cp ${root}/native/*.ll ${root}/examples/{hours,variables,list,input}.ll .
             for file in *.ll; do
               name=''${file%.ll}
               clang -Wno-override-module $file -lm -o program

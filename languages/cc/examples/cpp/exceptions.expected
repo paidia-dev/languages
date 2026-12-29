@@ -1,6 +1,8 @@
-enter parse(42)
-leave parse(42)
-read 42
-enter parse(forty-two)
-leave parse(forty-two)
-not a number: forty-two
+A walk of 20 m
+  The door opens.
+  Out and back again.
+  The door closes.
+A walk of 80 m
+  The door opens.
+  The door closes.
+  The rope is too short!

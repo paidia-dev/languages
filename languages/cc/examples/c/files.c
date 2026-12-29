@@ -1,15 +1,21 @@
-// inventory.h, inventory.c and stock.txt stand beside this program.
+// A robot with a brush follows route.txt: "E 15" is 15 steps east.
 #include <stdio.h>
-#include "inventory.h"
+#include "robot.h"
 
 int main(void) {
-  FILE *file = fopen("stock.txt", "r");
-  if (!file) return 1;
-  struct item items[10];
-  size_t n = 0;
-  while (n < 10 && fscanf(file, "%15s %d %lf", items[n].name, &items[n].count, &items[n].price) == 3) n++;
-  fclose(file);
+  FILE *route = fopen("route.txt", "r");
+  if (!route) return 1;
+  struct robot robot = {.painted[0][0] = true};
+  char direction;
+  int steps;
+  while (fscanf(route, " %c %d", &direction, &steps) == 2)
+    walk(&robot, direction, steps);
+  fclose(route);
+  // Send it on from here: walk(&robot, 'N', 1);
 
-  for (size_t i = 0; i < n; i++) printf("%-8s%4d\n", items[i].name, items[i].count);
-  printf("All of it is worth %.2f.\n", worth(n, items));
+  for (int y = 0; y < HEIGHT; y++) {
+    for (int x = 0; x < WIDTH; x++)
+      fputs(robot.painted[y][x] ? "██" : "░░", stdout);
+    puts("");
+  }
 }

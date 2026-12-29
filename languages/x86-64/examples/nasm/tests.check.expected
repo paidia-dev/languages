@@ -1,4 +1,4 @@
-ok the sum is in ebx
-ok total = 9
+ok the count is in ebx
+ok fast = 3
 ok the table is as it was
-ok output = "9\n"
+ok output = "3\n"

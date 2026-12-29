@@ -1,5 +1,5 @@
 # What the program leaves, a line for each thing
-ebx = 9   # the sum is in ebx
-total = 9
-table = 3, 1, 4, 1   # the table is as it was
-output = "9\n"
+sent = 0b11000011   # the parity stands before the letter
+letter = 'C'   # the letter is as it was
+output = "1\n"
+exit = 0

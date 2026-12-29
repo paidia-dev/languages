@@ -1,0 +1,7 @@
+Betelgeuse 88.8 7.4 0.5
+Bellatrix 81.3 6.3 1.6
+Alnitak 85.2 -1.9 1.8
+Alnilam 84.1 -1.2 1.7
+Mintaka 83.0 -0.3 2.2
+Saiph 86.9 -9.7 2.1
+Rigel 78.6 -8.2 0.1

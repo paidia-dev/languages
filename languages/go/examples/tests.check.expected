@@ -1,4 +1,4 @@
-ok TestTotal/several
-ok TestTotal/negative
-ok TestTotal/none
-ok TestOrder
+ok TestCheckDigit/a_book
+ok TestCheckDigit/a_sum_that_ends_in_0
+ok TestCheckDigit/no_digits
+ok TestSwap

@@ -1,5 +1,4 @@
 # What the program leaves, a line for each thing
-s2 = 9   # the sum is in s2
-total = 9
-table = 3, 1, 4, 1   # the table is as it was
-output = "9"
+huts = 5, 14, 18, 24   # each hut has its mark
+s2 = 24   # the whole way is in s2
+output = "24"

@@ -1,5 +1,5 @@
-4 0.33333334
+6 6.5
 trap: integer divide by zero
-  in $divide, line 8
-  in main, line 14
+  in $speed, line 8
+  in main, line 17
 8:8 error: integer divide by zero

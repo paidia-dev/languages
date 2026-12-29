@@ -1,46 +1,45 @@
-# Reads lines and prints them in capitals until the input ends.
+# Type a telegram: it goes in capitals, and a full stop is a word.
+# STOP is five bytes with its blank, so the text grows as it goes.
         .globl  _start
         .text
-_start: xorl    %r12d, %r12d        # the bytes so far
-read:   xorl    %eax, %eax          # call 0 is read
+_start: xorl    %eax, %eax          # call 0 is read
         xorl    %edi, %edi          # from standard input
         leaq    line(%rip), %rsi
         movl    $256, %edx
         syscall
         testq   %rax, %rax
         jle     end                 # 0 is the end of the input, less an error
-        addq    %rax, %r12
 
-        movq    %rax, %rdx          # how many came
-        xorl    %ecx, %ecx
-1:      movb    (%rsi,%rcx), %al
-        leal    -'a'(%rax), %edi
-        cmpb    $'z' - 'a', %dil
-        ja      2f                  # no letter from a to z
-        subb    $'a' - 'A', (%rsi,%rcx)
-2:      incq    %rcx
-        cmpq    %rdx, %rcx
-        jb      1b
+        leaq    (%rsi,%rax), %rcx   # where the line ends
+        leaq    telegram(%rip), %rdi
+next:   movb    (%rsi), %al
+        incq    %rsi
+        cmpb    $'.', %al
+        jne     letter
+        movl    $0x4f545320, (%rdi) # " STO", the last letter first
+        addq    $4, %rdi
+        movb    $'P', %al
+letter: leal    -'a'(%rax), %edx
+        cmpb    $'z' - 'a', %dl
+        ja      keep                # no letter from a to z
+        subb    $'a' - 'A', %al
+keep:   movb    %al, (%rdi)
+        incq    %rdi
+        cmpq    %rcx, %rsi
+        jb      next
 
+        leaq    telegram(%rip), %rsi
+        movq    %rdi, %rdx
+        subq    %rsi, %rdx          # how long it is
         movl    $1, %eax            # call 1 is write
         movl    $1, %edi
         syscall
-        jmp     read
+        jmp     _start
 
-end:    testq   %r12, %r12
-        jnz     3f
-        movl    $1, %eax
-        movl    $1, %edi
-        leaq    none(%rip), %rsi
-        movl    $length, %edx
-        syscall
-3:      movl    $60, %eax
+end:    movl    $60, %eax           # call 60 is exit
         xorl    %edi, %edi
         syscall
 
-        .section .rodata
-none:   .ascii  "Nothing came in.\n"
-        .set    length, . - none
-
         .bss
 line:   .skip   256
+telegram: .skip 5 * 256

@@ -18,8 +18,8 @@ type Playground = HTMLElement & {
 
 /** The file that the program imports, which is then no text of the language. */
 const LANGUAGES = {
-  c: "inventory.h",
-  cpp: "inventory.hpp",
+  c: "robot.h",
+  cpp: "sky.hpp",
   haskell: "Genes.hs",
   java: "Backup.java",
   javascript: "distance.js",

@@ -112,29 +112,29 @@ let
 
   examples = [
     {
-      name = "Goroutines and a channel";
-      file = "channels";
+      name = "Each car is a goroutine, and a jam rolls back";
+      file = "jam";
     }
     {
-      name = "Generics and iterators";
-      file = "generics";
+      name = "An iterator over the addresses of a network";
+      file = "network";
     }
     {
-      name = "A web server and its client";
+      name = "A web server for short links, and its visitor";
       file = "http";
     }
     {
-      name = "Input and arguments";
+      name = "Input: how far away is the storm?";
       file = "input";
       stdin = "examples/input.stdin";
     }
     {
-      name = "A deadlock";
+      name = "A deadlock: two polite robots";
       file = "deadlock";
       status = "error";
     }
     {
-      name = "A type error";
+      name = "A type error: an error that nobody looks at";
       file = "type-error";
       status = "error";
     }

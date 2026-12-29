@@ -1,4 +1,4 @@
-ok the sum is in ebx
-ok total = 9
-ok the table is as it was
-ok output = "9\n"
+ok the parity stands before the letter
+ok the letter is as it was
+ok output = "1\n"
+ok exit = 0

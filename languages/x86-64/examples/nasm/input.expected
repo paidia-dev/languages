@@ -1,16 +1,23 @@
-Hello, Ada!
-Register	Hexadecimal	Signed
+5A 6F C3 AB 20 F0 9F 90 98 0A Register	Hexadecimal	Signed
 rax	0x3c	60
-rcx	0x40108e	4198542
-rdx	0x2	2
-rsp	0x4ffffffffed0	87960930221776
-rsi	0x40200c	4202508
+rcx	0x401067	4198503
+rdx	0x1e	30
+rbx	0x41	65
+rsi	0x403040	4206656
 rdi	0x0	0
+r8	0x402000	4202496
 r11	0x206	518
-r12	0x403000	4206592
-r13	0x3	3
 CF	PF	AF	ZF	SF	OF	DF	rip	Instructions
-0	1	0	1	0	0	0	0x401080	37
+0	1	0	1	0	0	0	0x40106e	150
 Address	Label	Hexadecimal	Value
-0x403000	line	41 64 61 0a	"Ada\n"
-0x4ffffffffec8	stack	0x0000000000401079	4198521
+0x403000	line	5a 6f	"Zo"
+0x403002	line+2	0xc3	-61
+0x403003	line+3	0xab	-85
+0x403004	line+4	0x20	32
+0x403005	line+5	0xf0	-16
+0x403006	line+6	0x9f	-97
+0x403007	line+7	0x90	-112
+0x403008	line+8	0x98	-104
+0x403009	line+9	0x0a	10
+0x403040	text	35 41 20 36 46 20 43 33 20 41 42 20 32 30 20 46	"5A 6F C3 AB 20 F"
+0x403050	text+16	30 20 39 46 20 39 30 20 39 38 20 30 41 20	"0 9F 90 98 0A "

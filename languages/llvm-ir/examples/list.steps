@@ -1,62 +1,71 @@
-3 2 1 done
+Go towards 315 degrees.
+Go towards 270 degrees.
+Go towards 180 degrees.
+Home again
 Step	Line	Function	Instruction	Result
-1	28	@main	%one = call ptr @push(ptr null, i32 1)	calls @push(ptr 0x0 [nullary], i32 1)
-2	17	@push	%after = getelementptr %node, ptr null, i32 1	ptr 0x10 [nullary]
-3	18	@push	%size = ptrtoint ptr %after to i64	i64 16
-4	19	@push	%new = call ptr @malloc(i64 %size)	ptr 0x20 [new]
-5	20	@push	store i32 %value, ptr %new	
-6	21	@push	%next = getelementptr inbounds %node, ptr %new, i32 0, i32 1	ptr 0x28 [new + 8]
-7	22	@push	store ptr %list, ptr %next	
-8	23	@push	ret ptr %new	
-9	28	@main	%one = call ptr @push(ptr null, i32 1)	ptr 0x20 [new]
-10	29	@main	%two = call ptr @push(ptr %one, i32 2)	calls @push(ptr 0x20 [new], i32 2)
-11	17	@push	%after = getelementptr %node, ptr null, i32 1	ptr 0x10 [nullary]
-12	18	@push	%size = ptrtoint ptr %after to i64	i64 16
-13	19	@push	%new = call ptr @malloc(i64 %size)	ptr 0x40 [new]
-14	20	@push	store i32 %value, ptr %new	
-15	21	@push	%next = getelementptr inbounds %node, ptr %new, i32 0, i32 1	ptr 0x48 [new + 8]
-16	22	@push	store ptr %list, ptr %next	
-17	23	@push	ret ptr %new	
-18	29	@main	%two = call ptr @push(ptr %one, i32 2)	ptr 0x40 [new]
-19	30	@main	%three = call ptr @push(ptr %two, i32 3)	calls @push(ptr 0x40 [new], i32 3)
-20	17	@push	%after = getelementptr %node, ptr null, i32 1	ptr 0x10 [nullary]
-21	18	@push	%size = ptrtoint ptr %after to i64	i64 16
-22	19	@push	%new = call ptr @malloc(i64 %size)	ptr 0x60 [new]
-23	20	@push	store i32 %value, ptr %new	
-24	21	@push	%next = getelementptr inbounds %node, ptr %new, i32 0, i32 1	ptr 0x68 [new + 8]
-25	22	@push	store ptr %list, ptr %next	
-26	23	@push	ret ptr %new	
-27	30	@main	%three = call ptr @push(ptr %two, i32 3)	ptr 0x60 [new]
-28	31	@main	br label %loop	to %loop
-29	34	@main	%list = phi ptr [ %three, %entry ], [ %rest, %body ]	ptr 0x60 [new]
-30	35	@main	%stop = icmp eq ptr %list, null	F
-31	36	@main	br i1 %stop, label %done, label %body	to %body
-32	39	@main	%value = load i32, ptr %list	i32 3
-33	40	@main	call i32 (ptr, ...) @printf(ptr @format, i32 %value)	i32 2
-34	41	@main	%next = getelementptr inbounds %node, ptr %list, i32 0, i32 1	ptr 0x68 [new + 8]
-35	42	@main	%rest = load ptr, ptr %next	ptr 0x40 [new]
-36	43	@main	call void @free(ptr %list)	
-37	44	@main	br label %loop	to %loop
-38	34	@main	%list = phi ptr [ %three, %entry ], [ %rest, %body ]	ptr 0x40 [new]
-39	35	@main	%stop = icmp eq ptr %list, null	F
-40	36	@main	br i1 %stop, label %done, label %body	to %body
-41	39	@main	%value = load i32, ptr %list	i32 2
-42	40	@main	call i32 (ptr, ...) @printf(ptr @format, i32 %value)	i32 2
-43	41	@main	%next = getelementptr inbounds %node, ptr %list, i32 0, i32 1	ptr 0x48 [new + 8]
-44	42	@main	%rest = load ptr, ptr %next	ptr 0x20 [new]
-45	43	@main	call void @free(ptr %list)	
-46	44	@main	br label %loop	to %loop
-47	34	@main	%list = phi ptr [ %three, %entry ], [ %rest, %body ]	ptr 0x20 [new]
-48	35	@main	%stop = icmp eq ptr %list, null	F
-49	36	@main	br i1 %stop, label %done, label %body	to %body
-50	39	@main	%value = load i32, ptr %list	i32 1
-51	40	@main	call i32 (ptr, ...) @printf(ptr @format, i32 %value)	i32 2
-52	41	@main	%next = getelementptr inbounds %node, ptr %list, i32 0, i32 1	ptr 0x28 [new + 8]
-53	42	@main	%rest = load ptr, ptr %next	ptr 0x0 [nullary]
-54	43	@main	call void @free(ptr %list)	
-55	44	@main	br label %loop	to %loop
-56	34	@main	%list = phi ptr [ %three, %entry ], [ %rest, %body ]	ptr 0x0 [nullary]
-57	35	@main	%stop = icmp eq ptr %list, null	T
-58	36	@main	br i1 %stop, label %done, label %body	to %done
-59	47	@main	call i32 @puts(ptr @end)	i32 1
-60	48	@main	ret i32 0	
+1	30	@main	%one = call ptr @note(ptr null, i32 0)	calls @note(ptr 0x0 [nullary], i32 0)
+2	19	@note	%after = getelementptr %step, ptr null, i32 1	ptr 0x10 [nullary]
+3	20	@note	%size = ptrtoint ptr %after to i64	i64 16
+4	21	@note	%new = call ptr @malloc(i64 %size)	ptr 0x40 [new]
+5	22	@note	store i32 %heading, ptr %new	
+6	23	@note	%next = getelementptr inbounds %step, ptr %new, i32 0, i32 1	ptr 0x48 [new + 8]
+7	24	@note	store ptr %list, ptr %next	
+8	25	@note	ret ptr %new	
+9	30	@main	%one = call ptr @note(ptr null, i32 0)	ptr 0x40 [new]
+10	31	@main	%two = call ptr @note(ptr %one, i32 90)	calls @note(ptr 0x40 [new], i32 90)
+11	19	@note	%after = getelementptr %step, ptr null, i32 1	ptr 0x10 [nullary]
+12	20	@note	%size = ptrtoint ptr %after to i64	i64 16
+13	21	@note	%new = call ptr @malloc(i64 %size)	ptr 0x60 [new]
+14	22	@note	store i32 %heading, ptr %new	
+15	23	@note	%next = getelementptr inbounds %step, ptr %new, i32 0, i32 1	ptr 0x68 [new + 8]
+16	24	@note	store ptr %list, ptr %next	
+17	25	@note	ret ptr %new	
+18	31	@main	%two = call ptr @note(ptr %one, i32 90)	ptr 0x60 [new]
+19	32	@main	%three = call ptr @note(ptr %two, i32 135)	calls @note(ptr 0x60 [new], i32 135)
+20	19	@note	%after = getelementptr %step, ptr null, i32 1	ptr 0x10 [nullary]
+21	20	@note	%size = ptrtoint ptr %after to i64	i64 16
+22	21	@note	%new = call ptr @malloc(i64 %size)	ptr 0x80 [new]
+23	22	@note	store i32 %heading, ptr %new	
+24	23	@note	%next = getelementptr inbounds %step, ptr %new, i32 0, i32 1	ptr 0x88 [new + 8]
+25	24	@note	store ptr %list, ptr %next	
+26	25	@note	ret ptr %new	
+27	32	@main	%three = call ptr @note(ptr %two, i32 135)	ptr 0x80 [new]
+28	33	@main	br label %loop	to %loop
+29	36	@main	%list = phi ptr [ %three, %entry ], [ %rest, %body ]	ptr 0x80 [new]
+30	37	@main	%stop = icmp eq ptr %list, null	F
+31	38	@main	br i1 %stop, label %done, label %body	to %body
+32	41	@main	%heading = load i32, ptr %list	i32 135
+33	42	@main	%turned = add i32 %heading, 180	i32 315
+34	43	@main	%back = urem i32 %turned, 360	i32 315
+35	44	@main	call i32 (ptr, ...) @printf(ptr @format, i32 %back)	i32 24
+36	45	@main	%next = getelementptr inbounds %step, ptr %list, i32 0, i32 1	ptr 0x88 [new + 8]
+37	46	@main	%rest = load ptr, ptr %next	ptr 0x60 [new]
+38	47	@main	call void @free(ptr %list)	
+39	48	@main	br label %loop	to %loop
+40	36	@main	%list = phi ptr [ %three, %entry ], [ %rest, %body ]	ptr 0x60 [new]
+41	37	@main	%stop = icmp eq ptr %list, null	F
+42	38	@main	br i1 %stop, label %done, label %body	to %body
+43	41	@main	%heading = load i32, ptr %list	i32 90
+44	42	@main	%turned = add i32 %heading, 180	i32 270
+45	43	@main	%back = urem i32 %turned, 360	i32 270
+46	44	@main	call i32 (ptr, ...) @printf(ptr @format, i32 %back)	i32 24
+47	45	@main	%next = getelementptr inbounds %step, ptr %list, i32 0, i32 1	ptr 0x68 [new + 8]
+48	46	@main	%rest = load ptr, ptr %next	ptr 0x40 [new]
+49	47	@main	call void @free(ptr %list)	
+50	48	@main	br label %loop	to %loop
+51	36	@main	%list = phi ptr [ %three, %entry ], [ %rest, %body ]	ptr 0x40 [new]
+52	37	@main	%stop = icmp eq ptr %list, null	F
+53	38	@main	br i1 %stop, label %done, label %body	to %body
+54	41	@main	%heading = load i32, ptr %list	i32 0
+55	42	@main	%turned = add i32 %heading, 180	i32 180
+56	43	@main	%back = urem i32 %turned, 360	i32 180
+57	44	@main	call i32 (ptr, ...) @printf(ptr @format, i32 %back)	i32 24
+58	45	@main	%next = getelementptr inbounds %step, ptr %list, i32 0, i32 1	ptr 0x48 [new + 8]
+59	46	@main	%rest = load ptr, ptr %next	ptr 0x0 [nullary]
+60	47	@main	call void @free(ptr %list)	
+61	48	@main	br label %loop	to %loop
+62	36	@main	%list = phi ptr [ %three, %entry ], [ %rest, %body ]	ptr 0x0 [nullary]
+63	37	@main	%stop = icmp eq ptr %list, null	T
+64	38	@main	br i1 %stop, label %done, label %body	to %done
+65	51	@main	call i32 @puts(ptr @home)	i32 1
+66	52	@main	ret i32 0	

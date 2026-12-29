@@ -1,35 +1,25 @@
-;; Two ways to say 20!. Hover an instruction to see its type.
-;; The arguments of the run name an export and what it takes, as in recursive 5. With none, main runs.
+;; How far does a car roll while it brakes? Twice as fast is four times
+;; as far. Two ways to write it: point at an instruction for its type.
+;; The arguments name a function and a speed, as in folded 50.
 (module
-  ;; Folded: an instruction's operands stand inside its parentheses.
-  (func $recursive (export "recursive") (param $n i64) (result i64)
-    (if (result i64) (i64.eqz (local.get $n))
-      (then (i64.const 1))
-      (else
-        (i64.mul
-          (local.get $n)
-          (call $recursive (i64.sub (local.get $n) (i64.const 1)))))))
+  ;; Folded: what an instruction takes stands inside its parentheses.
+  (func $folded (export "folded") (param $km_h f64) (result f64)
+    (f64.div
+      (call $square (f64.div (local.get $km_h) (f64.const 3.6)))
+      (f64.const 16))) ;; twice the 8 m/s² of good brakes
 
-  ;; Flat: each instruction takes its operands from the stack.
-  (func $loop (export "loop") (param $n i64) (result i64)
-    (local $product i64)
-    i64.const 1
-    local.set $product
-    loop $again
-      local.get $product
-      local.get $n
-      i64.mul
-      local.set $product
-      local.get $n
-      i64.const 1
-      i64.sub
-      local.tee $n
-      i64.const 0
-      i64.gt_u
-      br_if $again
-    end
-    local.get $product)
+  ;; Flat: each instruction takes what it needs from the stack.
+  (func $flat (export "flat") (param $km_h f64) (result f64)
+    local.get $km_h
+    f64.const 3.6
+    f64.div
+    call $square
+    f64.const 16
+    f64.div)
 
-  (func (export "main") (result i64 i64)
-    (call $recursive (i64.const 20))
-    (call $loop (i64.const 20))))
+  (func $square (param $x f64) (result f64)
+    (f64.mul (local.get $x) (local.get $x)))
+
+  (func (export "main") (result f64 f64)
+    (call $folded (f64.const 50))
+    (call $flat (f64.const 100))))

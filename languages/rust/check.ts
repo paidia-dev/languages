@@ -55,10 +55,12 @@ const show = (ds: Diagnostic[]) =>
 const read = (name: string) => readFile(join(examples, name), "utf8");
 
 // Programs rustc accepts get no diagnostic.
-const shapes = await read("shapes.rs");
+const patterns = await read("patterns.rs");
 {
-  const { diagnostics } = await open(shapes);
-  expect("shapes.rs: no diagnostics", diagnostics.length === 0, () => show(diagnostics).join("\n"));
+  const { diagnostics } = await open(patterns);
+  expect("patterns.rs: no diagnostics", diagnostics.length === 0, () =>
+    show(diagnostics).join("\n"),
+  );
 }
 const macros = await read("macros.rs");
 {
@@ -78,6 +80,16 @@ for (const [name, text] of Object.entries({
 }
 
 // An erroneous program gets its error, and only that.
+{
+  const { diagnostics } = await open(await read("missing.rs"));
+  expect(
+    "missing.rs: one E0004, at the value that is matched",
+    diagnostics.length === 1 &&
+      diagnostics[0]?.code === "E0004" &&
+      diagnostics[0].message.includes("Docked"),
+    () => show(diagnostics).join("\n"),
+  );
+}
 {
   const { diagnostics } = await open(await read("type-error.rs"));
   expect(
@@ -140,17 +152,17 @@ for (const [name, text] of Object.entries({
 
 // Hover shows the standard library's documentation.
 {
-  const { uri } = await open(shapes);
-  const rows = shapes.split("\n");
-  const row = rows.findIndex((l) => l.includes("Vec<Box<dyn Shape>>"));
-  const column = (rows[row] ?? "").indexOf("Box") + 1;
+  const { uri } = await open(patterns);
+  const rows = patterns.split("\n");
+  const row = rows.findIndex((l) => l.includes("Vec<&str>"));
+  const column = (rows[row] ?? "").indexOf("Vec") + 1;
   const hover = (await pkg.request(
     "textDocument/hover",
     { textDocument: { uri }, position: { line: row, character: column } },
     { timeoutMs: 60_000 },
   )) as { contents: { value: string } } | null;
   const shown = JSON.stringify(hover?.contents ?? null);
-  expect("hover on `Box`", shown.includes("Box"), () => shown);
+  expect("hover on `Vec`", shown.includes("contiguous growable array"), () => shown);
 }
 
 // A call is completed with a place to go on at for each argument (docs/plan.md L71): the editor needs both
@@ -177,8 +189,8 @@ for (const [name, text] of Object.entries({
 // Macro expansion at the cursor.
 {
   const { uri } = await open(macros);
-  const line = macros.split("\n").findIndex((l) => l.includes("square!(4)"));
-  const character = (macros.split("\n")[line] ?? "").indexOf("square!") + 2;
+  const line = macros.split("\n").findIndex((l) => l.startsWith("status! {"));
+  const character = (macros.split("\n")[line] ?? "").indexOf("status!") + 2;
   const { items } = await pkg.produce(
     {
       output: "expand",
@@ -190,7 +202,9 @@ for (const [name, text] of Object.entries({
   );
   const code = items.find((i) => i.kind === "application/vnd.playground.code+json");
   const text = code ? (code.data as { text: string }).text : "";
-  expect("a macro expands at the cursor", /4\s*\*\s*4/.test(text), () => JSON.stringify(items));
+  expect("a macro expands at the cursor", /NotFound\s*=\s*404/.test(text), () =>
+    JSON.stringify(items),
+  );
 }
 {
   const { uri } = await open(macros);

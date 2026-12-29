@@ -1,10 +1,11 @@
-; A quotient that does not fit stops the program.
+; How many weeks are 100 days? `div` takes the number from two
+; registers, and somebody forgot to clear the upper one.
         global  _start
         section .text
-_start: mov     rax, 100
+_start: mov     edx, 9              ; `xor edx, edx` was meant
+        mov     eax, 100
         mov     ebx, 7
-        mov     edx, 9              ; the upper half of the dividend: `xor edx, edx` was meant
-        div     rbx
+        div     rbx                 ; rax = weeks, rdx = days left
         mov     edi, eax
         mov     eax, 60
         syscall

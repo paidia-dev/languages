@@ -1637,13 +1637,13 @@ if (riscv) {
 // A simulator that has had other programs, right and wrong, assembles as a new one does.
 {
   const texts = [
-    ...["hello", "sort", "input"].map((name) =>
+    ...[either("search", "binary"), either("turn", "smooth"), "input"].map((name) =>
       readFileSync(join(dir, `examples/${name}.s`), "utf8"),
     ),
     local(".macro m (%a)\nli t0, %a\n.end_macro\n.eqv N, 4\nm (N)\nm (5, 6)\n"),
     readFileSync(join(dir, `examples/${either("wide", "delay")}.s`), "utf8"),
     local("m: nop\nN: j N\nj m\n"),
-    readFileSync(join(dir, "examples/hello.s"), "utf8"),
+    readFileSync(join(dir, `examples/${either("search", "binary")}.s`), "utf8"),
   ];
   const all = (simulator: () => typeof one) =>
     texts.map((text) => {

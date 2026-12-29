@@ -1,55 +1,52 @@
-# Counts the lines and the characters of the input, and prints the program's arguments.
+# Which letter comes most often? Breaking a cipher begins with this:
+# in English it is mostly the e. Memory shows how often each one came.
         .eqv SIZE, 64
         .data
+counts: .space 104              # a word for each letter
 buffer: .space SIZE
-lines:  .asciz " lines, "
-chars:  .asciz " characters\n"
 
         .text
-        mv s0, a0               # how many arguments there are
-        mv s1, a1               # the addresses of their texts
-arguments:
-        beqz s0, input
-        lw a0, 0(s1)
-        li a7, 4                # PrintString
-        ecall
-        li a0, '\n'
-        li a7, 11               # PrintChar
-        ecall
-        addi s1, s1, 4
-        addi s0, s0, -1
-        j arguments
-
-input:  li s2, 0                # lines
-        li s3, 0                # characters
+        la s0, counts
 read:   li a0, 0                # from the input
         la a1, buffer
         li a2, SIZE
         li a7, 63               # Read
         ecall
-        beqz a0, done           # the input has ended
-        add s3, s3, a0
+        beqz a0, search         # the input has ended
         la t0, buffer
         add t1, t0, a0
 count:  lbu t2, 0(t0)
-        addi t2, t2, -10        # 0 for the end of a line
-        seqz t2, t2
-        add s2, s2, t2
-        addi t0, t0, 1
+        addi t2, t2, -97        # 0 for an a, 25 for a z
+        li t3, 26
+        bgeu t2, t3, other      # no letter from a to z
+        slli t2, t2, 2
+        add t2, t2, s0
+        lw t3, 0(t2)
+        addi t3, t3, 1
+        sw t3, 0(t2)
+other:  addi t0, t0, 1
         bne t0, t1, count
         j read
 
-done:   mv a0, s2
+search: li t0, 0                # the letter
+        li t1, -1               # how often the best one came
+each:   slli t2, t0, 2
+        add t2, t2, s0
+        lw t3, 0(t2)
+        ble t3, t1, less
+        mv t1, t3
+        mv t4, t0
+less:   addi t0, t0, 1
+        li t2, 26
+        blt t0, t2, each
+
+        addi a0, t4, 97         # back to a letter
+        li a7, 11               # PrintChar
+        ecall
+        li a0, ' '
+        ecall
+        mv a0, t1
         li a7, 1                # PrintInt
-        ecall
-        la a0, lines
-        li a7, 4
-        ecall
-        mv a0, s3
-        li a7, 1
-        ecall
-        la a0, chars
-        li a7, 4
         ecall
         li a7, 10               # Exit
         ecall

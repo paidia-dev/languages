@@ -1,11 +1,11 @@
-FAIL an account pays what is asked: 4 spent, 6 left
-error.InsufficientFunds
-main.zig:7:39: in main.Account.withdraw
-    if (amount > account.balance) return error.InsufficientFunds;
-                                  ^
-main.zig:14:9: in main.spend
-    try account.withdraw(amount);
+FAIL a small lander gets down: 30 kg burnt, 50 kg left
+error.OutOfFuel
+main.zig:9:38: in main.Lander.burn
+    if (kilograms > lander.fuel) return error.OutOfFuel;
+                                 ^
+main.zig:16:9: in main.land
+    try lander.burn(kilograms);
     ^
-main.zig:28:5: in main.test.an account pays what is asked
-    try spend(&account, &.{ 4, 7 });
+main.zig:29:5: in main.test.a small lander gets down
+    try land(&lander, &.{ 30, 60 });
     ^

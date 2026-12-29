@@ -1,13 +1,8 @@
-// Reads lines by calls of Linux, and prints them in capitals until the input ends.
+// Cn y rd ths? Type lines: they come back without vowels, a third
+// shorter. The calls are those of Linux.
         .text
         .global _start
-_start: mov     x0, #1              // to standard output
-        adr     x1, prompt
-        mov     x2, #length
-        mov     x8, #64             // call 64 is write
-        svc     #0
-
-read:   mov     x0, #0              // from standard input
+_start: mov     x0, #0              // from standard input
         adr     x1, line            // into these bytes
         mov     x2, #256            // so many at most
         mov     x8, #63             // call 63 is read
@@ -15,30 +10,32 @@ read:   mov     x0, #0              // from standard input
         cmp     x0, #0
         b.le    end                 // 0 is the end of the input, less an error
 
-        mov     x2, x0
-        mov     x3, #0
-next:   ldrb    w4, [x1, x3]
-        sub     w5, w4, #'a'
-        cmp     w5, #'z' - 'a'
+        add     x2, x1, x0          // the end of what came
+        mov     x3, x1              // x3 reads, x4 writes behind it
+        mov     x4, x1
+        ldr     w5, vowels
+next:   ldrb    w6, [x3], #1
+        sub     w7, w6, #'a'
+        cmp     w7, #25
         b.hi    keep                // no letter from a to z
-        sub     w4, w4, #'a' - 'A'
-        strb    w4, [x1, x3]
-keep:   add     x3, x3, #1
-        cmp     x3, x2
+        lsr     w7, w5, w7          // the bit of this letter
+        tbnz    w7, #0, skip
+keep:   strb    w6, [x4], #1
+skip:   cmp     x3, x2
         b.lo    next
 
-        mov     x0, #1
-        mov     x8, #64
+        mov     x0, #1              // to standard output
+        sub     x2, x4, x1          // what is left
+        mov     x8, #64             // call 64 is write
         svc     #0
-        b       read
+        b       _start
 
 end:    mov     x0, #0              // the status: no error
         mov     x8, #93             // call 93 is exit
         svc     #0
 
         .data
-prompt: .ascii "Type some lines, then end the input.\n"
-length = . - prompt
+vowels: .word   0b100000100000100010001     // u, o, i, e and a
 
         .bss
-line:   .space 256
+line:   .space  256

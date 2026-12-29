@@ -1,29 +1,30 @@
+// Does the fuel last to the ground? The error goes up through each
+// `try`, and Zig tells its way.
 const std = @import("std");
 
-const Account = struct {
-    balance: u32,
+const Lander = struct {
+    fuel: u32, // in kilograms
 
-    fn withdraw(account: *Account, amount: u32) !void {
-        if (amount > account.balance) return error.InsufficientFunds;
-        account.balance -= amount;
+    fn burn(lander: *Lander, kilograms: u32) !void {
+        if (kilograms > lander.fuel) return error.OutOfFuel;
+        lander.fuel -= kilograms;
     }
 };
 
-fn spend(account: *Account, amounts: []const u32) !void {
-    for (amounts) |amount| {
-        try account.withdraw(amount);
-        std.debug.print("{d} spent, {d} left\n", .{ amount, account.balance });
+fn land(lander: *Lander, burns: []const u32) !void {
+    for (burns) |kilograms| {
+        try lander.burn(kilograms);
+        std.debug.print("{d} kg burnt, {d} kg left\n", .{ kilograms, lander.fuel });
     }
 }
 
 pub fn main() !void {
-    var account: Account = .{ .balance = 100 };
-    // The third is too much. The error goes up through each `try`, and Zig tells its way.
-    try spend(&account, &.{ 30, 50, 40 });
+    var lander: Lander = .{ .fuel = 900 };
+    try land(&lander, &.{ 300, 450, 200 });
 }
 
 // A test that an error ends has failed, and tells its way too.
-test "an account pays what is asked" {
-    var account: Account = .{ .balance = 10 };
-    try spend(&account, &.{ 4, 7 });
+test "a small lander gets down" {
+    var lander: Lander = .{ .fuel = 80 };
+    try land(&lander, &.{ 30, 60 });
 }

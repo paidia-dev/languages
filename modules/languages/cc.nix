@@ -148,38 +148,42 @@ let
       };
       examples = [
         {
-          name = "Squares";
-          file = "hello";
+          name = "What a computer keeps of 0.1";
+          file = "float";
         }
         {
-          name = "A linked list";
+          name = "A fractal from x & y";
+          file = "fractal";
+        }
+        {
+          name = "Pointers: a new station on the way";
           file = "list";
         }
         {
-          name = "Structs in memory";
+          name = "Empty bytes in a struct";
           file = "layout";
         }
         {
-          name = "Undefined behaviour";
+          name = "Undefined behaviour: the clock of 2038";
           file = "undefined";
           status = "error";
         }
         {
-          name = "A compile error";
+          name = "A compile error: three mistakes in one line";
           file = "error";
           status = "error";
         }
         {
-          name = "Files beside the code";
+          name = "Files: a robot follows its route";
           file = "files";
           files = [
-            "inventory.h"
-            "inventory.c"
-            "stock.txt"
+            "robot.h"
+            "robot.c"
+            "route.txt"
           ];
         }
         {
-          name = "Input and arguments";
+          name = "Input: a card number checks itself";
           file = "input";
           stdin = "examples/input.stdin";
         }
@@ -215,42 +219,42 @@ let
       };
       examples = [
         {
-          name = "Squares";
-          file = "hello";
+          name = "A doughnut in the light of a lamp";
+          file = "doughnut";
         }
         {
-          name = "A variant and its visitor";
-          file = "shapes";
+          name = "A variant: what a rover reports";
+          file = "variant";
         }
         {
           name = "Objects in memory";
           file = "layout";
         }
         {
-          name = "Exceptions and destructors";
+          name = "Exceptions: a door that always closes";
           file = "exceptions";
         }
         {
-          name = "Out of bounds";
+          name = "Out of bounds: an endless countdown";
           file = "bounds";
           status = "error";
         }
         {
-          name = "A compile error";
+          name = "A compile error: two texts joined";
           file = "error";
           status = "error";
         }
         {
-          name = "Files beside the code";
+          name = "Files: a map of stars";
           file = "files";
           files = [
-            "inventory.hpp"
-            "inventory.cpp"
-            "stock.txt"
+            "sky.hpp"
+            "sky.cpp"
+            "stars.txt"
           ];
         }
         {
-          name = "Input and arguments";
+          name = "Input: how a fax counts dots";
           file = "input";
           stdin = "examples/input.stdin";
         }

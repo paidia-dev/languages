@@ -158,27 +158,27 @@ let
         )
         [
           {
-            name = "The stack and a definition";
-            file = "hello";
+            name = "A picture whose rows are numbers";
+            file = "rocket";
           }
           {
-            name = "FizzBuzz";
-            file = "fizzbuzz";
+            name = "The stack: 10 000 seconds in hours";
+            file = "time";
           }
           {
-            name = "A word that makes words";
-            file = "array";
+            name = "A word that makes words: how long light travels";
+            file = "light";
           }
           {
-            name = "Floats and locals";
-            file = "floats";
+            name = "Floats and locals: a planet's year";
+            file = "year";
           }
           {
-            name = "Errors a program handles";
+            name = "Errors a program handles: a robot's arm";
             file = "catch";
           }
           {
-            name = "Input";
+            name = "Input: a language for hours and minutes";
             file = "input";
             stdin = "examples/input.stdin";
           }
