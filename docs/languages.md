@@ -297,8 +297,9 @@ page that a program prints is drawn below its text, or alone.
 CPython 3.14, built to WebAssembly by the project Pyodide, with the standard library and its time zones. In
 a notebook a value that has HTML of its own (`_repr_html_`) is shown as that.
 
-- **Editor:** ty, Astral's type checker: errors, hover, completion, definitions, references, rename,
-  signature help and inlay hints, with the types of the packages that a site adds. Ruff formats.
+- **Editor:** ty, Astral's type checker: errors, with the import that a name needs as a quick fix; hover,
+  completion, definitions, references, rename, signature help and inlay hints, with the types of the packages
+  that a site adds. Ruff formats.
 - **Outputs:** Output, with matplotlib's figures as images.
 - **Input:** `input()`, `sys.stdin`; arguments in `sys.argv`. A program can also wait for a line from the
   reader, with [JSPI](#browsers-and-phones).

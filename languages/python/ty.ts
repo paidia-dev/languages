@@ -18,7 +18,7 @@ export interface TyDiagnostic {
 export interface Handle {
   free(): void;
 }
-/** An edit that goes with a completion, such as the import it needs. */
+/** An edit that goes with a completion or an action, such as the import it needs. */
 export interface TyEdit {
   range: TyRange;
   new_text: string;
@@ -31,6 +31,13 @@ export interface Completion {
   insert_text: string | undefined;
   additional_text_edits: TyEdit[] | undefined;
 }
+/** What mends a diagnostic. */
+export interface CodeAction {
+  title: string;
+  edits: TyEdit[];
+  /** Not so of the action that only hides the diagnostic, with `# ty: ignore`. */
+  preferred: boolean;
+}
 export interface Workspace {
   openFile(path: string, contents: string): Handle;
   updateOptions(options: unknown): void;
@@ -40,6 +47,7 @@ export interface Workspace {
   hover(handle: Handle, position: TyPosition): { markdown: string } | undefined;
   completions(handle: Handle, position: TyPosition): Completion[];
   semanticTokens(handle: Handle): SemanticToken[];
+  codeActions(handle: Handle, diagnostic: TyDiagnostic): CodeAction[] | undefined;
   gotoDefinition(handle: Handle, position: TyPosition): LocationLink[];
   gotoReferences(handle: Handle, position: TyPosition): LocationLink[];
   prepareRename(handle: Handle, position: TyPosition): TyRange | undefined;

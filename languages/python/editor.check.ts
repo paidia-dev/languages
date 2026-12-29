@@ -63,5 +63,20 @@ const options = { options: { tabSize: 4, insertSpaces: true } };
 const [edit] = (await ask("textDocument/formatting", options)) as { newText: string }[];
 assert.match(edit?.newText ?? "", /return name \* times\n\n\ngreet/);
 
+// A name that a module of the library has: the fix is its import. That the error can be hidden is no fix.
+const unknown = pkg.open("é = 1\nprint(math.sqrt(é), nowhere)\n");
+const context = { diagnostics: await pkg.diagnostics(unknown) };
+assert.equal(context.diagnostics.length, 2);
+const asked = { textDocument: { uri: unknown }, range: at(1, 0, 29), context };
+const fixes = (await pkg.request("textDocument/codeAction", asked)) as object[];
+assert.deepEqual(fixes, [
+  {
+    title: "import math",
+    kind: "quickfix",
+    diagnostics: context.diagnostics.slice(0, 1),
+    edit: { changes: { [unknown]: [{ range: at(0, 0, 0), newText: "import math\n" }] } },
+  },
+]);
+
 await pkg.close();
-console.log("ok   definition, references, rename, signatures and formatting");
+console.log("ok   definition, references, rename, signatures, formatting and quick fixes");

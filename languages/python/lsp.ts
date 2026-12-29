@@ -179,6 +179,7 @@ async function start(): Promise<Server> {
     capabilities: {
       completionProvider: { triggerCharacters: ["."] },
       signatureHelpProvider: { triggerCharacters: ["(", ","], retriggerCharacters: [")"] },
+      codeActionProvider: { codeActionKinds: ["quickfix"] },
       workspace: { textDocumentContent: { schemes: ["playground"] } },
       semanticTokensProvider: {
         legend: { tokenTypes: TOKEN_TYPES, tokenModifiers: [] },

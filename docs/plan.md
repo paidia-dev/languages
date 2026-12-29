@@ -7063,3 +7063,5 @@ A program that cannot start is marked before it runs, and a message says what he
   name that a library declares: `words.lenght` stayed silent. So a second service checks the types of the same files, and
   only its "Did you mean …?" is told. `checkJs: true` for one service would take away the words of the text that
   completion offers where a value has no type.
+- **Python: a name that a module has gets its import,** as a quick fix of ty's. ty's other fix, a comment that hides the
+  error, is not offered, and neither is TypeScript's.

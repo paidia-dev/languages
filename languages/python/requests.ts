@@ -1,11 +1,11 @@
 /**
  * What the Python editor asks ty beside diagnostics, hover, completion and colours: definitions
  * (also in the standard library's stubs and the site's packages, whose text the page then asks
- * for), references, rename, signature help and inlay hints; and Ruff's formatter, which ty's
- * WebAssembly build holds.
+ * for), references, rename, signature help, inlay hints and quick fixes, such as the import that a
+ * name needs; and Ruff's formatter, which ty's WebAssembly build holds.
  */
-import { positionAt } from "@paidia/protocol";
-import type { Position, Requests, TextDocument } from "@paidia/worker";
+import { positionAt, type Range } from "@paidia/protocol";
+import type { Diagnostic, Position, Requests, TextDocument } from "@paidia/worker";
 import { fileAt } from "../beside.ts";
 import { CONTENT, libraryPath, libraryUri } from "../library-text.ts";
 import type { Handle, TyModule, TyPosition, TyRange, Workspace } from "./ty.ts";
@@ -39,6 +39,10 @@ export const rangeOf = ({ start, end }: TyRange) => ({
   start: position(start),
   end: position(end),
 });
+
+/** A diagnostic of a document: its place and its kind. */
+const keyOf = ({ start, end }: Range, code: unknown) =>
+  [start.line, start.character, end.line, end.character, code].join(" ");
 
 export function requests({ ty, workspace, open, sitePackage }: Project): Requests {
   const at = ({ line, character }: Position) => new ty.Position(line + 1, character + 1);
@@ -138,6 +142,25 @@ export function requests({ ty, workspace, open, sitePackage }: Project): Request
         if (label === ": Unknown") return [];
         const kind = hint.kind === 0 ? (1 as const) : (2 as const);
         return [{ position: position(hint.position), label, kind }];
+      });
+    },
+    "textDocument/codeAction": ({ context }, _, document) => {
+      const { handle } = open(document);
+      const told: readonly Diagnostic[] = context.diagnostics;
+      const asked = new Map(told.map((d) => [keyOf(d.range, d.code), d]));
+      return workspace.checkFile(handle).flatMap((found) => {
+        const place = found.toRange(workspace);
+        const diagnostic = place && asked.get(keyOf(rangeOf(place), found.id()));
+        const fixes = diagnostic ? workspace.codeActions(handle, found) : undefined;
+        found.free();
+        if (!diagnostic || !fixes) return [];
+        return fixes
+          .filter(({ preferred }) => preferred)
+          .map(({ title, edits: all }) => {
+            const edits = all.map((e) => ({ range: rangeOf(e.range), newText: e.new_text }));
+            const edit = { changes: { [document.uri]: edits } };
+            return { title, kind: "quickfix", diagnostics: [diagnostic], edit };
+          });
       });
     },
     "textDocument/formatting": (_params, _, document) => {

@@ -23,7 +23,7 @@
 #                             completion, a signature, a definition and an
 #                             inlay hint, every example, cancellation
 #   checks.python-editor      go to definition, into the standard library too,
-#                             references, rename and formatting
+#                             references, rename, formatting and quick fixes
 #                             (languages/python/editor.check.ts)
 #   checks.python-input       a stdin line and an argument reach the program; one
 #                             without input asks for each line, and other
