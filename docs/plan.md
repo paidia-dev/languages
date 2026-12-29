@@ -14,7 +14,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 |---|---|
 | OCaml | D22, several engines and steps D62, the Check library D60 |
 | Koka | D23, fip diagnostics and wrong JavaScript refused D59 |
-| Effekt | D24, 0.89.0 L25, 0.90.0 L81 |
+| Effekt | D24, 0.89.0 L25, 0.90.0 L81, 0.91.0 L120 |
 | OxCaml | D25 |
 | Haskell | D26, local packages, a Compile output and the native GHC D58; Stop L63 |
 | JavaScript, TypeScript | D27, JavaScript's errors in the editor L118 |
@@ -7091,3 +7091,11 @@ Python has both in its standard library, so a reader sees what Python itself mak
 - **Neither runs the program,** so both follow the text as the reader types.
 - **`languages/python/listings.py` has a namespace of its own.** It uses functions of `runner.py`, and a name that both
   have would break the next run.
+
+### L120. Effekt 0.91.0 (2026-12-29)
+
+Built as L25 has it, with a new hash of the source; the dependencies are those of 0.90.0. The language changed in two
+places, so a page's program may need a new word:
+
+- The module `exception` has `throw` in place of `raise`. It takes the exception alone, without a message.
+- A handler names the types of an operation that has some: `def choose[A](x, y) = …`.

@@ -469,7 +469,7 @@ restarts, CLOS and `loop`. A run shows what the program prints and the values of
 <a id="effekt"></a>
 ### Effekt
 
-`effekt` · 0.90.0
+`effekt` · 0.91.0
 
 Effekt's own compiler, which makes JavaScript.
 

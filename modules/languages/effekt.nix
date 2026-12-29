@@ -70,12 +70,12 @@
   ...
 }:
 let
-  version = "0.90.0";
+  version = "0.91.0";
 
   # A release's source (with Kiama, a submodule) and the hash of its sbt dependencies.
   compilers = {
-    "0.90.0" = {
-      hash = "sha256-LLQ2ay+MaVLSloX1l45mAIGY7o8If3v8Wsv7oOzJWuk=";
+    "0.91.0" = {
+      hash = "sha256-W2vy7sY/oZowIpO9r3XAHhm8ul0AggYLIJ/wFn9MI6Y=";
       depsHash = "sha256-docRB4H9N32m8gGMZcrEe+16sfXKi7UuoMSkAqE4hkU=";
     };
   };
