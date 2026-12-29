@@ -302,6 +302,7 @@ in
             ) root)
             ../../languages/ended.ts
             ../../languages/cc/commands.ts
+            ../../languages/cc/debug.ts
             ../../languages/cc/listing.ts
             ../../languages/cc/source.ts
             ../../languages/cc/tar.ts

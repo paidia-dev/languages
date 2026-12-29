@@ -118,12 +118,23 @@ let
       (listing "wasm" "WebAssembly" [ optimize ])
       (listing "llvm-ir" "LLVM IR" [ optimize ])
       (listing "preprocessed" "Preprocessed" [ ])
+      {
+        id = "layout";
+        title = "Memory layout";
+        triggers = [ trigger ];
+        kinds = [
+          "image/svg+xml"
+          "text/plain"
+          "text/x-ansi"
+        ];
+        inherit timeoutMs;
+      }
     ];
 
   languages = {
     c = {
       name = "C";
-      description = "C23, compiled in your browser by clang, with its errors, warnings and fixes as you type, and the headers and sources beside the code. The program runs there too, as a 32-bit one (a long has 4 bytes). An overflow, an index outside a declared array, a null pointer, a division by zero or memory freed twice ends it with a message; a use after free, an index past what malloc gave or an uninitialised variable is not found. See the WebAssembly, LLVM IR and preprocessed source.";
+      description = "C23, compiled in your browser by clang, with its errors, warnings and fixes as you type, and the headers and sources beside the code. The program runs there too, as a 32-bit one (a long has 4 bytes). An overflow, an index outside a declared array, a null pointer, a division by zero or memory freed twice ends it with a message; a use after free, an index past what malloc gave or an uninitialised variable is not. See the WebAssembly, LLVM IR, preprocessed source and structs in memory.";
       aliases = [ "c23" ];
       extensions = [
         ".c"
@@ -143,6 +154,10 @@ let
         {
           name = "A linked list";
           file = "list";
+        }
+        {
+          name = "Structs in memory";
+          file = "layout";
         }
         {
           name = "Undefined behaviour";
@@ -172,7 +187,7 @@ let
     };
     cpp = {
       name = "C++";
-      description = "C++26, compiled in your browser by clang with libc++, with its errors, warnings and fixes as you type, and the headers and sources beside the code. The program runs there too, as a 32-bit one (a long has 4 bytes), with exceptions. An overflow, an index outside an array or a vector, a null pointer, a division by zero or memory freed twice ends it with a message; a use after delete, an invalid iterator or an uninitialised variable is not found. See the WebAssembly, LLVM IR and preprocessed source.";
+      description = "C++26, compiled in your browser by clang with libc++, with its errors, warnings and fixes as you type, and the headers and sources beside the code. The program runs there too, as a 32-bit one (a long has 4 bytes), with exceptions. An overflow, an index outside an array or a vector, a null pointer, a division by zero or memory freed twice ends it with a message; a use after delete, an invalid iterator or an uninitialised variable is not. See the WebAssembly, LLVM IR and objects in memory.";
       aliases = [
         "cxx"
         "cplusplus"
@@ -206,6 +221,10 @@ let
         {
           name = "A variant and its visitor";
           file = "shapes";
+        }
+        {
+          name = "Objects in memory";
+          file = "layout";
         }
         {
           name = "Exceptions and destructors";
@@ -474,9 +493,13 @@ in
           files = [
             (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) root)
             files.shared
+            ../../languages/areas.ts
+            ../../languages/chart.ts
+            ../../languages/described.ts
             ../../languages/ended.ts
             ../../languages/program-module.ts
             ../../languages/native-server.ts
+            ../../languages/show.ts
             ../../languages/wasi.ts
           ];
           script = "node languages/cc/build.ts $TMPDIR/workers";

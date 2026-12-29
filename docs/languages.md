@@ -113,7 +113,7 @@ C23 with the C library wasi-libc.
   fixes, hover, completion, signature help, inlay hints, definitions, references, rename and formatting.
   Without JSPI it is clang: errors and warnings, quick fixes, hover, completion and signature help.
 - **Outputs:** Output; Compile, clang's messages; WebAssembly; LLVM IR; Preprocessed, the source after
-  the preprocessor.
+  the preprocessor; Memory layout, a picture of each struct and union with its members and its padding.
 - **Input:** `scanf`, `fgets`; arguments in the `argv` of `main`. A program can also wait for a line from the
   reader, with [JSPI](#browsers-and-phones).
 - **Files:** `#include "greet.h"`. A `greet.c` is compiled and linked with the program at a run, and its
@@ -131,7 +131,8 @@ C23 with the C library wasi-libc.
 The same compiler as for C: C++26 with LLVM's library libc++, exceptions and `import std`.
 
 - **Editor:** as for C.
-- **Outputs:** Output; Compile, clang's messages; WebAssembly; LLVM IR; Preprocessed.
+- **Outputs:** Output; Compile, clang's messages; WebAssembly; LLVM IR; Preprocessed; Memory layout, in which a
+  class has the pointer to its virtual functions and the members of its bases too.
 - **Input:** `std::cin`; arguments in the `argv` of `main`. A program can also wait for a line from the
   reader, with [JSPI](#browsers-and-phones).
 - **Files:** `#include "greet.h"`. A `greet.cpp` (also `.cc`, `.cxx`) is compiled and linked with the

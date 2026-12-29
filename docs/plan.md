@@ -43,7 +43,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Elixir (after the split) | L45 |
 | C#, F# (after the split) | L53 |
 | Scheme | D48 |
-| C, C++ (after the split) | L34 |
+| C, C++ (after the split) | L34, structs in memory L165 |
 | LLVM IR (after the split) | L48 |
 | Fortran (after the split) | L54 |
 | Shell (after the split) | L39 |
@@ -7198,3 +7198,20 @@ A model draws its solutions with the functions of `ide/vis.mzn`, a part of MiniZ
 - **A bar leads to its entries:** the line that opens the account, and each posting to it and to the accounts below it in this
   currency.
 - **The chart is `languages/chart.ts`,** which now sets a row in by any depth.
+
+### L165. C and C++: a struct in memory is a picture (2026-12-29)
+
+The output Memory layout (`layout`) draws each struct, class and union of the reader's: bytes in rows from the left,
+each member as wide as it is large, and the padding hatched. The order of the members then shows what it costs.
+
+- **From clang's debug information** (`-g -fno-eliminate-unused-debug-types`), which has every type of the program with
+  the place, the size, the type and the line of each member, in the text of LLVM's IR that two other outputs read
+  already (`languages/cc/debug.ts`). The dump that clang has for this (`-fdump-record-layouts-complete`) names no line,
+  and prints 3,600 lines of the library beside a program that includes `<string>`.
+- **A picture of its own and not the framework's drawing of memory cells.** There a box holds a value. Here nothing has
+  run yet, and what is shown is where each member lies and what stays empty between them.
+- **A row has eight bytes, or four** where nothing in the type is larger than that. So a number that lies across two
+  rows is one that is not aligned.
+- **What a type builds on is a part of it:** the pointer to the virtual functions, and the members of a base where they
+  lie. A virtual base has no fixed place in the debug information; it is one part with the padding around it.
+- **The reader's types alone:** those of the code and of the files beside it. A press on a member leads to its line.

@@ -6,8 +6,9 @@
  *
  *   node languages/cc/behaviour.check.ts <c|cpp> <package-dir>
  */
-import type { Item, ServerDiagnostic } from "@paidia/protocol";
+
 import { startPackage } from "@paidia/core/conformance";
+import type { Item, ServerDiagnostic } from "@paidia/protocol";
 
 const [id, dir] = process.argv.slice(2);
 if (!dir || (id !== "c" && id !== "cpp"))
@@ -207,6 +208,17 @@ int main() { assert(raise > 1); }
     output: "preprocessed",
     text: SQUARE,
     want: ["ok", "return ((side) * (side));", "stdio", "lines"],
+  },
+  {
+    name: "a struct in memory, with its padding",
+    output: "layout",
+    text: "struct unused {\n  char kind;\n  double time;\n};\nint main() {}\n",
+    want: [
+      "ok",
+      "<title>struct unused: 16 bytes, 7 bytes of padding</title>",
+      ">time</text>",
+      ">double</text>",
+    ],
   },
 ];
 const own: Record<typeof id, Produces[]> = {

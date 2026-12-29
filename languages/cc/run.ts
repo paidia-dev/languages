@@ -3,18 +3,19 @@
  * lld (./toolchain.ts), the sources beside the code too, and runs the program (./program.ts) with the reader's standard input and
  * arguments; what it writes is shown as it comes, and where a site gives no input text it asks the
  * reader for each line, if the browser can suspend the program (JSPI). The other outputs show what clang
- * says and makes on the way: its messages, and the preprocessed source, LLVM's IR and the WebAssembly
- * (./listing.ts).
+ * says and makes on the way: its messages, the preprocessed source, LLVM's IR and the WebAssembly
+ * (./listing.ts), and how the structs lie in memory (./layout.ts).
  *
  * Nothing can interrupt a program from outside, so one that never ends is the host's timeout,
  * which restarts this worker (the framework's docs/protocol.md §4.4).
  */
 import type { Item, Range } from "@paidia/protocol";
-import { type Produced, type ProduceContext, serve } from "@paidia/worker";
+import { type ProduceContext, type Produced, serve } from "@paidia/worker";
 import { others } from "../beside.ts";
 import { endedWith } from "../ended.ts";
 import type { Ran } from "./commands.ts";
 import { pieces, READABLE } from "./diagnostics.ts";
+import { layouts } from "./layout.ts";
 import { linkerErrors } from "./linker.ts";
 import { llvmIr, preprocessed, wasmText } from "./listing.ts";
 import { runProgram } from "./program.ts";
@@ -29,6 +30,8 @@ import { type Config, start } from "./worker.ts";
 const OPTIMIZE = "-O0";
 /** clang's option for the lines that a listing's parts come from. */
 const LINES_ONLY = "-gline-tables-only";
+/** Those for the types too, also for one that nothing uses. */
+const TYPES = ["-g", "-fno-eliminate-unused-debug-types"];
 
 const ansi = (stream: "stdout" | "stderr", text: string): Item => ({
   kind: "text/x-ansi",
@@ -148,7 +151,7 @@ function outputs(toolchain: Toolchain, { id, version }: Config) {
 
   /** An output that shows a file clang writes. */
   const listing =
-    (action: string[], show: (text: string, source: Source) => Item) =>
+    (action: string[], show: (text: string, source: Source, context: ProduceContext) => Item[]) =>
     async (context: ProduceContext): Promise<Produced> => {
       const source = sourceOf(context);
       // The choice "o2" is -O2; the preprocessed source has none.
@@ -156,7 +159,7 @@ function outputs(toolchain: Toolchain, { id, version }: Config) {
       return inTurn(context, async () => {
         const ran = await compile(source, [optimize ?? OPTIMIZE, ...action, "-o", "listing"]);
         return ran.ok
-          ? { status: "ok", items: [show(text("listing"), source)] }
+          ? { status: "ok", items: show(text("listing"), source, context) }
           : { status: "error", items: said(ran, source) };
       });
     };
@@ -165,13 +168,19 @@ function outputs(toolchain: Toolchain, { id, version }: Config) {
     name: id,
     version,
     // While a program waits for a line, others compile and run: `inTurn` keeps the toolchain's files.
-    sideBySide: ["run", "compile", "wasm", "llvm-ir", "preprocessed"],
+    sideBySide: ["run", "compile", "wasm", "llvm-ir", "preprocessed", "layout"],
     produce: {
       run,
       compile: messages,
-      wasm: listing(["-S", LINES_ONLY], wasmText),
-      "llvm-ir": listing(["-S", "-emit-llvm", LINES_ONLY], llvmIr),
-      preprocessed: listing(["-E"], (text, source) => preprocessed(text, source, id)),
+      wasm: listing(["-S", LINES_ONLY], (text, source) => [wasmText(text, source)]),
+      "llvm-ir": listing(["-S", "-emit-llvm", LINES_ONLY], (text, source) => [
+        llvmIr(text, source),
+      ]),
+      preprocessed: listing(["-E"], (text, source) => [preprocessed(text, source, id)]),
+      layout: listing(["-S", "-emit-llvm", ...TYPES], (text, source, { document }) => {
+        const beside = others(document.files, MAIN[id]).map(({ name }) => name);
+        return layouts(text, source, (file) => source.holds(file) || beside.includes(file));
+      }),
     },
   });
 }

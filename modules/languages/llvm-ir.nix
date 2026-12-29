@@ -486,6 +486,7 @@ in
             (lib.fileset.unions (
               map (name: ../../languages/cc + "/${name}.ts") [
                 "commands"
+                "debug"
                 "listing"
                 "program"
                 "source"

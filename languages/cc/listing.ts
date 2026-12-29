@@ -4,6 +4,7 @@
  * library left out. Line tables (`-gline-tables-only`) say which line a part comes from.
  */
 import type { Item, Range } from "@paidia/protocol";
+import { field, fileOf, nodesOf } from "./debug.ts";
 import type { Source as WholeSource } from "./source.ts";
 
 /** What a listing asks of the text it is made from. */
@@ -101,27 +102,15 @@ function write(listing: Listing, parts: Part[]) {
 
 /** Which place in the files that `holds` names a line of LLVM's IR comes from, of the text `lines`. */
 function placesOfIr(lines: string[], holds: (name: string) => boolean) {
-  // The debug information: a location is a line and a scope, a scope leads to a file.
-  const nodes = new Map<string, string>();
-  for (const line of lines) {
-    const node = /^(!\d+) = (?:distinct )?(!DI\w+\(.*\))$/.exec(line);
-    if (node) nodes.set(node[1] as string, node[2] as string);
-  }
-  const field = (node: string, name: string) =>
-    new RegExp(`\\b${name}: ("[^"]*"|!\\d+|\\d+)`).exec(node)?.[1];
-  const fileOf = (scope: string | undefined): string => {
-    const node = scope === undefined ? undefined : nodes.get(scope);
-    if (node === undefined) return "";
-    if (node.startsWith("!DIFile")) return field(node, "filename")?.slice(1, -1) ?? "";
-    return fileOf(field(node, "file") ?? field(node, "scope"));
-  };
+  // A location is a line and a scope, and a scope leads to a file.
+  const nodes = nodesOf(lines);
   /** For the code of an inlined function, where it was called. */
   const placeOf = (line: string | undefined): Place | undefined => {
     let id = / !dbg (!\d+)/.exec(line ?? "")?.[1];
     while (id !== undefined) {
       const node: string = nodes.get(id) ?? "";
       const [line, column] = ["line", "column"].map((name) => Number(field(node, name) ?? 0));
-      const place = { name: fileOf(id), line: line as number, column: column as number };
+      const place = { name: fileOf(nodes, id), line: line as number, column: column as number };
       if (holds(place.name)) return place;
       id = field(node, "inlinedAt");
     }
