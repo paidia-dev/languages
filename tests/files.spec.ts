@@ -21,10 +21,10 @@ const LANGUAGES = {
   c: "inventory.h",
   cpp: "inventory.hpp",
   haskell: "Inventory.hs",
-  java: "Item.java",
-  javascript: "inventory.js",
-  python: "inventory.py",
-  typescript: "inventory.ts",
+  java: "Backup.java",
+  javascript: "distance.js",
+  python: "nights.py",
+  typescript: "tables.ts",
 };
 
 for (const [id, imported] of Object.entries(LANGUAGES))

@@ -1,1 +1,9 @@
-0, 1, 1, 2, 3, 5, 8, 13, 21, 34
+Guard: Halt! Who goes there?
+  You: Robin
+Guard: The password, Robin?
+  You: sunshine
+Guard: Wrong. Again?
+  You: starlight
+Guard: Wrong. Again?
+  You: moonlight
+Guard: At last. In with you, Robin.

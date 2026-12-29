@@ -1,9 +1,14 @@
-// Reads numbers, one a line; the arguments are the program's own.
+// The steps of a week, one day a line. The argument is the goal of a day.
 void main(String[] args) {
-    var sum = 0;
+    int goal = args.length > 0 ? Integer.parseInt(args[0]) : 8000;
+    int day = 0, sum = 0, reached = 0;
+
     for (var line = IO.readln(); line != null; line = IO.readln()) {
-        sum += Integer.parseInt(line.trim());
+        int steps = Integer.parseInt(line.trim());
+        day++;
+        sum += steps;
+        if (steps >= goal) reached++;
+        IO.println("day %d %6d %s%s".formatted(day, steps, "▪".repeat(steps / 1000), steps >= goal ? " ✓" : ""));
     }
-    IO.println("arguments: " + String.join(" ", args));
-    IO.println("sum: " + sum);
+    if (day > 0) IO.println("%d of %d days, %d steps on average".formatted(reached, day, sum / day));
 }

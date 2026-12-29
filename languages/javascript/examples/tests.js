@@ -1,8 +1,10 @@
 // Your code: Check runs the exercise's tests on it.
-function total(numbers) {
-  let result = 0;
-  for (const number of numbers) result += number;
-  return result;
+// What does an abbreviation in a chat stand for? Here is the way back.
+function abbreviate(phrase) {
+  return phrase
+    .split(/[ -]/)
+    .map((word) => word[0].toUpperCase())
+    .join("");
 }
 
-console.log(total([1, 2, 3]));
+console.log(abbreviate("as soon as possible"));

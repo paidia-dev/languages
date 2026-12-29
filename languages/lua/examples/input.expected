@@ -1,2 +1,9 @@
-Hello, Ada!
-Arguments: none
+e  _ _ _ _ e _ _   
+a  _ a _ _ e _ _   
+s  _ a _ _ e _ _   x
+n  _ a n _ e _ n   x
+r  _ a n _ e r n   x
+o  _ a n _ e r n   xx
+t  _ a n t e r n   xx
+l  l a n t e r n   xx
+Found, with 2 wrong.

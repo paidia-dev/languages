@@ -1,7 +1,8 @@
 // An exception that nothing catches ends the program, with its trace.
-var orders = new Dictionary<string, int> { ["tea"] = 2, ["cake"] = 1 };
+// Here one letter is missing. `TryGetValue` asks without risk.
+var minutes = new Dictionary<string, int> { ["Harbour"] = 4, ["Museum"] = 9, ["Airport"] = 31 };
 
-Console.WriteLine($"tea: {Price("tea")}");
-Console.WriteLine($"pie: {Price("pie")}");
+Console.WriteLine($"Museum: {Ride("Museum")}");
+Console.WriteLine($"Harbor: {Ride("Harbor")}");
 
-int Price(string item) => orders[item] * 3;
+string Ride(string stop) => $"{minutes[stop]} minutes by tram";

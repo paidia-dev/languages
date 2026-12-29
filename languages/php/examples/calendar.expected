@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<title>April 2027</title>
+<style>
+  body { font: 1rem system-ui; color: #223; background: #fff8ec; }
+  h1 { color: #b8442c; margin: .5rem; }
+  main { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+  b, p { margin: 0; padding: .2rem .3rem; }
+  p { min-height: 2.6rem; border-radius: .4rem; background: white; }
+  .cake { background: #ffd27a; }
+  small { display: block; }
+</style>
+
+<h1>April 2027</h1>
+<main>
+  <b>M</b> <b>T</b> <b>W</b> <b>T</b> <b>F</b> <b>S</b> <b>S</b>
+  <p style="grid-column: 4"
+    >1</p>
+  <p style="grid-column: auto"
+    >2</p>
+  <p style="grid-column: auto"
+    >3</p>
+  <p style="grid-column: auto"
+    class="cake">4 🎂 <small>Ida</small></p>
+  <p style="grid-column: auto"
+    >5</p>
+  <p style="grid-column: auto"
+    >6</p>
+  <p style="grid-column: auto"
+    >7</p>
+  <p style="grid-column: auto"
+    >8</p>
+  <p style="grid-column: auto"
+    >9</p>
+  <p style="grid-column: auto"
+    >10</p>
+  <p style="grid-column: auto"
+    >11</p>
+  <p style="grid-column: auto"
+    >12</p>
+  <p style="grid-column: auto"
+    >13</p>
+  <p style="grid-column: auto"
+    >14</p>
+  <p style="grid-column: auto"
+    >15</p>
+  <p style="grid-column: auto"
+    >16</p>
+  <p style="grid-column: auto"
+    class="cake">17 🎂 <small>Nana</small></p>
+  <p style="grid-column: auto"
+    >18</p>
+  <p style="grid-column: auto"
+    >19</p>
+  <p style="grid-column: auto"
+    >20</p>
+  <p style="grid-column: auto"
+    >21</p>
+  <p style="grid-column: auto"
+    >22</p>
+  <p style="grid-column: auto"
+    >23</p>
+  <p style="grid-column: auto"
+    >24</p>
+  <p style="grid-column: auto"
+    >25</p>
+  <p style="grid-column: auto"
+    >26</p>
+  <p style="grid-column: auto"
+    >27</p>
+  <p style="grid-column: auto"
+    >28</p>
+  <p style="grid-column: auto"
+    class="cake">29 🎂 <small>Bo &amp; Al</small></p>
+  <p style="grid-column: auto"
+    >30</p>
+</main>
+</html>

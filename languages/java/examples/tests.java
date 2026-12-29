@@ -1,10 +1,9 @@
 // Your code: Check runs the exercise's tests on it.
-int total(int... numbers) {
-    int sum = 0;
-    for (int number : numbers) sum += number;
-    return sum;
+// In a knockout the loser of each match goes home. How many matches until one is left?
+int matches(int players) {
+    return Math.max(0, players - 1);
 }
 
 void main() {
-    IO.println(total(1, 2, 3));
+    IO.println(matches(8));
 }

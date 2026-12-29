@@ -1,6 +1,9 @@
-// inventory.ts and stock.json stand beside this program.
-import { worth } from "./inventory.ts";
-import stock from "./stock.json" with { type: "json" };
+// Who sits where at the wedding? tables.ts and guests.json stand beside this program.
+import guests from "./guests.json" with { type: "json" };
+import { seat } from "./tables.ts";
 
-for (const { name, count } of stock) console.log(`${name}: ${count}`);
-console.log(`All of it is worth ${worth(stock).toFixed(2)}.`);
+const chairs = 3;
+for (const [n, table] of seat(guests, chairs).entries()) {
+  const names = table.map((guest) => guest.name).join(", ");
+  console.log(`Table ${n + 1}  ${"●".repeat(table.length).padEnd(chairs, "○")}  ${names}`);
+}

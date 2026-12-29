@@ -1,0 +1,7 @@
+class Trail
+  include Enumerable
+  def initialize: (*Integer) -> void
+  def each: { (Integer) -> untyped } -> Array[Integer]
+  def climb: -> Integer
+  def picture: (?Integer) -> Array[String]
+end

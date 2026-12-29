@@ -90,20 +90,20 @@ let
 
   examples = [
     {
-      name = "Hello, world";
-      file = "hello";
+      name = "When friends around the world are awake";
+      file = "friends";
     }
     {
-      name = "An async function";
+      name = "Three taxis, asked at once";
       file = "async";
     }
     {
-      name = "Input and arguments";
+      name = "Input: a story with your words";
       file = "input";
       stdin = "examples/input.stdin";
     }
     {
-      name = "An error";
+      name = "An error: a weight that is a text";
       file = "error";
       status = "error";
     }
@@ -213,17 +213,17 @@ let
           ) examples
           ++ [
             {
-              name = "Files beside the code";
+              name = "Files: how far it is from city to city";
               path = "examples/files.js";
               expected = "examples/files.expected";
               files = [
                 {
-                  path = "inventory.js";
-                  source = "examples/inventory.js";
+                  path = "distance.js";
+                  source = "examples/distance.js";
                 }
                 {
-                  path = "stock.json";
-                  source = "examples/stock.json";
+                  path = "cities.json";
+                  source = "examples/cities.json";
                 }
               ];
             }

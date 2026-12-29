@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-test("sums a list", () => {
-  assert.equal(total([1, 2, 3]), 6);
+test("two rides are two tickets", () => {
+  assert.equal(cheapest(2), 5.6);
 });
 
-test("order does not matter", () => {
-  assert.equal(total([3, 1, 2]), total([1, 2, 3]));
+test("ten rides are a ticket for the day", () => {
+  assert.equal(cheapest(10), 8.4);
 });
 
-test("the sum of nothing is zero", () => {
-  assert.equal(total([]), 0);
+test("who stays at home pays nothing", () => {
+  assert.equal(cheapest(0), 0);
 });

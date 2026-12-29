@@ -265,22 +265,22 @@ let
         inherit outputs;
         inherit (steps) groups;
         examples = [
-          (example "Strings, blocks and a hash" "hello")
-          (example "Data and pattern matching" "shapes")
+          (example "A family's chat in numbers" "chat")
+          (example "An American recipe in grams: pattern matching" "recipe")
           (
-            example "A class with Enumerable" "modules"
+            example "A hiking trail: a class with Enumerable" "trail"
             // {
               expected = {
-                run = "examples/modules.expected";
-                types = "examples/modules.types";
+                run = "examples/trail.expected";
+                types = "examples/trail.types";
               };
             }
           )
-          (example "Lazy sequences and a fiber" "lazy")
-          (example "An uncaught exception" "runtime-error" // { status = "error"; })
-          (example "A syntax error" "syntax-error" // { status = "error"; })
+          (example "When your birthday is on a Saturday: a lazy search" "lazy")
+          (example "An uncaught exception: a word with a slip" "runtime-error" // { status = "error"; })
+          (example "A syntax error: a missing end" "syntax-error" // { status = "error"; })
           (
-            example "Input and arguments" "input"
+            example "Input: fair teams" "input"
             // {
               stdin = "examples/input.stdin";
             }

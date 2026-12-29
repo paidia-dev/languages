@@ -4,17 +4,18 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 @Test
-void addsTheNumbers() {
-    assertEquals(6, total(1, 2, 3));
+void eightPlayersNeedSeven() {
+    assertEquals(7, matches(8));
 }
 
 @Test
-void theOrderDoesNotMatter() {
-    assertEquals(total(1, 2, 3), total(3, 1, 2));
+void itNeedNotBeAPowerOfTwo() {
+    assertEquals(99, matches(100));
 }
 
 @Test
-@DisplayName("the sum of nothing is zero")
-void nothing() {
-    assertEquals(0, total());
+@DisplayName("nobody plays when nobody comes")
+void nobody() {
+    assertEquals(0, matches(1));
+    assertEquals(0, matches(0));
 }

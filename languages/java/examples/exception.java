@@ -1,12 +1,14 @@
-int parse(String text) {
+// How much of everything for more guests? The third amount is no whole number.
+int scaled(String amount, int guests) {
     try {
-        return Integer.parseInt(text);
+        return Integer.parseInt(amount) * guests;
     } finally {
-        IO.println("read " + text);
+        IO.println("read " + amount);
     }
 }
 
 void main() {
-    IO.println(parse("42") / 2);
-    IO.println(parse("forty"));
+    IO.println(scaled("2", 6) + " eggs");
+    IO.println(scaled("150", 6) + " g of flour");
+    IO.println(scaled("1/2", 6) + " cups of milk");
 }

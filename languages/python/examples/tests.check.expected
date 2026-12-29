@@ -1,3 +1,3 @@
-ok test_sums_a_list
-ok test_order_does_not_matter
-ok the sum of nothing is zero
+ok test_a_quarter_of_a_minute
+ok test_a_whole_minute_needs_no_sum
+ok nobody has half a beat

@@ -1,3 +1,5 @@
-pens: 12
-paper: 3
-All of it is worth 30.75.
+km      Cairo   Lima London Sydney
+Lima    12400
+London   3500  10200
+Sydney  14400  12800  17000
+Tokyo    9600  15500   9600   7800

@@ -1,7 +1,7 @@
 # An exception nobody rescues ends the program with its place and a hint.
-def average(numbers)
-  numbers.summ / numbers.size
+def suitcase(things)
+  things.lenght > 3 ? "Take the large one." : "A bag is enough."
 end
 
-puts "before"
-puts average([1, 2, 3])
+puts "Packing for the weekend"
+puts suitcase(%w[socks charger book])

@@ -1,14 +1,16 @@
-// Item.java and stock.txt stand beside this program.
+// Did the backup run every night? Backup.java and backups.txt stand beside this program.
 import java.nio.file.*;
 
 void main() throws IOException {
-    var items = new ArrayList<Item>();
-    for (var line : Files.readAllLines(Path.of("stock.txt"))) {
-        var part = line.split(" ");
-        items.add(new Item(part[0], Integer.parseInt(part[1]), Double.parseDouble(part[2])));
+    int before = 0;
+    for (var line : Files.readAllLines(Path.of("backups.txt"))) {
+        switch (Backup.parse(line)) {
+            case Backup.Done(var day, var size) -> {
+                // Much less than the night before: is something missing?
+                IO.println("%s %5d MB%s".formatted(day, size, size < before * 0.9 ? ", so little?" : ""));
+                before = size;
+            }
+            case Backup.Failed(var day, var reason) -> IO.println(day + " FAILED: " + reason);
+        }
     }
-
-    for (var item : items) IO.println(String.format("%-8s%4d", item.name(), item.count()));
-    var worth = items.stream().mapToDouble(Item::worth).sum();
-    IO.println(String.format("All of it is worth %.2f.", worth));
 }

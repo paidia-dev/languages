@@ -1,15 +1,15 @@
 require "minitest/autorun"
 
-class TotalTest < Minitest::Test
-  def test_adds_the_numbers
-    assert_equal 6, total([1, 2, 3])
+class StreakTest < Minitest::Test
+  def test_the_longest_of_several
+    assert_equal 4, longest_streak("xx.xxxx.x")
   end
 
-  def test_the_order_does_not_matter
-    assert_equal total([1, 2, 3]), total([3, 1, 2])
+  def test_a_streak_at_the_end_counts
+    assert_equal 3, longest_streak("x..xxx")
   end
 
-  def test_the_sum_of_nothing_is_zero
-    assert_equal 0, total([])
+  def test_nobody_trained
+    assert_equal 0, longest_streak(".....")
   end
 end

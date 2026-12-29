@@ -1,18 +1,13 @@
-class Account {
-  int balance = 0;
+/// The first three of a race. A list counts from 0, so its third has the number 2.
+const runners = ['Amara', 'Bilal', 'Chiyo'];
 
-  void withdraw(int amount) {
-    if (amount > balance) {
-      throw StateError('Only $balance left, not $amount');
-    }
-    balance -= amount;
-  }
+String medal(int place) {
+  final runner = runners[place];
+  return '$place. $runner';
 }
 
 void main() {
-  final account = Account()..balance = 50;
-  for (final amount in [20, 40]) {
-    account.withdraw(amount);
-    print('Took $amount');
+  for (var place = 1; place <= 3; place++) {
+    print(medal(place));
   }
 }

@@ -1,6 +1,6 @@
-3
-lua: main.lua:3: attempt to divide by zero
+A cold hall. The stairs go up.
+lua: main.lua:8: attempt to index a nil value (local 'room')
 stack traceback:
-	main.lua:3: in local 'divide'
-	main.lua:7: in main chunk
-3:3 error: attempt to divide by zero
+	main.lua:8: in local 'look'
+	main.lua:12: in main chunk
+8:3 error: attempt to index a nil value (local 'room')

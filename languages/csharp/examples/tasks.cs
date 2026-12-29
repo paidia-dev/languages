@@ -1,25 +1,28 @@
-// Tasks take turns on the page's one thread: a wait of one lets the others go on.
+// Four computers make their backups, two at a time: a third one waits for a free place.
+var places = new SemaphoreSlim(2);
 
-string[] meals = await Task.WhenAll(Cook("soup", 300), Cook("bread", 100), Cook("tea", 200));
-Console.WriteLine($"Served: {string.Join(", ", meals)}");
+Task<string>[] backups =
+[
+    Save("attic", 300), Save("kitchen", 100), Save("office", 260), Save("garage", 120),
+];
 
-await foreach (int left in CountDown(3))
-    Console.Write($"{left}... ");
-Console.WriteLine("done");
+// Each one is told as soon as it is done, whichever that is.
+await foreach (var backup in Task.WhenEach(backups))
+    Console.WriteLine($"{await backup} is safe.");
 
-static async Task<string> Cook(string meal, int milliseconds)
+Console.WriteLine($"All {backups.Length} are.");
+
+async Task<string> Save(string computer, int milliseconds)
 {
-    Console.WriteLine($"{meal} started");
-    await Task.Delay(milliseconds);
-    Console.WriteLine($"{meal} ready");
-    return meal;
-}
-
-static async IAsyncEnumerable<int> CountDown(int from)
-{
-    for (int left = from; left > 0; left--)
+    await places.WaitAsync();
+    try
     {
-        await Task.Delay(50);
-        yield return left;
+        Console.WriteLine($"{computer} …");
+        await Task.Delay(milliseconds);
+        return computer;
+    }
+    finally
+    {
+        places.Release();
     }
 }

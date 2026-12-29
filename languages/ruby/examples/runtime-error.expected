@@ -1,9 +1,9 @@
-before
-main.rb:3:in 'Object#average': undefined method 'summ' for an instance of Array (NoMethodError)
+Packing for the weekend
+main.rb:3:in 'Object#suitcase': undefined method 'lenght' for an instance of Array (NoMethodError)
 
-  numbers.summ / numbers.size
-         ^^^^^
-Did you mean?  sum
+  things.lenght > 3 ? "Take the large one." : "A bag is enough."
+        ^^^^^^^
+Did you mean?  length
 	from main.rb:7:in '<main>'
-3:10 error: undefined method 'summ' for an instance of Array (NoMethodError)
-Did you mean?  sum
+3:9 error: undefined method 'lenght' for an instance of Array (NoMethodError)
+Did you mean?  length

@@ -1,10 +1,10 @@
-2.0
+The trip begins on Friday.
 Traceback (most recent call last):
-  File "main.py", line 6, in <module>
-    print(divide(1, 0))
-          ~~~~~~^^^^^^
-  File "main.py", line 2, in divide
-    return a / b
-           ~~^~~
-ZeroDivisionError: division by zero
-2:5 error: ZeroDivisionError: division by zero
+  File "main.py", line 7, in <module>
+    print(countdown(3))
+          ~~~~~~~~~^^^
+  File "main.py", line 3, in countdown
+    return "Days left: " + days
+           ~~~~~~~~~~~~~~^~~~~~
+TypeError: can only concatenate str (not "int") to str
+3:5 error: TypeError: can only concatenate str (not "int") to str

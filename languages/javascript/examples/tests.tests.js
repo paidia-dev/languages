@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-test("sums a list", () => {
-  assert.equal(total([1, 2, 3]), 6);
+test("takes the first letter of each word", () => {
+  assert.equal(abbreviate("be right back"), "BRB");
 });
 
-test("order does not matter", () => {
-  assert.equal(total([3, 1, 2]), total([1, 2, 3]));
+test("a letter that is large already stays so", () => {
+  assert.equal(abbreviate("Too Long, Didn't Read"), "TLDR");
 });
 
-test("the sum of nothing is zero", () => {
-  assert.equal(total([]), 0);
+test("a hyphen divides words too", () => {
+  assert.equal(abbreviate("do-it-yourself"), "DIY");
 });

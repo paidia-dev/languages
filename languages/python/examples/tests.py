@@ -1,9 +1,7 @@
 # Your code: Check runs the exercise's tests on it.
-def total(numbers):
-    result = 0
-    for number in numbers:
-        result += number
-    return result
+# Count the beats of your heart for some seconds. What is your pulse, per minute?
+def pulse(beats, seconds):
+    return round(beats * 60 / seconds)
 
 
-print(total([1, 2, 3]))
+print(pulse(18, 15))

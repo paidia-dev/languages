@@ -160,33 +160,33 @@ let
         outputs = [ runOutput ];
         examples = [
           {
-            name = "Classes, an enum and match";
-            path = "examples/shapes.php";
-            expected = "examples/shapes.expected";
+            name = "A month with its birthdays: a web page";
+            path = "examples/calendar.php";
+            expected = "examples/calendar.expected";
           }
           {
-            name = "Arrays, the pipe operator and a generator";
-            path = "examples/words.php";
-            expected = "examples/words.expected";
+            name = "What to pack in July: an enum and match";
+            path = "examples/suitcase.php";
+            expected = "examples/suitcase.expected";
           }
           {
-            name = "A web page with PHP in it";
-            path = "examples/page.php";
-            expected = "examples/page.expected";
+            name = "From a title to an address: the pipe operator";
+            path = "examples/address.php";
+            expected = "examples/address.expected";
           }
           {
-            name = "A database with PDO and SQLite";
+            name = "No seat is sold twice: a database with PDO";
             path = "examples/database.php";
             expected = "examples/database.expected";
           }
           {
-            name = "A warning and an uncaught exception";
+            name = "A warning and an uncaught exception: no beats to count";
             path = "examples/exception.php";
             expected = "examples/exception.expected";
             status = "error";
           }
           {
-            name = "Input and arguments";
+            name = "Input: two recipes, one shopping list";
             path = "examples/input.php";
             expected = "examples/input.expected";
             stdin = "examples/input.stdin";

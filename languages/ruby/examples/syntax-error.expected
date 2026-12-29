@@ -1,13 +1,13 @@
-main.rb: main.rb:7: syntax errors found (SyntaxError)
-> 1 | def greet(name)
+main.rb: main.rb:9: syntax errors found (SyntaxError)
+> 1 | def advice(rain, wind)
     | ^~~ expected an `end` to close the `def` statement
-  2 |   puts "Hello, #{name}!"
-  3 |   if name == "Ada"
+  2 |   if rain > 5
+  3 |     puts "Take an umbrella."
   ~~~~~
-  5 | end
-  6 | 
-> 7 | greet("Ada")
-    |             ^ unexpected end-of-input, assuming it is closing the parent top level context
+  7 | end
+  8 | 
+> 9 | advice(8, 70)
+    |              ^ unexpected end-of-input, assuming it is closing the parent top level context
 
-7:13 error: unexpected end-of-input, assuming it is closing the parent top level context
+9:14 error: unexpected end-of-input, assuming it is closing the parent top level context
 1:1 error: expected an `end` to close the `def` statement

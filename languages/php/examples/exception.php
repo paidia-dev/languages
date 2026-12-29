@@ -1,13 +1,13 @@
 <?php
-// After a warning the program goes on; an exception that nothing catches ends it.
+// The pulse of three people. After a warning PHP goes on with nothing in place of
+// the value; an exception that nothing catches ends the program.
+$beats = ['Ana' => [62, 64, 66], 'Bo' => [71, 75], 'Cy' => []];
+
 function average(array $numbers): float
 {
-    if ($numbers === []) {
-        throw new InvalidArgumentException('no numbers');
-    }
     return array_sum($numbers) / count($numbers);
 }
 
-echo average([1, 2, 6]), "\n";
-echo $missing, "after the warning\n";
-echo average([]);
+echo 'Ana: ', average($beats['Ana']), "\n";
+echo 'Bo: ', $beats['bo'][0], " at first\n";
+echo 'Cy: ', average($beats['Cy']), "\n";

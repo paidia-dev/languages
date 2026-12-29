@@ -1,8 +1,9 @@
 // Your code: Check runs the exercise's tests on it.
-function total(numbers: number[]): number {
-  let result = 0;
-  for (const number of numbers) result += number;
-  return result;
+// A ride costs 2.80 euros, and a ticket for the whole day 8.40.
+function cheapest(rides: number): number {
+  const single = 2.8;
+  const day = 8.4;
+  return Math.min(rides * single, day);
 }
 
-console.log(total([1, 2, 3]));
+console.log(cheapest(2));

@@ -1,6 +1,7 @@
-Took 20
+1. Bilal
+2. Chiyo
 Unhandled exception:
-Bad state: Only 30 left, not 40
-#0      Account.withdraw (main.dart:6:7)
-#1      main (main.dart:15:13)
-6:7 error: Bad state: Only 30 left, not 40
+RangeError (length): Invalid value: Not in inclusive range 0..2: 3
+#0      medal (main.dart:5:25)
+#1      main (main.dart:11:11)
+5:3 error: RangeError (length): Invalid value: Not in inclusive range 0..2: 3

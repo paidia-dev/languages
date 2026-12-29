@@ -1,0 +1,27 @@
+Monday:
+  new      letters/ida.txt
+  new      todo.txt
+Tuesday:
+  new      letters/bo.txt
+  changed  todo.txt
+Wednesday:
+  nothing to do
+Files
+  copies/
+    letters/
+      bo.txt (8 bytes)
+        Dear Bo
+      ida.txt (9 bytes)
+        Dear Ida
+    todo.txt (19 bytes)
+      Buy bread
+      and milk
+  home/
+    letters/
+      bo.txt (8 bytes)
+        Dear Bo
+      ida.txt (9 bytes)
+        Dear Ida
+    todo.txt (19 bytes)
+      Buy bread
+      and milk

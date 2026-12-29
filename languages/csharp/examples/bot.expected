@@ -1,0 +1,12 @@
+> /remind 20 take the bread out
+  In 20 minutes: take the bread out
+> /remind tomorrow call Mum
+  In how many minutes?
+> /roll 3
+  The dice say ⚂ ⚅ ⚃
+> /split 86.40 4
+  Everybody pays 21.60
+> /split 86.40
+  I do not know split like that.
+> good night
+  (a bot listens to commands only)

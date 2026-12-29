@@ -183,34 +183,34 @@ let
         inherit (steps) groups;
         examples = [
           {
-            name = "Strings and a loop";
-            path = "examples/hello.lua";
-            expected = "examples/hello.expected";
+            name = "Three seats side by side: patterns";
+            path = "examples/cinema.lua";
+            expected = "examples/cinema.expected";
           }
           {
-            name = "A metatable";
-            path = "examples/metatable.lua";
-            expected = "examples/metatable.expected";
+            name = "Lap times that add up: a metatable";
+            path = "examples/laps.lua";
+            expected = "examples/laps.expected";
           }
           {
-            name = "Coroutines";
+            name = "A guard who asks for the password: a coroutine";
             path = "examples/coroutines.lua";
             expected = "examples/coroutines.expected";
           }
           {
-            name = "A runtime error";
+            name = "A runtime error: a room that is not there";
             path = "examples/runtime-error.lua";
             expected = "examples/runtime-error.expected";
             status = "error";
           }
           {
-            name = "A syntax error";
+            name = "A syntax error: = in place of ==";
             path = "examples/syntax-error.lua";
             expected = "examples/syntax-error.expected";
             status = "error";
           }
           {
-            name = "Input and arguments";
+            name = "Input: hangman";
             path = "examples/input.lua";
             expected = "examples/input.expected";
             stdin = "examples/input.stdin";

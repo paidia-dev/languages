@@ -103,28 +103,28 @@ let
 
   examples = [
     {
-      name = "Hello, world";
-      file = "hello";
+      name = "A castle whose doors are checked";
+      file = "castle";
     }
     {
-      name = "Types";
+      name = "A training diary: one type for each sport";
       file = "types";
     }
     {
-      name = "A type error";
+      name = "A type error in a recipe for bread";
       file = "type-error";
     }
     {
-      name = "An async function";
+      name = "Try again, and wait longer each time";
       file = "async";
     }
     {
-      name = "Input and arguments";
+      name = "Input: can a subtitle be read in time";
       file = "input";
       stdin = "examples/input.stdin";
     }
     {
-      name = "An error";
+      name = "An error: an airport that is not on the list";
       file = "error";
       status = "error";
     }
@@ -243,17 +243,17 @@ let
           ) examples
           ++ [
             {
-              name = "Files beside the code";
+              name = "Files: who sits where at the wedding";
               path = "examples/files.ts";
               expected = "examples/files.expected";
               files = [
                 {
-                  path = "inventory.ts";
-                  source = "examples/inventory.ts";
+                  path = "tables.ts";
+                  source = "examples/tables.ts";
                 }
                 {
-                  path = "stock.json";
-                  source = "examples/stock.json";
+                  path = "guests.json";
+                  source = "examples/guests.json";
                 }
               ];
             }

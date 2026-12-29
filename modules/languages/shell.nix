@@ -214,25 +214,25 @@ let
         ];
         inherit outputs;
         examples = [
-          (example "Word frequencies" "words" { })
-          (example "Arrays and functions" "inventory" { })
-          (example "Files, find and xargs" "files" { })
-          (example "A table from a file" "sums" {
+          (example "Which words rhyme" "rhymes" { })
+          (example "Photos that are there twice: an array" "photos" { })
+          (example "A backup of what is new: files" "backup" { })
+          (example "Which bus is late the most: a table from a file" "late" {
             files = [
               {
-                path = "sales.csv";
-                source = "examples/sales.csv";
+                path = "late.csv";
+                source = "examples/late.csv";
               }
             ];
           })
-          (example "What ShellCheck sees" "quotes" {
+          (example "What ShellCheck sees: a name without quotes" "quotes" {
             status = "error";
             expected = {
               run = "examples/quotes.expected";
               check = "examples/quotes.check.expected";
             };
           })
-          (example "Input and arguments" "input" {
+          (example "Input: subtitles, two seconds later" "input" {
             stdin = "examples/input.stdin";
           })
         ];

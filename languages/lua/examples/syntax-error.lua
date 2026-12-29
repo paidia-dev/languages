@@ -1,5 +1,5 @@
--- A block that is never closed: Lua names the line where it gave up.
-local total = 0
-for i = 1, 3 do
-  total = total + i
-print(total)
+-- One = gives a value, two compare: Lua stops where the word `then` should be.
+local lives = 0
+if lives = 0 then
+  print("Game over")
+end

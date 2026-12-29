@@ -58,16 +58,16 @@ test("the input example of a language that reads input has fields, and so has ea
 }, async ({ page }) => {
   test.setTimeout(180_000);
   await openPage(page, `${DOCS}/languages/python/`);
-  const input = page.locator('paidia-playground[label="Input and arguments"]');
+  const input = page.locator('paidia-playground[label^="Input"]');
   await input.scrollIntoViewIfNeeded();
   const fields = input.locator(".pg-input");
   await expect(fields).toBeVisible({ timeout: 60_000 });
   await expect(page.locator("paidia-playground .pg-input")).toHaveCount(1);
-  await fields.getByLabel("Input").fill("Ada");
-  await fields.getByLabel("Arguments").fill("'two words' three");
+  await fields.getByLabel("Input").fill("Ottawa\nAuckland");
+  await fields.getByLabel("Arguments").fill("Canada 'New Zealand'");
   await input.locator(".pg-run").click();
-  await expect(input.locator(".pg-output")).toContainText("Hello, Ada!", { timeout: 120_000 });
-  await expect(input.locator(".pg-output")).toContainText("['two words', 'three']");
+  await expect(input.locator(".pg-output")).toContainText("Ottawa is right.", { timeout: 120_000 });
+  await expect(input.locator(".pg-output")).toContainText("The capital of New Zealand?");
   await openPage(page, `${DOCS}/languages/llvm-ir/`);
   const module = page.locator("paidia-playground").first();
   await module.scrollIntoViewIfNeeded();

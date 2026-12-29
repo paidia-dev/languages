@@ -1,16 +1,34 @@
 import 'dart:io';
 
-/// Sums the numbers of the input, a line at a time. The first argument names the sum.
+/// A round of golf: each line of the input is a hole, its par and the strokes it took.
+/// The first argument is the player's name.
 void main(List<String> arguments) {
-  final name = arguments.isEmpty ? 'sum' : arguments.first;
-  num sum = 0;
+  final name = arguments.firstOrNull ?? 'You';
+  var score = 0, hole = 0;
+
   for (String? line; (line = stdin.readLineSync()) != null;) {
-    final number = num.tryParse(line!);
-    if (number == null) {
-      stderr.writeln('Not a number: $line');
+    if (line!.split(' ').map(int.tryParse).toList() case [final par?, final strokes?]) {
+      hole++;
+      score += strokes - par;
+      final word = switch (strokes - par) {
+        _ when strokes == 1 => 'a hole in one!',
+        -3 => 'albatross',
+        -2 => 'eagle',
+        -1 => 'birdie',
+        0 => 'par',
+        1 => 'bogey',
+        2 => 'double bogey',
+        _ => 'forget it',
+      };
+      print('hole $hole  par $par  ${'●' * strokes} $word');
     } else {
-      sum += number;
+      stderr.writeln('Not a par and a number of strokes: $line');
     }
   }
-  print('$name = $sum');
+  final result = switch (score) {
+    0 => 'exactly par',
+    < 0 => '${-score} under par',
+    _ => '$score over par',
+  };
+  print('$name: $result');
 }

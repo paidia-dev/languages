@@ -1,5 +1,5 @@
-2
-Uncaught RangeError: division by zero
-    at divide (main.js:2:22)
-    at main.js:7:13
-2:22 error: RangeError: division by zero
+flour: 0.75 kg
+Uncaught TypeError: kilos.toFixed is not a function
+    at label (main.js:7:28)
+    at main.js:11:13
+7:28 error: TypeError: kilos.toFixed is not a function

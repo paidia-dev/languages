@@ -103,29 +103,29 @@ let
 
   examples = [
     {
-      name = "Hello, world";
-      file = "hello";
+      name = "When you are 10,000 days old";
+      file = "days";
     }
     {
-      name = "Records and patterns";
-      file = "shapes";
+      name = "Which way to the airport: records and patterns";
+      file = "airport";
     }
     {
-      name = "Streams";
-      file = "streams";
+      name = "How hard was the training: streams";
+      file = "zones";
     }
     {
-      name = "An exception";
+      name = "An exception: half a cup is no whole number";
       file = "exception";
       status = "error";
     }
     {
-      name = "A type error";
+      name = "A type error: a bill that does not fit";
       file = "type-error";
       status = "error";
     }
     {
-      name = "Input and arguments";
+      name = "Input: the steps of a week";
       file = "input";
       stdin = "examples/input.stdin";
     }
@@ -226,17 +226,17 @@ let
           ) examples
           ++ [
             {
-              name = "Files beside the code";
+              name = "Files: did the backup run";
               path = "examples/files.java";
               expected = "examples/files.expected";
               files = [
                 {
-                  path = "Item.java";
-                  source = "examples/Item.java";
+                  path = "Backup.java";
+                  source = "examples/Backup.java";
                 }
                 {
-                  path = "stock.txt";
-                  source = "examples/stock.txt";
+                  path = "backups.txt";
+                  source = "examples/backups.txt";
                 }
               ];
             }
@@ -488,7 +488,7 @@ in
             for program in languages/java/{examples,results}/*.java; do
               name=$(basename $program .java)
               # Not programs of one file: one that does not compile, a page's tests, and one with a file.
-              case $name in type-error | *.tests | files | Item) continue ;; esac
+              case $name in type-error | *.tests | files | Backup) continue ;; esac
               mkdir -p $TMPDIR/classes/$name
               cp $program $TMPDIR/program/Main.java
               ${jdk}/bin/javac -nowarn -d $TMPDIR/classes/$name $TMPDIR/program/Main.java

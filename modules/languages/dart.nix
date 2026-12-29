@@ -171,28 +171,28 @@ let
         ];
         examples = [
           {
-            name = "Words counted";
-            path = "examples/words.dart";
-            expected = "examples/words.expected";
+            name = "From COLD to WARM, a letter at a time";
+            path = "examples/ladder.dart";
+            expected = "examples/ladder.expected";
           }
           {
-            name = "Classes, patterns and records";
-            path = "examples/shapes.dart";
-            expected = "examples/shapes.expected";
+            name = "A chat in bubbles: sealed classes and patterns";
+            path = "examples/chat.dart";
+            expected = "examples/chat.expected";
           }
           {
-            name = "Streams and futures";
-            path = "examples/streams.dart";
-            expected = "examples/streams.expected";
+            name = "A training that counts itself: streams";
+            path = "examples/workout.dart";
+            expected = "examples/workout.expected";
           }
           {
-            name = "Input and arguments";
+            name = "Input: a round of golf";
             path = "examples/input.dart";
             expected = "examples/input.expected";
             stdin = "examples/input.stdin";
           }
           {
-            name = "An error with its calls";
+            name = "An error with its calls: the third of three";
             path = "examples/error.dart";
             expected = "examples/error.expected";
             status = "error";

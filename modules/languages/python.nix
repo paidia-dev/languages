@@ -476,48 +476,54 @@ let
         inherit (steps) groups;
         examples = [
           {
-            name = "Hello, world";
-            path = "examples/hello.py";
-            expected = "examples/hello.expected";
-          }
-          {
-            name = "A generator and f-strings";
-            path = "examples/generator.py";
-            expected = "examples/generator.expected";
-          }
-          {
-            name = "A dataclass and match";
-            path = "examples/shapes.py";
-            expected = "examples/shapes.expected";
-          }
-          {
-            name = "A star with a turtle";
+            name = "A hedgehog, drawn with a turtle";
             path = "examples/turtle.py";
           }
           {
-            name = "An exception";
+            name = "How soon two people share a birthday";
+            path = "examples/birthdays.py";
+            expected = "examples/birthdays.expected";
+          }
+          {
+            name = "Why a tablet every 8 hours: a generator";
+            path = "examples/dose.py";
+            expected = "examples/dose.expected";
+          }
+          {
+            name = "What date is next Friday? With match";
+            path = "examples/dates.py";
+            expected = "examples/dates.expected";
+          }
+        ]
+        ++ lib.optional (lib.elem "matplotlib" shipped) {
+          name = "When it is dry in Rome: a chart with matplotlib";
+          path = "examples/climate.py";
+        }
+        ++ [
+          {
+            name = "An exception: a text and a number";
             path = "examples/error.py";
             expected = "examples/error.expected";
             status = "error";
           }
           {
-            name = "Input and arguments";
+            name = "Input: a quiz on capitals";
             path = "examples/input.py";
             expected = "examples/input.expected";
             stdin = "examples/input.stdin";
           }
           {
-            name = "Files beside the code";
+            name = "Files: how long you slept";
             path = "examples/files.py";
             expected = "examples/files.expected";
             files = [
               {
-                path = "inventory.py";
-                source = "examples/inventory.py";
+                path = "nights.py";
+                source = "examples/nights.py";
               }
               {
-                path = "stock.csv";
-                source = "examples/stock.csv";
+                path = "sleep.csv";
+                source = "examples/sleep.csv";
               }
             ];
           }

@@ -1,16 +1,17 @@
-interface Item {
-  name: string;
-  price: number;
+interface Step {
+  what: string;
+  minutes: number;
 }
 
-// A price is a number: the editor marks the one that is a text. Run does not look at types.
-const basket: Item[] = [
-  { name: "tea", price: 3 },
-  { name: "bread", price: "4" },
+// The minutes are numbers: the editor marks the one that is a text. Run does not look at types.
+const bread: Step[] = [
+  { what: "knead", minutes: 10 },
+  { what: "rise", minutes: 90 },
+  { what: "bake", minutes: "45" },
 ];
 
 let total = 0;
-for (const item of basket) total += item.price;
+for (const step of bread) total += step.minutes;
 
-// So this is not 7: a number and a text are joined.
-console.log("total:", total);
+// So this is not 145: a number and a text are joined, and dinner is a week late.
+console.log(`The bread is ready in ${total} minutes.`);

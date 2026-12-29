@@ -1,7 +1,12 @@
--- An error at run time: the message, the line and the stack at that point.
-local function divide(a, b)
-  return a // b
+-- What is not in a table is nil, and nil has no fields: Lua says which name was nil.
+local rooms = {
+  hall = { says = "A cold hall. The stairs go up." },
+  library = { says = "Books up to the ceiling." },
+}
+
+local function look(room)
+  return room.says
 end
 
-print(divide(7, 2))
-print(divide(1, 0))
+print(look(rooms.hall))
+print(look(rooms.attic))

@@ -1,7 +1,9 @@
-def greet(name)
-  puts "Hello, #{name}!"
-  if name == "Ada"
-    puts "Nice engine."
+def advice(rain, wind)
+  if rain > 5
+    puts "Take an umbrella."
+  if wind > 60
+    puts "Leave it at home, it would fly away."
+  end
 end
 
-greet("Ada")
+advice(8, 70)
