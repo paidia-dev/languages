@@ -56,6 +56,9 @@ let
       "run"
       "change"
     ];
+    # Harper builds its rules at the first text in each dialect, 0.5 to 1 s here and more on a phone. The default
+    # after a change is 2 s, and a worker that is stopped then begins again.
+    timeoutMs = 10000;
   };
 
   example =

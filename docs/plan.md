@@ -6797,6 +6797,9 @@ other names. The checker is Harper (Automattic, Apache-2.0), a grammar checker i
 - **An exercise** has the author's text as its tests. What Harper finds in that is left out of the count, as it may be a name.
   The words are compared so that an empty text does not pass.
 - **One worker** for the editor and the outputs, as Harper takes some 160 MB of memory.
+- **`timeoutMs` is 10 s.** Harper builds its rules at the first text in each dialect, which takes 0.5 to 1 s here. On a phone
+  that may pass the 2 s that an output has by default after a change, and the worker would begin again from nothing. Later answers
+  take some milliseconds. (2026-12-29)
 - **Left out:** a dictionary of the site's own, rules to switch off, and rules in Harper's own notation (Weirpacks).
 
 ### L108. SPARQL: queries over a graph beside them (2026-12-29)
