@@ -20,6 +20,7 @@ import type { Item } from "@paidia/protocol";
 import { serve, type Server } from "@paidia/worker";
 import { endedWith, ending, withoutInput } from "../ended.ts";
 import { allowance, type Printed } from "../gather.ts";
+import { available } from "../libraries.ts";
 import { loadR, Missing, type Outcome, type R, runner } from "./engine.ts";
 import { after, diagnostics, problems, stopped } from "./messages.ts";
 import { scan } from "./scan.ts";
@@ -27,6 +28,8 @@ import { scan } from "./scan.ts";
 interface Config {
   /** The packages of the site's, each with those it needs. */
   packages: Record<string, string[]>;
+  /** Those that it named, without what they need. */
+  asked: string[];
   /** What R's own device draws on, in points. */
   page: { width: number; height: number };
 }
@@ -53,6 +56,9 @@ function* pieces(text: string): Iterable<string> {
   }
 }
 
+/** What R says of a package that is not there, and of `install.packages`, which has no network. */
+const LACKS = /there is no package called|unable to install packages/;
+
 const lineCount = (text: string) => text.split("\n").length - 1;
 
 async function start(): Promise<Server> {
@@ -65,6 +71,9 @@ async function start(): Promise<Server> {
   graphics.catch(() => {});
   const run = await runner(make);
   let parser: Promise<R> | undefined;
+
+  const asked = available(config.asked.map((name) => ({ name, modules: [name] })));
+  const there = `This playground has ${asked === "" ? "R's base packages, and no other" : `${asked}, besides R's base packages`}.\n`;
 
   const { width, height } = config.page;
   const blank = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}pt" height="${height}pt" viewBox="0 0 ${width} ${height}"/>`;
@@ -152,6 +161,7 @@ async function start(): Promise<Server> {
           const items: Item[] = saved.map((data) => ({ kind: SVG, data }));
           if (status !== 0 && !reports.some((r) => r.kind === "error"))
             items.push(ending(`${endedWith(status)}\n`));
+          if (reports.some(({ message }) => LACKS.test(message))) items.push(ending(there));
           const data = diagnostics(reports, program, { first, last });
           if (data.length > 0) items.push({ kind: DIAGNOSTICS, data });
           return { status: status === 0 ? "ok" : "error", items };

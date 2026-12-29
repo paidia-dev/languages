@@ -247,7 +247,10 @@ await check("what a page has not says so", async () => {
     ["parallel::mclapply(1:2, identity)", /unable to fork/],
     ["parallel::makeCluster(2)", /no network|no other programs/],
     ["help('mean')", /no help pages/],
-    ["library(ggplot2)", /there is no package called .ggplot2./],
+    [
+      "library(ggplot2)",
+      /there is no package called .ggplot2..*\nThis playground has R's base packages, and no other\.\n$/s,
+    ],
   ] as const) {
     const { status, err } = await run(`${code}\n`);
     assert.equal(status, "error", code);

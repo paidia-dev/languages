@@ -116,6 +116,8 @@ let
         # The packages that a program can take, each with those it needs: the bundles to load. The native
         # R adds what each loads where it is there, with what that needs: ggplot2 dplyr.
         packages = lib.listToAttrs (map (p: lib.nameValuePair p.name p.all) chosen);
+        # Those that the site asked for, for the message about one that is not there.
+        asked = map (p: p.name) shown;
         own = lib.subtractLists built.attached built.own;
         # R's own size for a plot, 7 by 7 inches (languages/r/profile.R), in points.
         page = {
@@ -390,6 +392,7 @@ in
             workers
             (root + "/../ended.ts")
             (root + "/../gather.ts")
+            (root + "/../libraries.ts")
           ];
           script = "node languages/r/build.ts $TMPDIR/workers";
           installPhase = "cp -r $TMPDIR/workers $out";

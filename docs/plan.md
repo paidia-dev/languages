@@ -7076,6 +7076,7 @@ A program that cannot start is marked before it runs, and a message says what he
   - Python: `libraries.json` has the site's choice by the names that a program writes, so `PIL` and not Pillow. `tkinter`,
     which Python has and a browser does not, gets a sentence of its own.
   - Python also says that a program has no network, where Pyodide's sockets say "Host is unreachable" of every host.
+  - R: also after `install.packages`, which cannot work here. Its editor marks no missing package.
 
 ### L119. Python shows its bytecode and its syntax tree (2026-12-29)
 
