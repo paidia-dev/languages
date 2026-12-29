@@ -11,7 +11,16 @@ import { offsetAt, type Position, positionAt, type Range } from "@paidia/protoco
 import { type CompletionItem, serve, type TextDocument } from "@paidia/worker";
 import { areasOf } from "../areas.ts";
 import { onPage, parts, run } from "../dot/graphviz.ts";
-import { database, diagnostics, graphOf, inWords, placesOf, read, shownOf } from "./schema.ts";
+import {
+  database,
+  diagnostics,
+  graphOf,
+  inWords,
+  labelOf,
+  placesOf,
+  read,
+  shownOf,
+} from "./schema.ts";
 
 declare const __DBML_VERSION__: string;
 
@@ -131,7 +140,7 @@ serve({
       const data = onPage(drawn.svg, title);
       const areas = areasOf(
         parts(drawn).map(({ box, name }) => ({
-          ...{ box, label: name },
+          ...{ box, label: labelOf(shown, name) },
           ranges: placesOf(document.text, raw, name),
         })),
       );

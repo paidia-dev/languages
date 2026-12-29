@@ -83,10 +83,12 @@ declare module "@dbml/core/database" {
   }
   export interface Table {
     name: string;
+    note: string | null;
     fields: {
       name: string;
       type: { schemaName: string | null; type_name: string };
       pk?: boolean;
+      note: string | null;
     }[];
     indexes: { pk?: boolean; columns: { value: string }[] }[];
   }

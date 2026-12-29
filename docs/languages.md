@@ -823,6 +823,7 @@ that names colours or a theme of its own stays as D2 draws it.
 The tables of a database in the language DBML, as a diagram and as SQL. DBML's own compiler reads the text and its
 exporters write the SQL; Graphviz draws the tables, in the page's colours. The diagram changes as the reader types.
 A table in it leads to its definition and to the references that name it, and the cursor in one of these marks the table.
+A screen reader hears its notes and those of its columns, and a Paidia newer than 1.2.0 also shows them at the pointer.
 A line leads from a column to the column that it refers to, and its ends say how many rows each side has.
 
 - **Editor:** errors at their place: a table or column that does not exist, two of one name, a setting that DBML does not know.
@@ -831,7 +832,7 @@ A line leads from a column to the column that it refers to, and its ends say how
   and uses.
 - **Outputs:** Schema, the diagram. SQL, with a choice of the database: PostgreSQL, MySQL, SQL Server or Oracle.
 - **Limits:** DBML has no exporter for SQLite, and no database runs the SQL here. A type is passed on as it stands, so
-  `text` is written for Oracle too, which does not have it. Notes, defaults, indexes, checks and enums are in the SQL and
+  `text` is written for Oracle too, which does not have it. Defaults, indexes, checks and enums are in the SQL and
   not in the diagram, and `headercolor` has no effect.
 - **Download:** 0.61 MB.
 

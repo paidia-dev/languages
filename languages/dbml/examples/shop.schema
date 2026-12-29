@@ -2,7 +2,7 @@
 customers
   id int PK
   created timestamp
-  email text
+  email text: The name to log in with
 orders
   id int PK
   created timestamp

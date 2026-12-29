@@ -26,7 +26,7 @@ async function doubts(text: string, want: [string, RegExp][]): Promise<void> {
   for (const [i, { message }] of found.entries()) assert.match(message, want[i]?.[1] ?? /^$/);
 }
 
-/** An output; `parts` has each table's name and what it leads to in the text. */
+/** An output; `parts` has what the reader is told at each table, and what it leads to in the text. */
 async function produce(output: string, text: string, options = {}) {
   const textDocument = { uri: pkg.open(text) };
   const { status, items } = await pkg.produce({ output, trigger: "run", textDocument, options });
@@ -113,6 +113,16 @@ Ref: s."x & y".(id, n) <? many.(a, b)`,
       ["many", "c int [unique, not null, ref: - one.id]", "many.(a, b)"],
     ],
   );
+  // The notes, which are not drawn, are in the table's label and in the words.
+  const notes = await produce(
+    "schema",
+    "Table a [note: 'the readers'] {\n  id int [pk]\n  name text [note: '''as on\n  the card''']\n}\nTable b { id int }",
+  );
+  assert.deepEqual(
+    notes.parts.map(([label]) => label),
+    ["a: the readers; name: as on the card", "b"],
+  );
+  assert.match(notes.text, /\na: the readers\n {2}id int PK\n {2}name text: as on the card\nb\n/);
   assert.equal((await produce("schema", "Table a {")).status, "error");
 
   // Each database has a word of its own for a number that counts up.

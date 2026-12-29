@@ -6929,6 +6929,9 @@ The package `dbml` takes the schema of a database in DBML, the language of dbdia
   SQL, with 15 MB of parsers. The build puts empty classes in their place, so nothing here reads SQL.
 - **The hints are DBML's, as they are.** `>` says that each row on the right has at least one on the left; the examples use `?>`,
   any number, which gives no hint.
+- **Notes are told and not drawn.** Those of a table and of its columns are in the label of its area, which the framework's
+  next version shows at the pointer, and in the drawing's words. A note can be several sentences, which would push the
+  tables apart.
 - **Left out:** SQL for SQLite, which DBML does not write; formatting, for which DBML has nothing; the reader's own colours
   of a table, since the drawing has the page's.
 - **Size.** 0.61 MB (brotli), 2.8 MB on disk.
