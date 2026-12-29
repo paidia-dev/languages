@@ -47,6 +47,8 @@ let
   version = "1.0.2";
   url = "https://net2o.de/gforth-dist/Snapshots/${version}/gforth-${version}.tar.xz";
 
+  steps = import ./_steps.nix;
+
   outputs = [
     {
       id = "run";
@@ -60,19 +62,10 @@ let
       ];
       timeoutMs = 10000;
     }
-    {
-      id = "steps";
-      title = "Steps";
-      triggers = [ "demand" ];
+    (steps.output {
       takes = [ "stdin" ];
-      kinds = [
-        "text/x-ansi"
-        "text/plain"
-        "application/vnd.playground.state+json"
-        "application/vnd.playground.trace+json"
-      ];
       timeoutMs = 10000;
-    }
+    })
   ];
 
   # What the manifest says, without hashes and sizes.
@@ -148,6 +141,7 @@ let
       }
     ];
     inherit outputs;
+    inherit (steps) groups;
     examples =
       map
         (

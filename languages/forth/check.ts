@@ -404,6 +404,17 @@ await steps(
     'F. | Prints "1.5 ".',
   ],
 );
+{
+  const { items } = await ask("steps", "CREATE A 1 , 2 ,  A CELL+  7 DROP DROP");
+  const states = traceOf(items).steps.map((step) => JSON.stringify(step.items));
+  expect(
+    "the drawing hears how deep the stack gets, how many numbers an array has, and which one an address is of",
+    states.every((state) => state.includes('"room":2')) &&
+      states.at(-1)?.includes('"value":"1 2","count":2') === true &&
+      states.some((state) => state.includes('"to":{"name":"A","index":1}')),
+    () => states.join("\n"),
+  );
+}
 await steps("the word that fails is the last step", ": HALF 0 / ;\n4 HALF", [
   "4 | 4, new",
   "HALF",

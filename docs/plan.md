@@ -7302,6 +7302,9 @@ Run stays as fast as it was.
 - **Not shown:** locals and the return stack, which Gforth uses for itself too.
 - **The stacks that a run leaves are cells as well,** in place of a table with a row for each. The number in
   hexadecimal stands beside one above 255.
+- **The steps are drawn as memory cells too,** in the tab Diagram, which stands before the list
+  (`modules/languages/_steps.nix`, the framework's D271). A stack has places on each other, as many as the run needs at
+  most, so that it does not jump. An array is a row of numbered boxes.
 
 ### L141. Python's steps (2026-12-29)
 

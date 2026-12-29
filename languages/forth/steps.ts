@@ -53,7 +53,7 @@ function cut(group: StateGroup, most: number): StateGroup {
   const cells = group.cells.slice(0, most);
   const rest = group.cells.length - cells.length;
   if (rest > 0) cells.push({ value: "…", note: `${rest} more` });
-  return { ...group, cells: cells.length > 0 ? cells : [{ value: "empty" }] };
+  return { ...group, cells: cells.length > 0 ? cells : [{ value: "empty", unused: true }] };
 }
 
 /** What a program left on the stacks: a number also in hexadecimal, where its digits do not show that. */
@@ -87,6 +87,8 @@ export class Steps {
   #hasFloats = false;
   /** The state after the last step. */
   #before: StateGroup[] = [];
+  /** The stacks of all steps, which get the room that each has at its deepest. */
+  readonly #stacks: StateGroup[] = [];
 
   constructor(document: TextDocument) {
     this.#lines = document.text.split("\n");
@@ -127,10 +129,12 @@ export class Steps {
     // Gforth could not compile this word.
     const refused = isFailed && this.#word?.isCompiled ? this.#word : undefined;
     if (!this.isFull && (refused || !isFailed))
-      this.#recorder.at(
-        refused,
-        this.#before.map((group) => cut(group, MAX_SHOWN)),
-      );
+      this.#recorder.at(refused, this.#shown(this.#before));
+    for (const title of [STACK, FLOATS]) {
+      const own = this.#stacks.filter((group) => group.title === title);
+      const room = Math.max(...own.map(({ cells }) => cells.length));
+      for (const group of own) group.room = room;
+    }
     return this.#recorder.items(said, kinds);
   }
 
@@ -174,7 +178,7 @@ export class Steps {
   }
 
   #state({ stack, floats, memory }: Moment): StateGroup[] {
-    const groups = [
+    const groups: StateGroup[] = [
       stackGroup(
         STACK,
         stack.map((value) => this.#cell(value)),
@@ -189,7 +193,13 @@ export class Steps {
     if (this.#hasFloats) groups.push(stackGroup(FLOATS, floats.map(floatCell)));
     const changed = stateChanges(groups, this.#before);
     this.#before = groups;
-    return changed.map((group) => cut(group, MAX_SHOWN));
+    return this.#shown(changed);
+  }
+
+  #shown(groups: readonly StateGroup[]): StateGroup[] {
+    const shown = groups.map((group) => cut(group, MAX_SHOWN));
+    this.#stacks.push(...shown.filter(({ layout }) => layout === "stack"));
+    return shown;
   }
 
   /** A number on the stack. An address is called by the variable there. */
@@ -197,16 +207,23 @@ export class Steps {
     const place = this.#variables.find(({ from, to }) => number >= from && number < to);
     if (!place) return { value: String(number) };
     const { name, from } = place;
+    // Beyond the numbers that are shown it is the place of `…`.
+    const index = Math.min(Math.floor((number - from) / sizeOf(place)), MAX_SHOWN);
     return {
       value: number === from ? name : `${name}+${number - from}`,
       note: `address ${number}`,
+      to: { name, index },
     };
   }
 }
 
-/** What a variable holds: cells, floats, or bytes if they make no whole cell. */
-function variableCell({ name, from, to, isReal }: Variable, memory: DataView): StateCell {
-  const size = isReal ? 8 : (to - from) % 4 === 0 ? 4 : 1;
+/** The bytes of one number of a variable: a float, a cell, or a byte if they make no whole cell. */
+const sizeOf = ({ from, to, isReal }: Variable) => (isReal ? 8 : (to - from) % 4 === 0 ? 4 : 1);
+
+/** What a variable holds. */
+function variableCell(variable: Variable, memory: DataView): StateCell {
+  const { name, from, to, isReal } = variable;
+  const size = sizeOf(variable);
   const count = Math.floor((to - from) / size);
   const read = (_: unknown, i: number) => {
     const at = from + i * size;
@@ -214,7 +231,7 @@ function variableCell({ name, from, to, isReal }: Variable, memory: DataView): S
     return size === 4 ? memory.getInt32(at, true) : memory.getUint8(at);
   };
   const value = Array.from({ length: Math.min(count, MAX_SHOWN) }, read).join(" ") || "empty";
-  return count > MAX_SHOWN
-    ? { name, value: `${value} …`, note: `${count} numbers` }
-    : { name, value };
+  if (count > MAX_SHOWN)
+    return { name, value: `${value} …`, note: `${count} numbers`, count: MAX_SHOWN + 1 };
+  return { name, value, ...(count > 1 ? { count } : {}) };
 }
