@@ -1033,8 +1033,9 @@ library. LLVM's own interpreter runs the same program step by step, and stops at
 
 - **Editor:** LLVM's own reader, verifier and lint: errors and warnings with quick fixes; hover from LLVM's
   language reference; completion, definitions and references.
-- **Outputs:** Output; Interpreter; Passes, the text after passes of the reader's choice (`opt`); Optimized, after
-  a whole optimization; Control flow, that of each function; WebAssembly.
+- **Outputs:** Output; Interpreter, its steps as a table; [Diagram and Steps](#assembly-and-compiler-languages), the same
+  with the values of each call and what lies in memory; Passes, the text after passes of the reader's choice (`opt`);
+  Optimized, after a whole optimization; Control flow, that of each function; WebAssembly.
 - **Input:** `@getchar`, and in a compiled run also `@scanf` and the others of C; arguments in the `argv` of
   `@main`. A compiled run can also wait for a line from the reader, with [JSPI](#browsers-and-phones). The
   interpreter cannot.

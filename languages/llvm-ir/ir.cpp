@@ -1057,7 +1057,7 @@ static void addLibrary(Module &M, StringRef Input) {
   }
 }
 
-/** Keeps what the program printed and the last steps it took. */
+/** Keeps what the program printed, and of its steps the first and the last. */
 class Recorder : public ubi::EventHandler {
   Reading &R;
   ModuleSlotTracker Slots;
@@ -1075,10 +1075,12 @@ public:
   /** How many it may take. LLVM's own limit leaves out what a jump does. */
   const uint64_t MostSteps;
 
-  static constexpr size_t FirstSteps = 150, LastSteps = 50, MostPrinted = 1 << 20;
+  /** How many of the first are kept. */
+  const size_t FirstSteps;
+  static constexpr size_t LastSteps = 50, MostPrinted = 1 << 20;
 
-  explicit Recorder(Reading &R, uint64_t MostSteps)
-      : R(R), Slots(R.M.get()), MostSteps(MostSteps) {}
+  explicit Recorder(Reading &R, uint64_t MostSteps, size_t FirstSteps)
+      : R(R), Slots(R.M.get()), MostSteps(MostSteps), FirstSteps(FirstSteps) {}
 
   /** False, which ends the program, at the limit. */
   bool add(const Instruction &I, StringRef Value) {
@@ -1197,7 +1199,7 @@ static bool arguments(ubi::Context &Context, Function &Main, ArrayRef<std::strin
 }
 
 /**
- * `Options' is `{ argv: string[], stdin: string, steps: number, memory: number, depth: number }'.
+ * `Options' is `{ argv: string[], stdin: string, steps: number, first: number, memory: number, depth: number }'.
  */
 static const char *interpret(const json::Object &Options) {
   Reading R(Text);
@@ -1222,7 +1224,8 @@ static const char *interpret(const json::Object &Options) {
   if (!Context.initGlobalValues() || !arguments(Context, *Main, Argv, Arguments))
     return answer(json::Object{{"kind", "memory"}});
 
-  Recorder Record(R, Options.getInteger("steps").value_or(1000000));
+  Recorder Record(R, Options.getInteger("steps").value_or(1000000),
+                  Options.getInteger("first").value_or(150));
   ubi::AnyValue Result;
   Said.clear();
   ubi::ProgramExitInfo Exit = Context.runFunction(*Main, Arguments, Result, Record);

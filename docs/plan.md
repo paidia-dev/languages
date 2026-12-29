@@ -44,7 +44,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | C#, F# (after the split) | L53 |
 | Scheme | D48 |
 | C, C++ (after the split) | L34, structs in memory L165 |
-| LLVM IR (after the split) | L48 |
+| LLVM IR (after the split) | L48, steps with values and memory L166 |
 | Fortran (after the split) | L54 |
 | Shell (after the split) | L39 |
 | SMT-LIB (after the split) | L40 |
@@ -7375,3 +7375,22 @@ Ruby's Steps look like Python's (L141). They come from Ruby's own `TracePoint`.
   filled stands out. If all is, nothing does.
 - **A step for each answer set,** open at the best one of an optimization. While it searches, the best so far is shown.
 - **Left out:** Graphviz's other attributes and its layouts, several graphs by name, templates in labels, and animations.
+
+### L166. LLVM IR: the interpreter's steps show the values and the memory (2026-12-29)
+
+The interpreter lists what each instruction gave (L48). To know what `%total.1` is thirty steps later, a reader had to
+go back through the table. The output Steps (`steps`) is the same run as a trace: after each instruction the values of
+its function, those of the calls that wait for it, and what the program's variables hold in memory. Its part `diagram`
+draws them as memory cells, in a tab of its own, as for the assembly languages (L117).
+
+- **From the same words of the interpreter** (`languages/llvm-ir/steps.ts`), which now lists as many first steps as it
+  is asked for: 1,000, the most that a trace has. The table keeps its 150 and 50.
+- **Memory is what the text says of it.** `llubi` tells the value of an instruction, and a `store` has none. So a
+  `store` is read from the text, and a `load` says what is there in any case. A place that a function such as `memcpy`
+  wrote is left out until the next `load`.
+- **A place has the name of what it lies in,** `new+8`, as the interpreter calls it, and a pointer says that name. Where
+  several blocks have one name, as those that one `malloc` gave, it says the address. A variable that nothing was stored
+  in yet says `undef`, LLVM's own word.
+- **What the program printed is not under the steps:** it would stand there from the first step on. Output and
+  Interpreter have it.
+- **Values have no type:** the instruction above them says it. A vector, or an array of numbers, is a row of cells.

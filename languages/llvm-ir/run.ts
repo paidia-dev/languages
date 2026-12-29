@@ -2,15 +2,17 @@
  * The run worker of the LLVM IR package. `run` compiles the text for WebAssembly with clang, links
  * it with lld (./toolchain.ts) and runs the program with the reader's standard input and
  * arguments; without input it asks the reader for each line, if the browser can suspend the program
- * (JSPI). `check` compares what it left with the page's tests (../expectations.ts). `interpreter`, which cannot wait, has LLVM's own interpreter take the program's steps one by one: it
- * knows poison and undefined behaviour, which a compiled program shows only by chance. The other
- * outputs show what LLVM makes of the text: the IR after passes, the control flow, the WebAssembly.
+ * (JSPI). `check` compares what it left with the page's tests (../expectations.ts). `interpreter`,
+ * which cannot wait, has LLVM's own interpreter take the program's steps one by one: it knows poison
+ * and undefined behaviour, which a compiled program shows only by chance. `steps` is the same with
+ * the values and the memory after each step (./steps.ts). The other outputs show what LLVM makes of
+ * the text: the IR after passes, the control flow, the WebAssembly.
  *
  * Every text goes through LLVM's reader and verifier first (./reader.ts): a tool never gets one
  * they refuse. Nothing can interrupt a program from outside, so one that never ends is the host's
  * timeout, which restarts this worker (the framework's docs/protocol.md §4.4).
  */
-import type { Item, Range } from "@paidia/protocol";
+import { type Item, MAX_TRACE_STEPS, type Range, TRACE_KIND } from "@paidia/protocol";
 import { type ProduceContext, type Produced, serve, type Server } from "@paidia/worker";
 import { wasmText } from "../cc/listing.ts";
 import { runProgram } from "../cc/program.ts";
@@ -21,6 +23,7 @@ import { type Finding, findings, untouched } from "./messages.ts";
 import { type Asked, asked, type Pass } from "./passes.ts";
 import { type Interpreted, loadReader, type NoStart, type Reader, type Step } from "./reader.ts";
 import { exported, state } from "./state.ts";
+import { stepsOf } from "./steps.ts";
 import { definitions, mask, Source } from "./text.ts";
 import { loadToolchain, runsWide, type Toolchain } from "./toolchain.ts";
 
@@ -31,7 +34,7 @@ interface Config {
 }
 
 /** What the interpreter may take: a million steps are half a second. */
-const LIMITS = { steps: 1_000_000, memory: 64 * 1024 * 1024, depth: 1000 };
+const LIMITS = { steps: 1_000_000, first: 150, memory: 64 * 1024 * 1024, depth: 1000 };
 /** What the interpreter has of the C library (./runtime/interpreter.def). */
 const LIBRARY =
   "printf, puts, putchar, getchar, malloc, calloc, free, exit, abort, memcpy, memmove, memset, strlen, strcmp, strcpy, atoi and abs";
@@ -217,11 +220,16 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, passes }: Conf
     return { status: "error", items: ending([ansi("stderr", `${why}\n`)]) };
   };
 
-  const interpreter = async (context: ProduceContext): Promise<Produced> => {
+  /** What the interpreter says of the program, and `listed`, the item with its steps. */
+  const interpreted = (
+    context: ProduceContext,
+    listed: (source: Source, ran: Interpreted) => Item,
+    limits = LIMITS,
+  ): { status: "ok" | "error"; items: Item[] } => {
     const { source, errors } = read(context);
     if (errors.length > 0) return { status: "error", items: said(errors) };
     const ran = reader.interpret(source.text, {
-      ...LIMITS,
+      ...limits,
       argv: ["main", ...(context.argv ?? [])],
       stdin: context.stdin ?? "",
     });
@@ -272,8 +280,19 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, passes }: Conf
       case "error":
         say("error", `the interpreter stopped: ${ran.message}`.trim());
     }
-    if ((ran.first ?? []).length > 0) items.push(table(source, ran));
+    if ((ran.first ?? []).length > 0) items.push(listed(source, ran));
     return { status: ran.kind === "ended" && ran.status === 0 ? "ok" : "error", items };
+  };
+
+  const interpreter = async (context: ProduceContext) => interpreted(context, table);
+
+  /** The same steps to go through one by one, above how the program ended. What it printed is the table's to say. */
+  const steps = async (context: ProduceContext): Promise<Produced> => {
+    const { status, items } = interpreted(context, stepsOf, { ...LIMITS, first: MAX_TRACE_STEPS });
+    const isTrace = ({ kind }: Item) => kind === TRACE_KIND;
+    const isPrinted = ({ data }: Item) => (data as { stream?: string }).stream === "stdout";
+    const words = items.filter((item) => item.kind === "text/x-ansi" && !isPrinted(item));
+    return { status, items: [...items.filter(isTrace), ...words] };
   };
 
   /** The text after LLVM's passes, each line with the reader's line it comes from. */
@@ -384,7 +403,7 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, passes }: Conf
     name: "llvm-ir",
     version,
     // While a program waits for a line, others compile and run: `exclusive` keeps the toolchain's files.
-    sideBySide: ["run", "interpreter", "passes", "optimized", "graph", "wasm"],
+    sideBySide: ["run", "interpreter", "steps", "passes", "optimized", "graph", "wasm"],
     produce: {
       run: (context) => run(context),
       check: (context) =>
@@ -417,6 +436,7 @@ function outputs(toolchain: Toolchain, reader: Reader, { version, passes }: Conf
           return { items, ...(left ? { state: left } : {}) };
         }),
       interpreter,
+      steps,
       passes: optimized(
         ({ document, options }) =>
           asked(document.text, [options["pass"], options["second"], options["third"]], passes),

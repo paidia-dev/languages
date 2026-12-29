@@ -397,6 +397,31 @@ ${main("%r = call i32 @count(i32 1000000, i32 0)", "call i32 (ptr, ...) @printf(
   },
   // The interpreter.
   {
+    name: "its steps, with the values, a vector and what lies in memory",
+    output: "steps",
+    text: main(
+      "%p = alloca i32",
+      "store i32 7, ptr %p",
+      "%v = insertelement <2 x i32> <i32 1, i32 2>, i32 7, i32 0",
+      "%f = fadd double 1.5, 2.0",
+      "ret i32 0",
+    ),
+    want: [
+      "ok",
+      '"to":{"name":"0x',
+      '"value":"7","was":"undef"',
+      '"name":"%v","value":"7 2","was":null,"count":2',
+      '"name":"%f","value":"3.5"',
+    ],
+  },
+  {
+    name: "its steps up to undefined behaviour, which the last line names",
+    output: "steps",
+    text: `${PRINT}${main("call i32 (ptr, ...) @printf(ptr @number, i32 7)", "%p = getelementptr i32, ptr null, i32 4", "%v = load i32, ptr %p", "ret i32 0")}`,
+    want: ["error", '"value":"0x10"', "undefined behaviour"],
+    not: ['"stream":"stdout"'],
+  },
+  {
     name: "a branch on poison",
     output: "interpreter",
     text: main(

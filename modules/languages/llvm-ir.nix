@@ -50,6 +50,7 @@
 }:
 let
   root = ../../languages/llvm-ir;
+  steps = import ./_steps.nix;
   tests = import ./_tests.nix;
   toolchainFor = pkgs: import ./_cc/toolchain.nix { inherit pkgs lib; };
   irFor =
@@ -195,6 +196,13 @@ let
       ];
       inherit timeoutMs;
     }
+    (steps.output {
+      takes = [
+        "stdin"
+        "argv"
+      ];
+      inherit timeoutMs;
+    })
     {
       id = "passes";
       title = "Passes";
@@ -292,10 +300,11 @@ let
       };
       source = {
         name = "LLVM IR";
-        description = "LLVM's intermediate language, which clang, rustc and others compile to, with its errors as you type. The program runs in your browser as WebAssembly, with a C library; LLVM's interpreter takes the same program step by step and stops at most kinds of undefined behaviour; it has 17 functions of the C library, such as printf, but not scanf. See what passes of your choice and a whole optimization make of the text, the control flow of each function and the WebAssembly.";
+        description = "LLVM's intermediate language, which clang, rustc and others compile to, with its errors as you type. The program runs in your browser as WebAssembly, with a C library; LLVM's interpreter runs it step by step, shows its values and memory, and stops at most undefined behaviour; it has 17 functions of the C library, such as printf, but not scanf. See what passes make of the text, the control flow of each function and the WebAssembly.";
         aliases = [ "llvm" ]; # `ll' is linear logic's.
         extensions = [ ".ll" ];
         inherit outputs;
+        inherit (steps) groups;
         inherit (toolchain) version;
         grammar = {
           scopeName = "source.llvm";

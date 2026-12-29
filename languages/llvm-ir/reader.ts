@@ -120,6 +120,8 @@ export interface Limits {
   argv: string[];
   stdin: string;
   steps: number;
+  /** How many of its first steps are listed. */
+  first: number;
   memory: number;
   depth: number;
 }
