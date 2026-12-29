@@ -1,0 +1,13 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "english",
+  "scopeName": "text.english",
+  "patterns": [
+    { "name": "entity.name.section.english", "match": "^#{1,6}\\s.*$" },
+    { "name": "string.other.raw.english", "begin": "^\\s*(```+|~~~+).*$", "end": "^\\s*\\1\\s*$" },
+    { "name": "string.other.raw.english", "match": "`[^`\\n]+`" },
+    { "name": "comment.line.quote.english", "match": "^\\s*>" },
+    { "name": "keyword.operator.list.english", "match": "^\\s*([-*+]|\\d+[.)])(?=\\s)" },
+    { "name": "constant.other.link.english", "match": "\\bhttps?://[^\\s)>]+" }
+  ]
+}

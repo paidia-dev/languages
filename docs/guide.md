@@ -416,6 +416,7 @@ A server in TypeScript on a Rust crate built by wasm-bindgen:
 - `shell`'s runner: Bashkit
 - `uiua`: the interpreter, compiler and formatter
 - `egglog`: its engine, parser and type checker
+- `english`: Harper's own crate for the browser, compiled without its trained models
 - `beancount`: rustledger, by its own npm package
 - `cedar`: its authorizer, validator, formatter and language server
 - `openqasm`, `qsharp`: Microsoft's Quantum Development Kit, whose build is its npm package. Two packages of one source,

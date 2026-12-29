@@ -38,7 +38,7 @@ your own, see [nix.md](nix.md).
 - [Games](#games):
   [chess](#chess), [Go](#go-game)
 - [Music, stories and prose](#music-stories-and-prose):
-  [AlphaTex](#alphatex), [Ink](#ink)
+  [AlphaTex](#alphatex), [Ink](#ink), [English prose](#english)
 - [Science and formulas](#science-and-formulas):
   [Formulas (LaTeX)](#latex-math), [Molecules (SMILES)](#smiles), [OpenQASM](#openqasm), [Q#](#qsharp)
 - [Data, rules and messages](#data-rules-and-messages):
@@ -1404,6 +1404,26 @@ the story goes on below.
   (`EXTERNAL`) works only with a fallback written in ink. A story ends with a message after 500 lines without a choice.
 - **Download:** 0.09 MB.
 
+<a id="english"></a>
+### English prose
+
+`english`, `harper`, `prose` · Harper 3.4.0
+
+A text in English, plain or in Markdown, checked by Harper: spelling, grammar, punctuation, capital letters, repeated
+words, and some matters of style. Long lines wrap.
+
+- **Editor:** a mark under each finding, its suggestions as quick fixes, one fix that takes the first suggestion everywhere,
+  and hover, which says what the rule is for.
+- **Outputs:** Corrections, a table with what to write instead and why; Corrected, the text with the first suggestion for each
+  finding. Corrections has the option Dialect (American, British, Australian, Canadian or Indian English), which
+  shows with `inputs`. The marks in the editor follow the choice at once.
+- **Tests:** the text as you would have it. The reader passes when Harper finds nothing more in theirs and at least three
+  quarters of your words are still there, in any order. What Harper finds in your own text does not count.
+- **Limits:** Harper finds many mistakes, not all, so an empty table does not make a text right. It judges each word without knowing its
+  part of speech in the sentence, and so often misses "its" for "it's" and "there" for "their". A name that it does not know
+  is marked as a spelling mistake.
+- **Download:** 1.7 MB.
+
 ## Science and formulas
 
 <a id="latex-math"></a>
@@ -1763,6 +1783,7 @@ under Files works on one file. Lean and Rocq with MathComp need a server of your
 | [egglog](#egglog) | | | | | | |
 | [Elixir](#elixir) | yes | yes | yes | | yes | |
 | [Elpi](#elpi) | yes | yes | | yes | | |
+| [English prose](#english) | | | | | yes | |
 | [Erlang](#erlang) | yes | yes | yes | | yes | |
 | [F#](#fsharp) | yes | yes | | | | |
 | [Formulas (LaTeX)](#latex-math) | | | | | yes | |

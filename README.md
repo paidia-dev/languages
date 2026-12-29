@@ -6,7 +6,7 @@
 </h1>
 
 Programming languages that run in your reader's browser, for playgrounds on any website: an editor that
-knows the language, a Run button, and outputs such as a program's text, a plot or a proof. There are 84,
+knows the language, a Run button, and outputs such as a program's text, a plot or a proof. There are 85,
 from Python and C to proof assistants, and among them notations that are no programs: chess and Go, formulas,
 molecules, sheet music, stories.
 
@@ -57,6 +57,7 @@ current Chrome, Edge, Firefox and Safari unless the last column says otherwise.
 | [egglog](docs/languages.md#egglog) | `egglog` | egglog | 0.7 MB | Draws the e-graph |
 | [Elixir](docs/languages.md#elixir) | `elixir` | Elixir on the BEAM | 3.8 MB | Chrome and Edge; elsewhere only on an isolated page |
 | [Elpi](docs/languages.md#elpi) | `elpi` | Elpi, a λProlog | 0.53 MB | |
+| [English prose](docs/languages.md#english) | `english` | Harper | 1.7 MB | Spelling, grammar and style; finds many mistakes, not all |
 | [Erlang](docs/languages.md#erlang) | `erlang` | Erlang on the BEAM or AtomVM | 2.9 MB | AtomVM, outside Chrome and Edge, lacks some features |
 | [F#](docs/languages.md#fsharp) | `fsharp` | F#'s own compiler and .NET 11 | 15.5 MB | One thread |
 | [Formulas (LaTeX)](docs/languages.md#latex-math) | `latex-math` | Temml, Speech Rule Engine | 0.28 MB | Drawn, said in words and in Braille; no documents |

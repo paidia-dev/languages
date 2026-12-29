@@ -69,6 +69,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Molecules (SMILES) | L104 |
 | OpenQASM, Q# | L105 |
 | Ink | L106 |
+| English prose | L107 |
 | SPARQL | L108 |
 | Cedar | L109 |
 | Graphviz | L110 |
@@ -6765,6 +6766,33 @@ The package `ink` takes a branching story in ink, inkle's language. `inkle` is a
   a variable is left out.
 - **Left out:** tests of an exercise, which would need a notation of our own for a play and its outcome; a story's JSON for a
   game; functions from outside; and any meaning of a tag, which each game gives its own.
+
+### L107. English prose: a text and what Harper finds in it (2026-12-29)
+
+The package `english` takes a text in English. It is named after its language, as every package is; `harper` and `prose` are its
+other names. The checker is Harper (Automattic, Apache-2.0), a grammar checker in Rust that runs offline.
+
+- **Harper's own crate for the browser, `harper-wasm`, compiled here** from the release's source, not the build that npm has
+  (`harper.js`). That one brings models that tell a word's part of speech and the noun phrases of a sentence. They were
+  trained on the corpus UD_English-GUM, of which some texts are under CC BY-NC-SA 4.0. The project calls everything Apache-2.0,
+  and has not answered the question whether the models are
+  ([issue 4468](https://github.com/Automattic/harper/issues/4468)). That licence is not among those allowed here, so the
+  models stay out.
+- **A stand-in for the crate that has them** (`_english/brill.rs`, 10 lines of code) says that nothing is known of a sentence. Harper then
+  takes the part of speech from its dictionary, where that has one alone. On five short texts `harper.js` 3.2.0
+  finds 17 things, and this build 13. It misses "it's" for "its", "its" for "it's", "there" for "their" and one "to" for "too".
+- **The dictionary** began as SCOWL: 97 % of the words of hunspell's American dictionary, which is made from SCOWL, are in it.
+  Harper's repository does not say so, so the package carries SCOWL's notice (`harper.SCOWL.txt`, HPND).
+- **Left out by Harper's own features:** the thesaurus (3.8 MB compressed), the ranking of suggestions by the words around, and
+  Typst. The module has 8.2 MB, 1.6 MB to download; that of `harper.js` has 20.3 MB, about 8 MB to download.
+- **A finding is a warning, or a remark where it is a matter of style,** never an error: the text is still a text. So the
+  outputs end with `ok`.
+- **The dialect** is an option of Corrections alone. The editor and Corrected take it from there (the framework's
+  `readsSettings`), since an option on both tabs would show two choices where one holds.
+- **An exercise** has the author's text as its tests. What Harper finds in that is left out of the count, as it may be a name.
+  The words are compared so that an empty text does not pass.
+- **One worker** for the editor and the outputs, as Harper takes some 160 MB of memory.
+- **Left out:** a dictionary of the site's own, rules to switch off, and rules in Harper's own notation (Weirpacks).
 
 ### L108. SPARQL: queries over a graph beside them (2026-12-29)
 

@@ -124,6 +124,7 @@ in
         "logo"
         "chess"
         "ink"
+        "english"
         "cedar"
         "sparql"
         "openqasm"

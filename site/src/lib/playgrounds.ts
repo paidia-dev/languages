@@ -83,6 +83,7 @@ const SERVER_REQUESTS: Record<string, string> = {
   elixir: "format",
   dbml: "code-actions",
   dot: "rename code-actions",
+  english: "code-actions",
   go: "format rename code-actions",
   html: "format rename code-actions",
   dart: "format rename code-actions",
