@@ -82,8 +82,8 @@ test("a language page names the requests its server answers, and no other", asyn
   await expect(toolbar.getByRole("button", { name: "Rename" })).toHaveCount(0);
   await openPage(page, `${DOCS}/languages/python/`);
   const python = page.locator("paidia-playground").first().locator(".pg-toolbar");
-  await expect(python).toBeVisible();
-  await expect(python.getByRole("button", { name: "Code actions" })).toHaveCount(0);
+  for (const name of ["Format", "Rename", "Code actions"])
+    await expect(python.getByRole("button", { name })).toBeVisible();
 });
 
 test("Run fills every output Run produces: a logic's verdict, proof and countermodel (D56)", async ({
