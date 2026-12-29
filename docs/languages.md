@@ -917,7 +917,8 @@ database in memory and shows each query's result as a table.
 
 Each of the assembly languages shows the registers, the flags where the processor has them, and the memory that
 the program wrote. Its output Steps runs the program an instruction at a time, for the first thousand, and shows the
-registers, the stack and the memory after each, with what it changed. The tests of an exercise
+registers, the stack and the memory after each, with what it changed. A place on the stack says what it is, such as
+`saved rbp` or `return to main+8`, and an array is one row. The tests of an exercise
 [have a form of their own](#tests-of-an-assembly-program).
 
 <a id="arm64"></a>

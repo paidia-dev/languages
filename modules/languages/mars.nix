@@ -330,6 +330,8 @@ in
           files = files (parts ++ [ "${script}.ts" ] ++ more) ++ [
             ../../languages/ended.ts
             ../../languages/steps.ts
+            ../../languages/steps-memory.ts
+            ../../languages/steps-values.ts
           ];
           script = "node languages/mars/${script}.ts ${packages.${id}}";
         };
@@ -377,6 +379,8 @@ in
               ../../languages/ended.ts
               ../../languages/last-run.ts
               ../../languages/steps.ts
+              ../../languages/steps-memory.ts
+              ../../languages/steps-values.ts
               tests.shared
               ../../languages/expectations.ts
             ];

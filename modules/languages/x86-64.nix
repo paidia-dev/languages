@@ -411,6 +411,8 @@ in
         ../../languages/ended.ts
         ../../languages/last-run.ts
         ../../languages/steps.ts
+        ../../languages/steps-memory.ts
+        ../../languages/steps-values.ts
       ];
     in
     {

@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { startPackage } from "@paidia/core/conformance";
 import { type Grammar, Highlighter } from "@paidia/core/highlight";
 import { type Item, type Range, TRACE_KIND } from "@paidia/protocol";
-import { stepText, type TraceData } from "../steps.ts";
+import { stepMarks, stepText, type TraceData } from "../steps.ts";
 import { execute } from "./execute.ts";
 import { DIRECTIVES, help, INSTRUCTIONS, register } from "./instructions.ts";
 import { open } from "./package.ts";
@@ -47,6 +47,8 @@ interface Produced {
   /** Each table's rows, joined by spaces. */
   tables: string[][];
   steps: string[];
+  /** What points where after each step, and whose places the stack has. */
+  marks: string[][];
   /** Whether there are more steps than these. */
   more: boolean;
   text: string;
@@ -104,6 +106,7 @@ function program(syntax: Syntax, text: string, given: Given = {}) {
         t.rows.map((row) => row.join(" ")),
       ),
       steps: of<TraceData>(TRACE_KIND).flatMap((t) => t.steps.map(stepText)),
+      marks: of<TraceData>(TRACE_KIND).flatMap((t) => t.steps.map(stepMarks)),
       more: of<TraceData>(TRACE_KIND).some((t) => t.more === true),
       verdicts: of<Produced["verdicts"]>("application/vnd.playground.verdicts+json").flat(),
       text: [
@@ -177,8 +180,8 @@ room: resw 5000
     of.steps.toSpliced(long, 1).join("\n") ===
       [
         "mov edi, 3 | rdi: 3, was 0",
-        "call keep | rsp: 0x4ffffffffec8, was 0x4ffffffffed0 | 0x4ffffffffec8: 0x40100a (_start+10), new | Goes on at line 24.",
-        "push rdi | rsp: 0x4ffffffffec0, was 0x4ffffffffec8 | 0x4ffffffffec0: 3, new",
+        "call keep | rsp: 0x4ffffffffec8, was 0x4ffffffffed0 | 0x4ffffffffec8: 0x40100a (return to _start+10), new | Goes on at line 24.",
+        "push rdi | rsp: 0x4ffffffffec0, was 0x4ffffffffec8 | 0x4ffffffffec0: 3 (from rdi), new",
         "mov rdx, -2 | rdx: -2 (0xfffffffffffffffe), was 0",
         "pop rdi | rsp: 0x4ffffffffec8, was 0x4ffffffffec0",
         "lea rdi, [rel room] | rdi: 0x403010 (room), was 3",
@@ -186,19 +189,19 @@ room: resw 5000
         "lea rsi, [rel there] | rsi: 0x403000 (there), was 0",
         "mov [rsi+8], edx | 0x403008 there+8: -2 (0xfffffffe), was 0",
         "cmp edx, 1 | flags: SF, was none",
-        "movsd xmm1, [rel half] | xmm1: 0.5, was 0",
+        "movsd xmm1, [rel half] | xmm1: 0.5, was 0.0",
         "movsd [rsi], xmm1 | 0x403000 there: 0.5, was 0.0",
         "fld qword [rel half] | 0.5 (st0), new",
         "mov ecx, 5000 | rcx: 5000 (0x1388), was 0",
         "jmp over | Goes on at line 15.",
-        "movdqa xmm2, [rel ones] | xmm2: 0x00000004000000030000000200000001, was 0",
-        "paddd xmm2, xmm2 | xmm2: 2 4 6 8, was 0x00000004000000030000000200000001",
+        "movdqa xmm2, [rel ones] | xmm2: 1 2 3 4, was 0 0 0 0",
+        "paddd xmm2, xmm2 | xmm2: 2 4 6 8, was 1 2 3 4",
         "cvtdq2ps xmm2, xmm2 | xmm2: 2.0 4.0 6.0 8.0, was 2 4 6 8",
         "cvtps2dq xmm2, xmm2 | xmm2: 2 4 6 8, was 2.0 4.0 6.0 8.0",
-        "vpbroadcastd ymm3, xmm2 | ymm3: 2 2 2 2 2 2 2 2, was 0",
+        "vpbroadcastd ymm3, xmm2 | ymm3: 2 2 2 2 2 2 2 2, was 0 0 0 0 0 0 0 0",
         "vzeroupper | ymm3: 2 2 2 2 0 0 0 0, was 2 2 2 2 2 2 2 2",
         "mov eax, 60 | rax: 60, was 0",
-        "xor edi, edi | rdi: 0, was 0x405720 | flags: PF ZF, was SF",
+        "xor edi, edi | rdi: 0, was 0x405720 | flags: ZF, was SF",
         "syscall | The program ends.",
       ].join("\n"),
     () => of,
@@ -208,6 +211,32 @@ room: resw 5000
     /\| rcx: 0, was 5000 \| .* room\+9998: 0, was 0$/.test(of.steps[long] ?? ""),
     () => of.steps[long],
   );
+  const { marks } = await program(
+    "nasm",
+    nasm(
+      "call sum",
+      `sum: push rbp
+mov rbp, rsp
+lea rsi, [rel numbers]
+add rsi, 8
+leave
+ret
+section .data
+numbers: dd 3, 1, 4, 1
+`,
+    ),
+  )("steps");
+  expect(
+    "a step says what points where, and whose places the stack has",
+    marks[4]?.join("\n") ===
+      [
+        "rsp -> 0x4ffffffffec0",
+        "rbp -> 0x4ffffffffec0",
+        "rsi -> 0x402000 numbers[2]",
+        "0x4ffffffffec0 is sum's",
+      ].join("\n"),
+    () => marks,
+  );
   const macro = await program(
     "gnu",
     `.macro two r
@@ -216,6 +245,7 @@ incq \\r
 .endm
 .globl main
 main: two %rbx
+movq %rbx, -8(%rsp)
 movl $7, %eax
 ret
 `,
@@ -224,8 +254,10 @@ ret
     "the steps of a macro are told apart, and what calls `main` has none",
     macro.steps.join("\n") ===
       [
-        "two %rbx (1/2) | rbx: 1, was 0 | flags: none, was PF ZF",
+        "two %rbx (1/2) | rbx: 1, was 0 | flags: none, was ZF",
         "two %rbx (2/2) | rbx: 2, was 1",
+        // Below the stack, where a function without a frame keeps it.
+        "movq %rbx, -8(%rsp) | 0x4ffffffffec0: 2 (saved rbx), new",
         "movl $7, %eax | rax: 7, was 0",
         "ret | rsp: 0x4ffffffffed0, was 0x4ffffffffec8 | The program ended with exit status 7.\n",
       ].join("\n"),
@@ -256,7 +288,7 @@ ret
   const { program: made } = await tools.nasm.assembler.assemble(asleep);
   if (!made) throw new Error("not assembled");
   const stopped = await watch(
-    { machine: await tools.nasm.machine(made), program: made, text: asleep },
+    { machine: await tools.nasm.machine(made), program: made, text: asleep, syntax: "nasm" },
     { read: async () => null, signal: AbortSignal.timeout(50) },
     String,
     0,

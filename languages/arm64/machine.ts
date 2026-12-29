@@ -10,7 +10,7 @@
  * and a stack, at whose end `sp` starts. Every other register starts at 0.
  */
 import type { Decoded, SimTool } from "./asim.ts";
-import type { Store } from "../steps.ts";
+import type { Store } from "../steps-memory.ts";
 import type { Program } from "./assembler.ts";
 import { MACOS, MACOS_SVC } from "./messages.ts";
 

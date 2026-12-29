@@ -132,6 +132,9 @@ export class Written {
   }
 }
 
+/** Whether a label is a compiler's own. */
+const isMade = (label: string) => /^(\.L|\$)/.test(label);
+
 /** Names an address by the label at or before it, among those of the data or of the code. */
 export function names(program: Program, code = false): (address: number) => string {
   const values = program.getSymbolValues();
@@ -141,7 +144,8 @@ export function names(program: Program, code = false): (address: number) => stri
     data: values[4 * i + 1] === 1,
   }))
     .filter(({ data }) => data !== code)
-    .sort((a, b) => b.address - a.address);
+    // Of two at one place the reader's own: a compiler writes `.LFE0` before the next function.
+    .sort((a, b) => b.address - a.address || Number(isMade(a.name)) - Number(isMade(b.name)));
   return (address) => {
     if (!code && address < KERNEL_FROM) {
       if (address >= STACK) return "stack";

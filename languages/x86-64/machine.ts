@@ -5,7 +5,7 @@
  * that crashes takes nothing with it.
  */
 import { answered } from "./calls.ts";
-import type { Store } from "../steps.ts";
+import type { Store } from "../steps-memory.ts";
 import type { Program } from "./program.ts";
 
 /** A file, a directory or a link of Emscripten's files in memory. */

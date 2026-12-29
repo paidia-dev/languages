@@ -1,28 +1,40 @@
 /** Watches a program's steps (../steps.ts) in the machine. */
-import type { StateCell, StateGroup } from "@paidia/protocol";
+import { type Group, type Printed, parts, type Seen, Steps } from "../steps.ts";
+import { dataOf, type Store } from "../steps-memory.ts";
 import {
+  bitsOf,
+  type Cell,
   decimal,
   flags,
   hex,
   number,
   type Place,
-  type Printed,
-  parts,
   real,
-  type Seen,
-  type Store,
-  Steps,
-} from "../steps.ts";
+  type Value,
+  values,
+} from "../steps-values.ts";
 import { type Console, execute, type Outcome } from "./execute.ts";
 import { labelAt } from "./faults.ts";
 import { STARTUP } from "./link.ts";
 import { GENERAL, type Machine } from "./machine.ts";
-import type { Program } from "./program.ts";
-import { FLAGS } from "./show.ts";
+import type { Program, Syntax } from "./program.ts";
+import { mask } from "./scan.ts";
+import { FLAGS, NAMES } from "./show.ts";
 
 const SP = GENERAL.indexOf("rsp");
 /** How large Linux makes the stack. */
 const STACK_SIZE = 8 << 20;
+/** The registers that a function gives back as it found them. */
+const SAVED = new Set(["rbx", "rbp", "r12", "r13", "r14", "r15"]);
+/** What a system call writes over. */
+const SPOILS = ["rcx", "r11"];
+/** The flags that programs go by; and those that few do, with the instructions that read or set them. */
+const MAIN_FLAGS = ["ZF", "SF", "CF", "OF"];
+const MORE_FLAGS: [name: string, used: RegExp][] = [
+  ["PF", /\b(?:j|set|cmov)n?p[eo]?\b|\b(?:pushf|lahf)/],
+  ["AF", /\b(?:pushf|lahf)/],
+  ["DF", /\b(?:std|cld|pushf)/],
+];
 
 /** What a vector holds: numbers of `size` bytes. */
 interface Lanes {
@@ -34,35 +46,61 @@ interface Lanes {
 
 const SIZES: Record<string, number> = { b: 1, w: 2, d: 4, q: 8 };
 
-/** What an instruction puts into a vector or stores of one, by its name and what its operands hold. */
-function lanesOf(name: string, operands: (Lanes | undefined)[]): Lanes | undefined {
+/** Moves the numbers of a vector, and makes no others. */
+const COPY =
+  /^v?(?:mov(?:[au]p|dq|[dq]$|nt|[hs][hl]?dup)|lddqu|broadcast|p?blend|pshuf|p?unpck|shufp|p?alignr|p[sr][lr]ldq|perm|extract|insert)/;
+
+/**
+ * What an instruction puts into a vector or stores of one: by its name, by what its operands hold, the source first,
+ * and by what lies at the address that it loads from.
+ */
+function lanesOf(name: string, operands: (Lanes | undefined)[], loaded?: Lanes): Lanes | undefined {
+  const held = operands.find(Boolean);
+  if (COPY.test(name) && (loaded ?? held)) return loaded ?? held;
   const [, whole = ""] = /^v?p(?!and)\w*([bwdq])$/.exec(name) ?? [];
   if (whole) return { size: SIZES[whole] ?? 1, isReal: false };
   if (/^v?cvtt?p[sd]2dq$/.test(name)) return { size: 4, isReal: false };
-  const held = operands.find(Boolean);
-  // `movaps` and its like copy any vector.
-  if (held && /^v?(mov([au]p|dq|[dq]$|nt)|p|x?or|andn?)/.test(name)) return held;
+  const [, moved = ""] = /^v?mov([dq])$/.exec(name) ?? [];
+  if (moved) return { size: SIZES[moved] ?? 8, isReal: false, isOne: true };
+  // One bit at a time: any vector.
+  if (held && /^v?p?(?:x?or|andn?)/.test(name)) return held;
   const [, count, precision] = /([sp])([sd])[lq]?$/.exec(name) ?? [];
   if (!precision) return held;
   return { size: precision === "d" ? 8 : 4, isReal: true, isOne: count === "s" };
 }
 
-/** A vector's numbers, the lowest first; its bits where nothing says what it holds. */
-function vector(bytes: Uint8Array, lanes: Lanes | undefined): string {
-  const bits = bytes.reduceRight((all, byte) => (all << 8n) | BigInt(byte), 0n);
-  if (bits === 0n) return "0";
-  if (!lanes) return hex(bits, bits >> 64n ? 2 * bytes.length : 16);
-  const width = 8 * lanes.size;
-  const isOne = lanes.isOne && bits >> BigInt(width) === 0n;
-  return Array.from({ length: isOne ? 1 : bytes.length / lanes.size }, (_, i) => {
-    const own = BigInt.asUintN(width, bits >> BigInt(width * i));
-    return lanes.isReal ? real(own, width) : number(own, width).value;
-  }).join(" ");
+/** A vector's numbers, the lowest first; its bits, eight bytes each, where nothing says what it holds. */
+function vector(bytes: Uint8Array, lanes: Lanes | undefined): Value {
+  const width = 8 * (lanes?.size ?? 8);
+  const count = (8 * bytes.length) / width;
+  const all = Array.from({ length: count }, (_, i) =>
+    bitsOf(bytes.subarray((i * width) / 8, ((i + 1) * width) / 8)),
+  );
+  if (!lanes) return all.some(Boolean) ? values(all.map((bits) => hex(bits))) : { value: "0" };
+  const isOne = lanes.isOne && !all.slice(1).some(Boolean);
+  return values(
+    (isOne ? all.slice(0, 1) : all).map((bits) =>
+      lanes.isReal ? real(bits, width) : number(bits, width).value,
+    ),
+  );
+}
+
+/** The register that a statement stores from: AT&T's syntax, which marks registers with `%`, has it first. */
+function stored(statement: string): string | undefined {
+  const [, first] = /^\w+\s+%(\w+)\s*(?:,|$)/.exec(statement) ?? [];
+  const [, last] = /[\s,](\w+)\s*$/.exec(statement) ?? [];
+  const name = (statement.includes("%") ? first : last)?.toLowerCase() ?? "";
+  return GENERAL.find((_, i) => NAMES[i]?.includes(name));
 }
 
 /** Runs the program an instruction at a time, to its end or until there are steps enough. */
 export async function watch(
-  { machine, program, text }: { machine: Machine; program: Program; text: string },
+  {
+    machine,
+    program,
+    text,
+    syntax,
+  }: { machine: Machine; program: Program; text: string; syntax: Syntax },
   io: Omit<Console, "print">,
   /** The line of an address, in words. */
   line: (at: number) => string,
@@ -82,7 +120,7 @@ export async function watch(
   const known = new Map<bigint, Place | undefined>();
   const find = (at: number): Place | undefined => {
     const section = sections.find(({ start, size }) => at >= start && at <= start + size);
-    if (section?.name === STARTUP) return { name: "after main" };
+    if (section?.name === STARTUP) return { name: "the caller of main" };
     if (section) {
       const range = code.get(at);
       return {
@@ -101,26 +139,64 @@ export async function watch(
   const names = GENERAL.map(
     (_, i) => (new RegExp(`\\bymm${i}\\b`, "i").test(text) ? "ymm" : "xmm") + i,
   );
-  const lanes = new Map<string, Lanes | undefined>();
+  const data = dataOf(
+    text,
+    2,
+    labels,
+    sections.flatMap(({ start, size, code: isCode }) =>
+      isCode ? [] : [{ start, end: start + size }],
+    ),
+  );
+  /** What each vector holds, by its number. */
+  const lanes = new Map<number, Lanes | undefined>();
   let vectors: Uint8Array[] = [];
-  const seen = (name = "", operands: string[] = []): Seen => {
+  let general: bigint[] = [];
+  /** What a statement loads, if its text says what lies there: at a label, or where a register points. */
+  const loaded = (statement: string): Lanes | undefined => {
+    const own = /\[(.*?)\]|([\w.$]*)\((.*?)\)/.exec(statement)?.[0] ?? "";
+    for (const word of own.match(/[\w.$@?]+/g) ?? []) {
+      const at = general[GENERAL.indexOf(word.toLowerCase())];
+      const { each, isReal = false } =
+        data.find(({ name, start, end }) =>
+          at === undefined ? name === word : at >= start && at < end,
+        ) ?? {};
+      if (each) return { size: each, isReal };
+    }
+    return undefined;
+  };
+  const cellOf = (bytes: Uint8Array, i: number): Cell => {
+    const name = names[i] ?? "";
+    const size = name.startsWith("y") ? 32 : 16;
+    const [now, old] = [bytes.subarray(0, size), vectors[i]?.subarray(0, size)];
+    const value = vector(now, lanes.get(i));
+    return { name, size, ...value, before: old ? vector(old, lanes.get(i)).value : value.value };
+  };
+  const more = MORE_FLAGS.filter(([, used]) => used.test(mask(text, syntax).toLowerCase()));
+  const shown = [...MAIN_FLAGS, ...more.map(([name]) => name)];
+  /** `operands` are the numbers of the vectors that the instruction names, the source first, and `what` it makes. */
+  const seen = (name = "", operands: number[] = [], what?: Lanes): Seen => {
     const now = machine.registers();
-    const put = lanesOf(
-      name,
-      operands.map((one) => lanes.get(one)),
-    );
-    const cells = now.vectors.map((bytes, i): StateCell => {
-      const own = names[i] ?? "";
-      // `vzeroupper` names none: what is left is what it was.
-      const isPut = operands.length > 0 && vectors[i]?.some((byte, k) => byte !== bytes[k]);
-      if (isPut) lanes.set(own, put);
-      return {
-        name: own,
-        value: vector(own.startsWith("y") ? bytes : bytes.subarray(0, 16), lanes.get(own)),
-      };
+    const cells = now.vectors.map((bytes, i): Cell => {
+      const old = vectors[i];
+      const held = lanes.get(i);
+      const isPut = old?.some((byte, k) => byte !== bytes[k]);
+      // `vzeroupper` names none: what is left is what it was. One that is only read is what is made of it.
+      if (
+        operands.length > 0 &&
+        what &&
+        (isPut || (!held && !name.includes("cvt") && operands.includes(i)))
+      )
+        lanes.set(i, what);
+      else if (isPut && operands.length > 0) lanes.set(i, undefined);
+      const cell = cellOf(bytes, i);
+      // Whole numbers that became others say what they were as whole numbers.
+      return isPut && old && held && held.isReal !== what?.isReal
+        ? { ...cell, before: vector(old.subarray(0, cell.size), held).value }
+        : cell;
     });
     vectors = now.vectors;
-    const old: StateGroup = {
+    general = now.general;
+    const old: Group = {
       title: "x87 stack",
       layout: "stack",
       cells: now.stack.map((value, i) => ({ value: decimal(value), note: `st${i}` })),
@@ -131,7 +207,10 @@ export async function watch(
           name: GENERAL[i] ?? "",
           ...number(bits, 64, leads(bits)),
         })),
-        flags(FLAGS.flatMap(([flag, bit]) => ((now.flags >> bit) & 1 ? [flag] : []))),
+        flags(
+          FLAGS.flatMap(([flag, bit]) => ((now.flags >> bit) & 1 ? [flag] : [])),
+          shown,
+        ),
       ],
       others: [{ title: "Vectors", cells }, old],
       sp: Number(now.general[SP]),
@@ -156,26 +235,43 @@ export async function watch(
         .slice(range.start.character, range.end.character)
         .replace(/^\s*[\w.$@?]+:\s*(?=\S)/, "");
       const name = /^(?:(?:rep\w*|lock)\s+)?(\w+)/i.exec(statement)?.[1]?.toLowerCase() ?? "";
-      const operands = statement.toLowerCase().match(/\b[xy]mm\d+/g) ?? [];
+      const operands = Array.from(statement.matchAll(/\b[xy]mm(\d+)/gi), ([, i]) => Number(i));
+      // AT&T's syntax has the source first already.
+      if (!statement.includes("%")) operands.reverse();
+      const isLoad = stores.length === 0 && /[[(]/.test(statement);
       const what = lanesOf(
         name,
-        operands.map((one) => lanes.get(one)),
+        // What stood in the only vector says nothing of what is loaded into it.
+        isLoad && operands.length === 1 && COPY.test(name) ? [] : operands.map((i) => lanes.get(i)),
+        isLoad ? loaded(statement) : undefined,
       );
       const isReal = /^fstp?[slt]?$/.test(name);
       const isJump = next !== following.get(at) && code.has(next);
+      const source = /^(?:push|mov)/.test(name) ? stored(statement) : undefined;
+      const from = source && `${SAVED.has(source) ? "saved" : "from"} ${source}`;
+      const back = following.get(at);
+      const words: string[] = statement.toLowerCase().match(/[a-z]\w*/g) ?? [];
       steps.add(
         {
           title: `${isReaders ? "" : `${line(at)}: `}${statement}${part(at)}`,
           ...(isReaders ? { range } : {}),
-          stores: stores.map((store) =>
-            operands.length > 0 && what
-              ? { ...store, each: what.size, isReal: what.isReal }
-              : { ...store, isReal },
-          ),
+          stores: stores.map((store) => ({
+            ...store,
+            ...(operands.length > 0 && what
+              ? { each: what.size, isReal: what.isReal }
+              : { isReal, from: name === "enter" ? "saved rbp" : from }),
+          })),
           printed,
           next: isJump && !hasEnded ? line(next) : undefined,
+          pc: next,
+          call:
+            /^callq?$/.test(name) && back !== undefined
+              ? { name: labelAt(program, next) ?? hex(next), back }
+              : undefined,
+          uses: GENERAL.filter((_, i) => NAMES[i]?.some((one) => words.includes(one))),
+          spoils: name === "syscall" ? SPOILS : [],
         },
-        seen(name, operands),
+        seen(name, operands, what),
       );
     }
     at = next;
@@ -211,8 +307,10 @@ export async function watch(
             },
             label,
             leads,
+            data,
           },
           seen(),
+          { entry: at, name: labelAt(program, at) ?? "" },
         );
       return !steps?.full;
     },

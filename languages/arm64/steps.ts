@@ -1,14 +1,7 @@
 /** Watches a program's steps (../steps.ts) on the machine. */
-import {
-  flags,
-  type Look,
-  number,
-  type Place,
-  parts,
-  type Seen,
-  type Step,
-  Steps,
-} from "../steps.ts";
+import { parts, type Seen, type Step, Steps } from "../steps.ts";
+import { dataOf, type Look } from "../steps-memory.ts";
+import { flags, number, type Place } from "../steps-values.ts";
 import type { Decoded } from "./asim.ts";
 import type { Program } from "./assembler.ts";
 import type { Outcome } from "./execute.ts";
@@ -16,7 +9,10 @@ import type { Machine } from "./machine.ts";
 
 const FLAGS = ["N", "Z", "C", "V"];
 const [LINK, SP] = [30, 31];
+/** From here to `x30` a function gives the registers back as it found them. */
+const FIRST_SAVED = 19;
 const WORD = 8;
+const CALL = /^blr?$/;
 
 /**
  * Which registers and places in the memory hold an address. A number alone does not tell, as ASim's memory starts at
@@ -128,6 +124,12 @@ export async function watch(
     },
     label: (address) => machine.labelAt(address),
     leads: (bits, at) => (addresses.isAt(at) ? place(bits) : undefined),
+    data: dataOf(
+      text,
+      4,
+      program.labels,
+      program.sections.filter(({ code }) => !code),
+    ),
   };
   const seen = (): Seen => ({
     registers: [
@@ -135,12 +137,23 @@ export async function watch(
         name: i === SP ? "sp" : `x${i}`,
         ...number(bits, 64, addresses.has(i) ? place(BigInt.asUintN(64, bits)) : undefined),
       })),
-      flags(FLAGS.filter((_, i) => (machine.nzcv >> (FLAGS.length - 1 - i)) & 1)),
+      flags(
+        FLAGS.filter((_, i) => (machine.nzcv >> (FLAGS.length - 1 - i)) & 1),
+        FLAGS,
+      ),
     ],
     sp: Number(machine.register_file[SP]),
   });
 
-  const steps = new Steps(look, seen());
+  /** Where a number that an instruction stores came from. */
+  const source = (register: number): string | undefined => {
+    if (register >= SP) return undefined;
+    if (register === LINK && addresses.has(LINK)) return "return to";
+    return `${register >= FIRST_SAVED ? "saved" : "from"} x${register}`;
+  };
+
+  const entry = Number(machine.pc);
+  const steps = new Steps(look, seen(), { entry, name: machine.labelAt(entry) });
   machine.stored();
   while (!steps.full) {
     const at = Number(machine.pc);
@@ -167,9 +180,17 @@ export async function watch(
         addresses.follow(info, before, labels.has(/=\s*([\w.$]+)/.exec(statement)?.[1] ?? ""));
       const step: Step = {
         title: `${statement}${part(at)}`,
-        stores: machine.stored(),
+        stores: machine.stored().map((store, i) => ({
+          ...store,
+          from: info && /^st/.test(info.opcode) ? source(i === 0 ? info.d : info.e) : undefined,
+        })),
         printed: machine.printed(),
         next: outcome || next === at + 4 ? undefined : line(next),
+        pc: next,
+        call:
+          info && CALL.test(info.opcode)
+            ? { name: machine.labelAt(next), back: at + 4 }
+            : undefined,
       };
       if (range && range.start.line >= firstLine) step.range = range;
       else if (range) step.title = `${line(at)}: ${step.title}`;

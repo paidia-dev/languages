@@ -24,7 +24,7 @@ import { memory } from "./memory.ts";
 import { report, run as runProgram } from "./program.ts";
 import { listing } from "./show.ts";
 import { type Define, modules, STOP } from "./simulator.ts";
-import { stepText, type TraceData } from "../steps.ts";
+import { stepMarks, stepText, type TraceData } from "../steps.ts";
 
 const [dir] = process.argv.slice(2);
 if (!dir) throw new Error("usage: check.ts <package-dir>");
@@ -77,6 +77,8 @@ interface Produced {
   tables: string[][];
   /** Each step as its title, its table's rows and its texts. */
   steps: string[];
+  /** What points where after each step, and whose places the stack has. */
+  marks: string[][];
   more: boolean;
   text: string;
 }
@@ -123,6 +125,7 @@ function program(text: string, given: Given = {}) {
         t.rows.map((row) => row.join(" ")),
       ),
       steps: of<TraceData>(TRACE_KIND).flatMap((t) => t.steps.map(stepText)),
+      marks: of<TraceData>(TRACE_KIND).flatMap((t) => t.steps.map(stepMarks)),
       more: of<TraceData>(TRACE_KIND).some((t) => t.more === true),
       text: [
         ...of<string>("text/plain"),
@@ -169,6 +172,7 @@ on:     jal keep
         li a0, -3
         ecall
         ebreak
+.LFE0:
 keep:   addi sp, sp, -4
         sw ra, 0(sp)
         lw ra, 0(sp)
@@ -192,6 +196,7 @@ on:     jal keep
         c.eq.d $f0, $f0
         li $v0, 10
         syscall
+$LFE0:
 keep:   addi $sp, $sp, -4
         sw $ra, 0($sp)
         lw $ra, 0($sp)
@@ -208,9 +213,9 @@ keep:   addi $sp, $sp, -4
         "lw t1, there: auipc x6,0xfc10 | t1 (x6): 0x10010000 (there), was 0",
         "lw t1, there: lw x6,0(x6) | t1 (x6): 5, was 0x10010000",
         "beq t1, t1, on | Goes on at line 8.",
-        "jal keep | ra (x1): 0x400014 (on+4), was 0 | Goes on at line 16.",
+        "jal keep | ra (x1): 0x400014 (on+4), was 0 | Goes on at line 17.",
         "addi sp, sp, -4 | sp (x2): 0x7fffeff8, was 0x7fffeffc | 0x7fffeff8: 0, new",
-        "sw ra, 0(sp) | 0x7fffeff8: 0x400014 (on+4), was 0",
+        "sw ra, 0(sp) | 0x7fffeff8: 0x400014 (return to on+4), new",
         "lw ra, 0(sp)",
         "addi sp, sp, 4 | sp (x2): 0x7fffeffc, was 0x7fffeff8",
         "ret | Goes on at line 9.",
@@ -228,9 +233,9 @@ keep:   addi $sp, $sp, -4
         "lw $t1, there: lui $1,0x1001 | $at ($1): 0x10010000 (there), was 0",
         "lw $t1, there: lw $9,0($1) | $t1 ($9): 5, was 0",
         "beq $t1, $t1, on | Goes on at line 8.",
-        "jal keep | $ra ($31): 0x400014 (on+4), was 0 | Goes on at line 18.",
+        "jal keep | $ra ($31): 0x400014 (on+4), was 0 | Goes on at line 19.",
         "addi $sp, $sp, -4 | $sp ($29): 0x7fffeff8, was 0x7fffeffc | 0x7fffeff8: 0, new",
-        "sw $ra, 0($sp) | 0x7fffeff8: 0x400014 (on+4), was 0",
+        "sw $ra, 0($sp) | 0x7fffeff8: 0x400014 (return to on+4), new",
         "lw $ra, 0($sp)",
         "addi $sp, $sp, 4 | $sp ($29): 0x7fffeffc, was 0x7fffeff8",
         "jr $ra | Goes on at line 9.",
@@ -246,6 +251,20 @@ keep:   addi $sp, $sp, -4
         "li $v0, 10 | $v0 ($2): 10, was 1",
         "syscall | The program ends.",
       ],
+    ),
+  );
+  same(
+    "a step says what points where, and whose places the stack has",
+    [...(small.marks[5] ?? []), ...(small.marks[12] ?? [])],
+    either(
+      [
+        "sp (x2) -> 0x7fffeff8",
+        "0x7fffeff8 is keep's",
+        // The stack is empty here.
+        "sp (x2) -> 0x7fffeffc",
+        "t0 (x5) -> 0x10010008 wide",
+      ],
+      ["$sp ($29) -> 0x7fffeff8", "0x7fffeff8 is keep's", "$sp ($29) -> 0x7fffeffc"],
     ),
   );
   const endless = await program(`loop: ${either("addi t0, t0, 1", "addiu $t0, $t0, 1")}\nj loop\n`)(

@@ -79,6 +79,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Beancount | L114; the expenses as bars L146 |
 | AlphaTex, sheet music | L115 |
 | Symbols by name: Agda, Lean, Rzk | L116 |
+| The state of an assembly program | L98, L117 |
 
 The partition for the inputs and the engine vocabulary are D70; the split itself is D72.
 
@@ -6548,6 +6549,10 @@ each package tells it the registers and what lies in the memory.
 - **What `read` gives is bytes** on x86-64, also in the output Memory: 4 bytes of input were shown as one number.
 - **An older page,** which does not list the kind, gets what changed as lines of text.
 
+**Amended 2026-12-29 (L117).** The data at a label is a row of numbers, and a place for each number is what is left. A
+vector is split after a copy from memory too. Of the flags of x86-64 four are shown, and the others where the program
+uses them.
+
 ### L99. Chess: a game or a position as a board (2026-12-29)
 
 The package `chess` takes PGN, one game or several, or a position in FEN. It is no programming language, and that is
@@ -7215,3 +7220,38 @@ each member as wide as it is large, and the padding hatched. The order of the me
 - **What a type builds on is a part of it:** the pointer to the virtual functions, and the members of a base where they
   lie. A virtual base has no fixed place in the debug information; it is one part with the padding around it.
 - **The reader's types alone:** those of the code and of the files beside it. A press on a member leads to its line.
+
+### L117. The steps of an assembly program say what belongs together (2026-12-29)
+
+L98 shows the whole machine after each step. A reader still had to work out which function a place of the stack belongs
+to, what a register points at, and at which number of an array a loop is. The framework's state can say all that (its
+D256 and D271), and `languages/steps.ts` does for the five packages. An older page ignores what it does not know.
+
+- **The stack is cut at the functions that have not returned.** A function has the places below the stack pointer of its
+  call. It is over once the stack pointer is above them, or at the same height and the program back at the caller. So a
+  jump out of two functions ends both, and a function that keeps its return address in a register has a part of its own
+  as well.
+- **A place says where its number came from,** by the statement that stored it: `from rdi`; `saved rbp` for a register
+  that a function has to give back; `return to main+8`. One that the program made room for and has not written is
+  `unused`.
+- **Each number on the stack is a place with an address of its own.** A compiler puts two numbers of 4 bytes into a word
+  of 8, and names each by its address: `-4(%rbp)` and `-8(%rbp)`. So they are two places. What nobody wrote beside a
+  number is an unused place, so that the addresses go on without a gap. A word that is written whole again is one place
+  again. Characters beside each other are one text, of at most 8 in a place, since a buffer would else take a place for
+  each. A vector stays a place for each word, with its numbers side by side.
+- **128 bytes below the stack pointer are the stack too,** if the program writes there. A function without a frame keeps its
+  values there.
+- **The data at a label is one row,** `1.5 2.0 0.5`, and a register that points into it says at which number. The size of a
+  number comes from the directive in the text (`dd`, `.word`), since no assembler here gives it with the symbol.
+- **How a row is shown is decided once the program has run** (`languages/steps-memory.ts`). A text is one, but its
+  characters stand apart if a register walks along it. Of a buffer, and of data without a label, the part is shown that
+  the program wrote.
+- **What is no row stays a place for each number,** as in L98: more than 32 numbers, and data that the program writes in
+  other sizes than its directive says.
+- **A vector that is loaded from data with a directive** is split as that says. Where nothing says what it holds it is
+  halves of 64 bits. A vector is split from the first step on, so that nothing moves.
+- **Of the flags of x86-64** ZF, SF, CF and OF are shown. PF, AF and DF are there if the program has an instruction that
+  reads or sets them by name, since almost every step changes the first two.
+- **A run ends early if its steps are long.** The registers and the stack may take three quarters of what a trace holds.
+  The rest is for the memory, which is known at the end. Until then the last steps of such a run were left out, though the
+  machine had made them. A step has about 1,800 characters.

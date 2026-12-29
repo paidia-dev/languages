@@ -22,7 +22,7 @@ import { Assembler } from "./assembler.ts";
 import { execute } from "./execute.ts";
 import { DIRECTIVES, help, INSTRUCTIONS } from "./instructions.ts";
 import { machineOn } from "./machine.ts";
-import { stepText, type TraceData } from "../steps.ts";
+import { stepMarks, stepText, type TraceData } from "../steps.ts";
 
 const [dir] = process.argv.slice(2);
 if (!dir) throw new Error("usage: check.ts <package-dir>");
@@ -45,6 +45,8 @@ interface Produced {
   tables: string[][];
   /** Each step as its title, its table's rows and its texts. */
   steps: string[];
+  /** What points where after each step, and whose places the stack has. */
+  marks: string[][];
   more: boolean;
   text: string;
 }
@@ -84,6 +86,7 @@ function program(
         t.rows.map((row) => row.join(" ")),
       ),
       steps: of<TraceData>(TRACE_KIND).flatMap((t) => t.steps.map(stepText)),
+      marks: of<TraceData>(TRACE_KIND).flatMap((t) => t.steps.map(stepMarks)),
       more: of<TraceData>(TRACE_KIND).some((t) => t.more === true),
       text: [
         ...of<string>("text/plain"),
@@ -137,7 +140,7 @@ there:  .quad 5
         "b.eq on | Goes on at line 5.",
         "bl keep | x30: 0x14 (on+4), was 0 | Goes on at line 10.",
         // 40 is a number here, though also the address of `keep`, and the address stays one on the stack.
-        "str x30, [sp, #-16]! | sp: 0x11040, was 0x11050 | 0x11040: 0x14 (on+4), new | 0x11048: 0, new",
+        "str x30, [sp, #-16]! | sp: 0x11040, was 0x11050 | 0x11040: 0x14 (return to on+4), new | 0x11048: 0, new",
         "mov x0, #40 | x0: 40, was 0",
         "adr x4, there | x4: 0x40 (there), was 0",
         "add x4, x4, #4 | x4: 0x44 (there+4), was 0x40",
@@ -150,6 +153,12 @@ there:  .quad 5
         "hlt #1 | Stopped by `hlt #1` on line 9.\n",
       ].join("\n"),
     () => small,
+  );
+  expect(
+    "a step says what points where, and whose places the stack has",
+    small.marks[8]?.join("\n") ===
+      ["x4 -> 0x44 there+4", "sp -> 0x11040", "0x11040 is keep's"].join("\n"),
+    () => small.marks,
   );
   const macro = await program(
     ".macro two r\nadd \\r, \\r, #1\nadd \\r, \\r, #1\n.endm\ntwo x3\nhlt #0\n",

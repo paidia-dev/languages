@@ -1,16 +1,8 @@
 /** Watches a program's steps (../steps.ts) in the simulator. */
-import type { Item, StateCell } from "@paidia/protocol";
-import {
-  type Look,
-  number,
-  type Place,
-  type Printed,
-  parts,
-  real,
-  type Seen,
-  type Store,
-  Steps,
-} from "../steps.ts";
+import type { Item } from "@paidia/protocol";
+import { type Printed, parts, type Seen, Steps } from "../steps.ts";
+import { dataOf, type Look, type Store } from "../steps-memory.ts";
+import { type Cell, number, type Place, real } from "../steps-values.ts";
 import type { Problem } from "./assemble.ts";
 import type { Dialect, Precision } from "./dialect.ts";
 import type { Console } from "./execute.ts";
@@ -25,6 +17,8 @@ const PAGE = 4096;
 const ROOM = 2 ** 20;
 /** Where `gp` points. */
 const GLOBAL = 0x10008000;
+/** What an encoded instruction stores: a register of either kind, by its number. */
+const STORE = /^(?:s[bhwd]|s[wd]c1|fs[wd])\s+\$?([xf]?)(\d+),/;
 
 /** What gives a part of the data as it is now, before the program runs. */
 function start(program: Program, items: ReturnType<typeof layout>): Look["initial"] {
@@ -69,17 +63,31 @@ function watch(program: Program, dialect: Dialect, text: string, firstLine: numb
         kind !== KIND.code && address >= at && address <= at + length,
     );
     if (isData) return { name: label(address) };
-    const isElsewhere = [HEAP, top - ROOM].some((at) => address >= at && address <= at + ROOM);
-    return isElsewhere || address === GLOBAL ? {} : undefined;
+    if (address >= HEAP && address <= HEAP + ROOM) return { name: label(address) };
+    return (address >= top - ROOM && address <= top) || address === GLOBAL ? {} : undefined;
   };
   const leads = (bits: bigint) => {
     if (!known.has(bits)) known.set(bits, find(Number(bits)));
     return known.get(bits);
   };
 
+  const link = dialect.whole.findIndex(([name]) => name === dialect.link);
+  /** The address that a function goes back to, if it was called. */
+  const linked = () => Number(BigInt.asUintN(32, dialect.bits(program)[link] ?? 0n));
+  /** Where a number that an instruction stores came from. */
+  const source = (encoded: string): string | undefined => {
+    const [, kind, digits] = STORE.exec(encoded) ?? [];
+    const i = Number(digits);
+    const [name] = (kind === "f" ? dialect.floating : dialect.whole)[i] ?? [];
+    // The first register for whole numbers is always 0.
+    if (!name || (kind !== "f" && i === 0)) return undefined;
+    if (name === dialect.link && statements.has(linked() - 4)) return "return to";
+    return `${/^\$?(?:f?s\d+|fp|ra)$/.test(name) ? "saved" : "from"} ${name}`;
+  };
+
   /** What was put into a register for floating-point numbers last. */
   const put = new Map<number, Precision>();
-  const floating = (): StateCell[] =>
+  const floating = (): Cell[] =>
     dialect.floatingBits(program).flatMap(({ bits, width }, i) => {
       // The second half of a number in two registers.
       if (dialect.puts && i % 2 === 1 && put.get(i - 1) === "d") return [];
@@ -91,11 +99,13 @@ function watch(program: Program, dialect: Dialect, text: string, firstLine: numb
     const all = dialect.bits(program);
     // The first is always 0.
     const registers = all.slice(1).map(
-      (bits, i): StateCell => ({
+      (bits, i): Cell => ({
         name: title(dialect.whole[i + 1] ?? []),
         ...number(bits, width, leads(BigInt.asUintN(width, bits))),
       }),
     );
+    // `la` and its like leave the start of the data there.
+    for (const cell of registers) if (cell.name?.startsWith("$at ")) delete cell.address;
     const { halves = [], flags = [] } = dialect.more?.(program) ?? {};
     for (const [name, bits] of halves) registers.push({ name, ...number(bits, 32) });
     return {
@@ -105,6 +115,19 @@ function watch(program: Program, dialect: Dialect, text: string, firstLine: numb
     };
   };
 
+  // Data that lies together, without what aligns the next.
+  const areas: { start: number; end: number }[] = [];
+  for (const { address, length, kind } of items) {
+    const last = areas.at(-1);
+    if (kind === KIND.code) continue;
+    if (last?.end === address) last.end += length;
+    else areas.push({ start: address, end: address + length });
+  }
+  const symbols = program.getSymbolValues();
+  const labels = Array.from(
+    program.getSymbolNames(),
+    (name, i) => [name, (symbols[4 * i] ?? 0) >>> 0] as const,
+  );
   const steps = new Steps(
     {
       word: width === 64 ? 8 : 4,
@@ -114,14 +137,18 @@ function watch(program: Program, dialect: Dialect, text: string, firstLine: numb
       initial: start(program, items),
       label,
       leads,
+      data: dataOf(text, 4, labels, areas),
     },
     seen(),
+    { entry: program.programCounter, name: labelOfCode(program.programCounter) },
   );
 
   let stores: Store[] = [];
   let printed: Printed[] = [];
   /** The instruction that runs. */
   let at: number | undefined;
+  /** Where a call comes back to that goes on after the next instruction, in its delay slot. */
+  let delayed: number | undefined;
   /** Notes the instruction that was run last; `ended`: the program goes on nowhere. */
   const note = (ended = false) => {
     // A program that ran past its last instruction has taken no step there.
@@ -132,6 +159,10 @@ function watch(program: Program, dialect: Dialect, text: string, firstLine: numb
     if (puts) put.set(puts.register, puts.what);
     const isReaders = line >= firstLine;
     const next = program.programCounter;
+    const from = stores.length > 0 ? source(encoded) : undefined;
+    const back = /^(?:jalr?|b\w+al)\b/.test(encoded) ? linked() : delayed;
+    delayed = next === at + 4 && back === at + 8 ? back : undefined;
+    const isCall = back !== undefined && next !== at + 4 && (back === at + 4 || back === at + 8);
     steps.add(
       {
         title: [
@@ -139,9 +170,11 @@ function watch(program: Program, dialect: Dialect, text: string, firstLine: numb
           part(at) ? `${text}: ${encoded}` : text,
         ].join(""),
         ...(isReaders ? { range } : {}),
-        stores,
+        stores: stores.map((store) => ({ ...store, from })),
         printed,
         next: ended || next === at + 4 ? undefined : lineOf(program, next, firstLine),
+        pc: next,
+        call: isCall ? { name: labelOfCode(next), back } : undefined,
       },
       seen(),
     );

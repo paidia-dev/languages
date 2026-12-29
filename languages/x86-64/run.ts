@@ -204,7 +204,7 @@ async function start({ syntax }: Config): Promise<Server> {
       return { status: "ok" as const, items: [stderr(NO_INSTRUCTION)] };
     const machine = await make(program, args);
     const { steps, outcome } = await watch(
-      { machine, program, text },
+      { machine, program, text, syntax },
       { read, signal },
       lineAt(program, firstLine),
       firstLine,
