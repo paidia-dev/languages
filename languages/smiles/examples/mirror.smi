@@ -1,0 +1,7 @@
+# @ and @@ say in which order the neighbours of an atom go round it.
+CC1=CC[C@H](CC1=O)C(=C)C     (R)-Carvone, in spearmint
+CC1=CC[C@@H](CC1=O)C(=C)C    (S)-Carvone, in caraway
+
+# / and \ say on which side of a double bond an atom lies.
+OC(=O)/C=C/C(=O)O            Fumaric acid
+OC(=O)/C=C\C(=O)O            Maleic acid

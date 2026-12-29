@@ -35,6 +35,8 @@ your own, see [nix.md](nix.md).
   [calculi](#calculus)
 - [Games](#games):
   [chess](#chess), [Go](#go-game)
+- [Science and formulas](#science-and-formulas):
+  [Molecules (SMILES)](#smiles)
 - [Data, rules and messages](#data-rules-and-messages):
   [GitHub Actions](#github-actions), [MessageFormat 2](#messageformat)
 
@@ -1291,6 +1293,34 @@ for Go games.
   Game has at most 1,000 positions, and Moves lists 1,000.
 - **Download:** 0.05 MB.
 
+## Science and formulas
+
+<a id="smiles"></a>
+### Molecules (SMILES)
+
+`smiles` · RDKit 2026.9.3
+
+Molecules written in SMILES, letters for atoms in a row, drawn as structural formulas. Each line is a molecule, its
+SMILES and then its name, as in a `.smi` file; a line that starts with `#` is a comment. RDKit, a library that chemists
+use, reads, draws and computes.
+
+- **Editor:** what is wrong with a SMILES, at its place and in words for who is new to it, with a fix where a bracket, a
+  capital or a hydrogen is missing; hover, which says what an atom is; completion of common groups after `# find:`.
+- **Outputs:** Structure, a drawing of each molecule. Its atoms lead to their places in the text, and the one at the
+  cursor is marked and told in words. A line
+  `# find: [CX4][OX2H] alcohol` marks a group in the molecules below it; the group is written in SMARTS. Properties, a
+  table with the molecules side by side.
+- **Numbers:** RDKit computes them from the structure, and none is measured. The molar mass has the natural mix of
+  isotopes, the exact mass the commonest isotope of each element. logP says how much rather a molecule dissolves in
+  octanol than in water, on a logarithmic scale, and is an estimate by Crippen's method. The polar surface is the sum
+  that is called TPSA. Tools count hydrogen bonds and rotatable bonds by rules that differ a little.
+- **Tests:** a text of the same kind. A molecule in it has to be in the reader's text, however either writes it. The lines
+  `# has: <SMARTS> <name>`, `# lacks: <SMARTS> <name>` and `# formula: C2H6O <name>` ask something of each molecule.
+- **Limits:** no reactions, no shapes in three dimensions, and no look-up: a name is only what the text says. The first
+  50 molecules are shown. The formula has carbon first, then hydrogen, then the other elements by the alphabet, so
+  hydrogen cyanide is CHN.
+- **Download:** 1.8 MB.
+
 ## Data, rules and messages
 
 <a id="github-actions"></a>
@@ -1483,6 +1513,7 @@ under Files works on one file. Lean and Rocq with MathComp need a server of your
 | [MiniZinc](#minizinc) | yes | yes | | | | |
 | [MIPS assembly](#mips) | yes | yes | yes | | yes | |
 | [Modal logic](#modal-logic) | | | | | | |
+| [Molecules (SMILES)](#smiles) | | | | | yes | |
 | [Nix](#nix) | yes | yes | | yes | yes | |
 | [OCaml](#ocaml) | yes | yes | | | yes | yes |
 | [OxCaml](#oxcaml) | yes | yes | | | yes | yes |

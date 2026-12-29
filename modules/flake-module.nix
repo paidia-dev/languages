@@ -123,6 +123,7 @@ in
         "clojurescript"
         "logo"
         "chess"
+        "smiles"
         "shell"
         "github-actions"
         "messageformat"

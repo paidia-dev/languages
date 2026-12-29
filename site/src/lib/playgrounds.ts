@@ -89,6 +89,7 @@ const SERVER_REQUESTS: Record<string, string> = {
   shell: "code-actions",
   bqn: "format",
   csharp: "format",
+  smiles: "code-actions",
   uiua: "format",
 };
 

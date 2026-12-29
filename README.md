@@ -6,7 +6,7 @@
 </h1>
 
 Programming languages that run in your reader's browser, for playgrounds on any website: an editor that
-knows the language, a Run button, and outputs such as a program's text, a plot or a proof. There are 71,
+knows the language, a Run button, and outputs such as a program's text, a plot or a proof. There are 72,
 from Python and C to proof assistants and the board games chess and Go.
 
 Each is a package for [Paidia](https://github.com/paidia-dev/paidia), the framework that puts the
@@ -75,6 +75,7 @@ current Chrome, Edge, Firefox and Safari unless the last column says otherwise.
 | [MiniZinc](docs/languages.md#minizinc) | `minizinc` | MiniZinc with four solvers | 4 MB | 60 seconds and 2 GB |
 | [MIPS assembly](docs/languages.md#mips) | `mips` | MARS | 0.21 MB | Shows registers and memory |
 | [Modal logic](docs/languages.md#modal-logic) | `modal-logic` | deduxit | 2.1 MB | K to S5, with Kripke models |
+| [Molecules (SMILES)](docs/languages.md#smiles) | `smiles` | RDKit | 1.8 MB | Draws structural formulas and counts properties; no reactions |
 | [Nix](docs/languages.md#nix) | `nix` | Nix's own evaluator | 2.2 MB | Nothing is built; only `lib` of nixpkgs |
 | [OCaml](docs/languages.md#ocaml) | `ocaml` | OCaml's toplevel | 4.6 MB | 31-bit `int`; sessions, as in a notebook |
 | [OxCaml](docs/languages.md#oxcaml) | `oxcaml` | OxCaml's toplevel | 7.4 MB | As OCaml |

@@ -36,6 +36,7 @@ Look here before you write a helper. All are in `languages/`, and each header sa
 | You need | File |
 |---|---|
 | an item to show: a table, a note, code | `show.ts` |
+| the parts of a picture that lead to the text | `areas.ts` |
 | the sentence that says how a program ended, or that it has no input | `ended.ts`. The page itself says "Nothing to show." for a run that gave nothing |
 | places counted in bytes of UTF-8 as LSP positions | `text.ts` |
 | the text of a definition in a language's library, for the page | `library-text.ts` |

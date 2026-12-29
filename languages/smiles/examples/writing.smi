@@ -1,0 +1,12 @@
+# Atoms side by side are joined, and the hydrogens are left out.
+CCO                 Ethanol
+# = is a double bond, # a triple bond.
+CC#N                Acetonitrile
+# A branch stands in parentheses.
+CC(=O)O             Acetic acid
+# Two atoms with the same number are joined: a ring.
+C1CCCCC1            Cyclohexane
+# Small letters are the atoms of an aromatic ring.
+c1ccccc1            Benzene
+# Any other atom, a charge or an isotope stands in brackets; a dot is no bond.
+[Na+].CC(=O)[O-]    Sodium acetate

@@ -65,6 +65,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Go, the board game | L100 |
 | GitHub Actions | L101 |
 | MessageFormat 2 | L102 |
+| Molecules (SMILES) | L104 |
 
 The partition for the inputs and the engine vocabulary are D70; the split itself is D72.
 
@@ -6629,3 +6630,31 @@ its plural forms at once, so that a translator sees the form that is missing.
   a new version of the library that drops one is noticed.
 - **Left out:** functions of a program's own; MessageFormat 1 (ICU), another syntax; files with many messages, whose format
   is not settled; `select=plural`, which the library fails on and which means the same as no `select`.
+
+### L104. Molecules: SMILES on RDKit (2026-12-29)
+
+The package `smiles` takes a `.smi` text, a molecule on each line, and shows its structural formulas and what follows from
+them.
+
+- **RDKit does the chemistry,** by MinimalLib, the WebAssembly build that the RDKit project itself puts on npm
+  (`@rdkit/rdkit`, BSD-3-Clause): reading, drawing, groups, numbers, canonical SMILES and InChIKey.
+  Indigo (Apache-2.0) would do too, but its npm package is six times as large; SmilesDrawer (MIT) only draws.
+- **It is taken as it is,** without a build here. Its npm package has no text of the licences of what it links, so the
+  module fetches each from its project, at the version that RDKit's own build names. Eigen's asks for the source, which
+  `eigen.SOURCE.txt` names.
+- **RDKit numbers the atoms in the order of the text,** so an expression that finds them gives each its characters. The
+  drawing, the hover and the errors about an atom rest on that. RDKit gives the place of a mistake only for syntax, and an
+  atom's number for a wrong valence. For a ring that stays open it gives none: the worker pairs the numbers itself.
+- **The drawing is RDKit's, in the page's colours.** RDKit is asked to mark every atom, and the marks that are not wanted
+  are taken out again. The marks also say where each atom is, so the atoms are areas that lead to the text (the framework's
+  D268). A group has a band. The group and the atom at the cursor stand in words below too.
+- **`# find:` in a comment** marks a group. A comment is what other readers of `.smi` files skip, and an option of the
+  output could not hold a pattern that the author writes.
+- **Tests compare canonical SMILES,** so every way to write the right molecule passes. A wrong answer hears how near it is:
+  the formula, or all but the arrangement in space. It does not hear the answer.
+- **About 730 lines are ours,** without the grammar and the checks: the reading and the words of each mistake (`read.ts`),
+  the drawing's colours and marks (`draw.ts`), a page's tests (`tests.ts`), RDKit's interface (`rdkit.ts`) and the worker.
+- **Left out:** reactions, whose drawings RDKit makes with parts of different sizes; shapes in three dimensions, which
+  need a canvas; formatting, as the canonical SMILES in Properties would throw away how the reader wrote it.
+- **Sizes.** 1.8 MB to download, 8.1 MB as an npm package. A molecule is drawn in some milliseconds, one of 1,200 atoms in five
+  seconds.

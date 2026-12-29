@@ -1,0 +1,37 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "smiles",
+  "scopeName": "source.smiles",
+  "patterns": [
+    {
+      "comment": "What the package reads in a comment (docs/plan.md L104).",
+      "match": "^\\s*(#)\\s*(find|has|lacks|formula)(:)\\s*(\\S+)?\\s*(.*)$",
+      "captures": {
+        "1": { "name": "punctuation.definition.comment.smiles" },
+        "2": { "name": "keyword.control.smiles" },
+        "3": { "name": "punctuation.separator.smiles" },
+        "4": { "patterns": [{ "include": "#atoms" }] },
+        "5": { "name": "string.unquoted.smiles" }
+      }
+    },
+    { "name": "comment.line.number-sign.smiles", "match": "^\\s*#.*$" },
+    {
+      "match": "^\\s*(\\S+)(?:\\s+(.*))?$",
+      "captures": {
+        "1": { "patterns": [{ "include": "#atoms" }] },
+        "2": { "name": "string.unquoted.smiles" }
+      }
+    }
+  ],
+  "repository": {
+    "atoms": {
+      "patterns": [
+        { "name": "entity.name.type.smiles", "match": "\\[[^\\]\\s]*\\]" },
+        { "name": "variable.other.aromatic.smiles", "match": "[bcnops]" },
+        { "name": "constant.numeric.ring.smiles", "match": "%\\d\\d|%\\(\\d+\\)|\\d" },
+        { "name": "punctuation.section.parens.smiles", "match": "[()]" },
+        { "name": "keyword.operator.bond.smiles", "match": "[-=#$:/\\\\~.]" }
+      ]
+    }
+  }
+}

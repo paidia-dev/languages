@@ -440,6 +440,7 @@ A server in TypeScript on a compiler or interpreter in JavaScript:
   (@sabaki/go-board)
 - `github-actions`: GitHub's own language server and its parser of workflows
 - `messageformat`: the library of that name
+- `smiles`: RDKit, by the WebAssembly build that its project puts on npm
 - `html`, `css`: VS Code's two language services, with parse5, html-validate and css-tree; the browser draws the page.
   Two packages of one source, `languages/html/`
 

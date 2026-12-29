@@ -36,6 +36,12 @@ export const LIBRARIES: readonly Library[] = [
     licence: "Boehm-GC",
   },
   {
+    name: "Boost.JSON",
+    traces: ["boost.json"],
+    notice: /Boost Software License/,
+    licence: "BSL-1.0",
+  },
+  {
     name: "Brotli",
     traces: ["timedownlifeleft"],
     notice: /Brotli/,
@@ -60,6 +66,13 @@ export const LIBRARIES: readonly Library[] = [
     traces: ["illegal parameter entity reference"],
     notice: /Expat maintainers/,
     licence: "MIT",
+  },
+  {
+    // The names of its modules, which it looks up by them.
+    name: "FreeType",
+    traces: ["tt-cmaps"],
+    notice: /The FreeType Project LICENSE/,
+    licence: "FTL",
   },
   {
     name: "fzstd, in js_of_ocaml's runtime",
@@ -103,6 +116,12 @@ export const LIBRARIES: readonly Library[] = [
     traces: ["ieee754. BSD-3-Clause License"],
     notice: /ieee754|Fair Oaks Labs/,
     licence: "BSD-3-Clause",
+  },
+  {
+    name: "InChI",
+    traces: ["InChI version 1, Software"],
+    notice: /InChI Project/,
+    licence: "MIT",
   },
   {
     name: "libffi",

@@ -1,0 +1,5 @@
+# One molecule a line: its SMILES, then its name.
+# Move the cursor through a SMILES, or press an atom in the drawing: each marks the other.
+CC(=O)Oc1ccccc1C(=O)O         Aspirin
+CC(=O)Nc1ccc(O)cc1            Paracetamol
+Cn1cnc2c1c(=O)n(C)c(=O)n2C    Caffeine

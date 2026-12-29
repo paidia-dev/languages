@@ -1,0 +1,6 @@
+Structural formula of Ethanol, without a mistake (C₂H₆O), with 3 atoms drawn.
+Ethanol, without a mistake (C₂H₆O)
+2:2 error: Ring 1 begins here and does not end: write 1 again after the atom that closes it.
+3:2 error: This C has 5 bonds, with those to its hydrogens, and that is more than it can have.
+4:6 error: These small letters stand for an aromatic ring, but single and double bonds cannot take turns in it. A nitrogen there that has a hydrogen is written [nH].
+5:1 error: Only B, C, N, O, P, S, F, Cl, Br and I stand by themselves, and b, c, n, o, p and s in an aromatic ring. Every other atom stands in brackets, as [Na+].

@@ -1,0 +1,5 @@
+# formula: C5H12 Each molecule is C5H12
+# lacks: [R] No molecule has a ring
+CCCCC          Pentane
+C(C)C(C)C      Isopentane
+C(C)(C)(C)C    Neopentane
