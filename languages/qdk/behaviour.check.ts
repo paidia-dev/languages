@@ -114,7 +114,18 @@ if (id === "openqasm") {
         return `${label}: ${line.slice(from, to)}`;
       })
       .join(" "),
-    "twice: twice q; H: h a; H: h a; Z: z q;",
+    "twice on qubit 0: twice q; H on qubit 0: h a; H on qubit 0: h a; Z on qubit 0: z q;",
+  );
+  expect(
+    "a table has the gates that a closed box hides",
+    await show(CALL, "circuit", { options: { boxes: "closed" } }),
+    "ok\nA circuit of 1 qubit.\ntwice on qubit 0\nZ on qubit 0\nGate\tQubits\tControlled by\nH\t0\t\nH\t0\t\nZ\t0\t\n",
+  );
+  const ASKS = `${HEAD}qubit[3] q;\nbit c = measure q[0];\nif (c) { cx q[0], q[1]; }\nfor int i in [1:9] { h q[2]; }\n`;
+  expect(
+    "a circuit in words: the turns of a loop that are not drawn, and what an `if` asks",
+    await show(ASKS, "circuit"),
+    /\n\(3\) on qubit 2\nH on qubit 2\nturns that are left out\n\(9\) on qubit 2\nH on qubit 2\nif: .* on qubit 0 and qubit 1, controlled by the result of qubit 0\nX on qubit 1, controlled by qubit 0 and the result of qubit 0\n$/,
   );
   const loop = `${HEAD}qubit q;\nwhile (true) { h q; }\n`;
   const { items: trace } = await items(loop, "steps");
@@ -171,7 +182,7 @@ if (id === "openqasm") {
       "operation Main() : Int {\n    use q = Qubit();\n    H(q);\n    mutable n = 0;\n    if MResetZ(q) == One { set n += 1; }\n    let all = [0, size = n + 1];\n    Length(all)\n}\n",
       "circuit",
     ),
-    /^ok\nThis is the circuit of one run\.\nGate\t.*\nH\t0/,
+    /^ok\nThis is the circuit of one run\.\nA circuit of 1 qubit\.\nH on qubit 0\n/,
   );
 
   const uri = pkg.open(

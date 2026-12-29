@@ -1493,9 +1493,10 @@ results until the reader asks for new ones.
 
 - **Editor:** the kit's own compiler and language service: errors and advice, hover, completion, definitions, references,
   rename, formatting.
-- **Outputs:** Output; Circuit, drawn by Microsoft's own code, with a table of its gates, both of which lead to the
-  statements; Steps, the first 500 statements, each with the quantum state and the variables after it and what of them
-  it changed. A state is shown as the amplitudes and the chances of its basis states, the 16 most likely.
+- **Outputs:** Output; Circuit, drawn by Microsoft's own code, where a press on a gate leads to its statement, and with
+  a table of the gates where the reader chose closed boxes; Steps, the first 500 statements, each with the quantum state
+  and the variables after it and what of them it changed. A state is shown as the amplitudes and the chances of its basis
+  states, the 16 most likely.
 - **Parameters:** `shots`, how many runs, up to 10,000; `noise`, how likely a gate goes wrong, in percent; `seed`, a number
   that the random numbers follow from, or 0 for new ones each time. A script sets them with
   [`args`](https://github.com/paidia-dev/paidia/blob/main/docs/model.md#run-stop-and-end), and the attribute

@@ -6736,8 +6736,10 @@ an exercise is tested.
   says where a gate comes from, and its box is around the lines and circles that are drawn for it. The drawing writes
   elements of a page. A stand-in of 50 lines for the few methods it uses gives the SVG as text, and its sheet gets the
   page's colours. The circuit is that of the program as a machine would run it, with both sides of a measurement;
-  where no machine can, that of one run, and the output says so. The table beside it is the picture's alternative and
-  links each gate to its place. The empty room above and below it is cut off.
+  where no machine can, that of one run, and the output says so. The empty room above and below it is cut off.
+- **The gates in words are the drawing's `text`** and the names of its places, each with its qubits and what controls it.
+  They only repeat the drawing, so they are not printed; a screen reader reads them from the framework's version after
+  1.2.0 on (its D185). With closed boxes the drawing hides gates, and there a table has all of them.
 - **Steps are the debugger's,** at the places where a statement begins. A step's state is that at the next stop. An empty
   statement goes after an OpenQASM program, which would give its qubits back with the last one.
 - **A quantum state is the framework's kind for a state** (its D256), in a step and where a Q# program dumps one: the

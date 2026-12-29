@@ -1,7 +1,7 @@
 /**
- * A program's circuit: Microsoft's own drawing of it, and its gates in a table, both linked to the places in
- * the code. The drawing is made for a page and writes elements; `Element` below stands in for them, and
- * gives the text of the image.
+ * A program's circuit: Microsoft's own drawing of it, whose gates lead to their places in the code. A closed box
+ * hides some, and then all are in a table too. The drawing is made for a page and writes elements; `Element`
+ * below stands in for them, and gives the text of the image.
  */
 import type { Item, PictureArea, Range } from "@paidia/protocol";
 import type { TextDocument } from "@paidia/worker";
@@ -10,11 +10,14 @@ import { Sqore } from "qsharp-lang/ux/circuit-vis/sqore.ts";
 import { findOperation } from "qsharp-lang/ux/circuit-vis/utils.ts";
 import sheet from "qsharp-lang/ux/qsharp-circuit.css?inline";
 import { areasOf } from "../areas.ts";
+import { described } from "../described.ts";
 import { escaped } from "./chart.ts";
 import { type Kit, fileOf, programOf, thrown } from "./engine.ts";
+import { count, note } from "../show.ts";
 
-/** Turns of a loop that are drawn: the kit leaves out those between. */
+/** Turns of a loop that are drawn: the kit leaves out those between, and draws this in their place. */
 const MAX_TURNS = 4;
+const LEFT_OUT = "...";
 
 /** As much of an element as the drawing uses. */
 class Element {
@@ -139,16 +142,15 @@ function draw(circuit: Circuit, title: string, open: boolean): Drawing {
   };
 }
 
-/** The gates from left to right, those in boxes in their boxes' place, with what an `if` around them asks. */
-const gates = (grid: Circuit["componentGrid"], asked: Wire[] = []): Gate[] =>
+/** The gates from left to right, those in boxes in their boxes' place, each with its controls: what an `if` around it asks too. */
+const gates = (grid: Circuit["componentGrid"], asked: Wire[] = []): [Gate, Wire[]][] =>
   grid
     .flatMap((column) => column.components)
     .flatMap((gate) => {
       const { children = [], isConditional, controls = [] } = gate;
-      if (children.length > 0)
-        return gates(children, isConditional ? [...asked, ...controls] : asked);
-      // The turns of a loop that the kit left out.
-      return gate.gate === "..." ? [] : [{ ...gate, controls: [...asked, ...controls] }];
+      const all = [...controls, ...asked];
+      if (children.length > 0) return gates(children, isConditional ? all : asked);
+      return gate.gate === LEFT_OUT ? [] : [[gate, all]];
     });
 
 const nameOf = ({ kind, gate, args = [], isAdjoint }: Gate) => {
@@ -156,6 +158,23 @@ const nameOf = ({ kind, gate, args = [], isAdjoint }: Gate) => {
   if (kind === "ket") return "reset";
   return `${gate}${isAdjoint ? "†" : ""}${args.length > 0 ? `(${args.join(", ")})` : ""}`;
 };
+
+const listed = (wires: Wire[]) =>
+  new Intl.ListFormat("en").format(
+    wires.map(
+      ({ qubit, result }) => `${result === undefined ? "" : "the result of "}qubit ${qubit}`,
+    ),
+  );
+
+/** `X on qubit 1, controlled by qubit 0`: what the picture shows of a gate or a box, for its area and its text. */
+function wordsOf(gate: Gate, controls: Wire[] = gate.controls ?? []): string {
+  if (gate.gate === LEFT_OUT) return "turns that are left out";
+  const on = gate.kind === "unitary" ? " on" : "";
+  const by = controls.length > 0 ? `, controlled by ${listed(controls)}` : "";
+  // A box also counts the results that it asks for.
+  const qubits = (gate.qubits ?? gate.targets ?? []).filter(({ result }) => result === undefined);
+  return `${nameOf(gate)}${on} ${listed(qubits)}${by}`;
+}
 
 /** The statement that starts at a place, as far as its line goes. */
 function rangeOf({ metadata }: Gate, file: string, lines: string[]): Range | null {
@@ -201,33 +220,39 @@ export function circuitItems(start: () => Kit, document: TextDocument, open: boo
   // The box of the program itself says nothing.
   const [first, ...rest] = circuit.componentGrid.flatMap((column) => column.components);
   const grid = first?.children && rest.length === 0 ? first.children : circuit.componentGrid;
-  const all = gates(grid);
-  const qubits = circuit.qubits.length;
-  const title = `A circuit of ${qubits} qubit${qubits === 1 ? "" : "s"}: ${all.map(nameOf).join(", ")}`;
+  const all = new Map(gates(grid));
+  const title = `A circuit of ${count(circuit.qubits.length, "qubit")}`;
+  const picture = draw({ ...circuit, componentGrid: grid }, title, open);
+  const drawn = picture.gates.map((part) => ({
+    ...part,
+    label: wordsOf(part.gate, all.get(part.gate)),
+  }));
   const lines = document.text.split("\n");
-  const wires = (of: Wire[] = []) =>
-    of.map((w) => (w.result === undefined ? `${w.qubit}` : `the result of ${w.qubit}`)).join(", ");
   const place = (gate: Gate) => rangeOf(gate, fileOf(document), lines);
-  const picture = draw({ ...circuit, componentGrid: grid }, title.slice(0, 300), open);
-  return [
-    ...(one ? [{ kind: "text/plain", data: "This is the circuit of one run.\n" }] : []),
+  const items: Item[] = [
     {
       kind: "image/svg+xml",
       data: picture.data,
+      text: described(
+        title,
+        drawn.map(({ label }) => label),
+      ),
       areas: areasOf(
-        picture.gates.map(({ gate, box }) => ({
-          ...{ box, label: nameOf(gate) },
-          ranges: [place(gate) ?? []].flat(),
-        })),
+        drawn.map(({ gate, ...area }) => ({ ...area, ranges: [place(gate) ?? []].flat() })),
       ),
     },
-    {
-      kind: "application/vnd.playground.table+json",
-      data: {
-        columns: ["Gate", "Qubits", "Controlled by"],
-        rows: all.map((g) => [nameOf(g), wires(g.qubits ?? g.targets), wires(g.controls)]),
-        ranges: all.map(place),
-      },
-    },
   ];
+  if (one) items.unshift(note("This is the circuit of one run."));
+  const seen = new Set(drawn.map(({ gate }) => gate));
+  if ([...all.keys()].some((gate) => !seen.has(gate))) {
+    const wires = (of: Wire[] = []) =>
+      of
+        .map((w) => (w.result === undefined ? `${w.qubit}` : `the result of ${w.qubit}`))
+        .join(", ");
+    const columns = ["Gate", "Qubits", "Controlled by"];
+    const rows = [...all].map(([g, by]) => [nameOf(g), wires(g.qubits ?? g.targets), wires(by)]);
+    const ranges = [...all.keys()].map(place);
+    items.push({ kind: "application/vnd.playground.table+json", data: { columns, rows, ranges } });
+  }
+  return items;
 }

@@ -1,7 +1,7 @@
-Gate	Qubits	Controlled by
-H	0	
-X	1	0
-measure	0	
-measure	1	
-reset	0	
-reset	1	
+A circuit of 2 qubits.
+H on qubit 0
+X on qubit 1, controlled by qubit 0
+measure qubit 0
+measure qubit 1
+reset qubit 0
+reset qubit 1

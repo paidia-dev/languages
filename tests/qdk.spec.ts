@@ -53,9 +53,11 @@ for (const { id, name, program, entangles, mistake } of LANGUAGES)
       await drawn();
 
       await playground.getByRole("tab", { name: "Circuit" }).click();
-      await expect(picture).toHaveAccessibleName(/^A circuit of 2 qubits: H, X, measure, measure/);
+      await expect(picture).toHaveAccessibleName("A circuit of 2 qubits");
       await drawn();
-      await playground.locator(".pg-area[aria-label='X']").hover();
+      await playground
+        .locator(".pg-area[aria-label='X on qubit 1, controlled by qubit 0']")
+        .hover();
       await expect(playground.locator(".cm-content .pg-linked")).toHaveText(entangles);
 
       await playground.getByRole("tab", { name: "Steps" }).click();

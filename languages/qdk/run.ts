@@ -2,7 +2,7 @@
  * The run worker of OpenQASM and Q#, on the simulator of Microsoft's Quantum Development Kit:
  *
  *   run      what the first run prints and the states that it dumps, then how often each result came, as bars
- *   circuit  Microsoft's drawing of the program's circuit, and its gates (circuit.ts)
+ *   circuit  Microsoft's drawing of the program's circuit (circuit.ts)
  *   steps    the program statement by statement, with the quantum state after each (steps.ts)
  *   check    a page's tests (tests.ts)
  *
