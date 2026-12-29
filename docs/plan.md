@@ -18,7 +18,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | OxCaml | D25; the editor as for OCaml L126 |
 | Haskell | D26, local packages, a Compile output and the native GHC D58; Stop L63 |
 | JavaScript, TypeScript | D27, JavaScript's errors in the editor L118 |
-| Python | D28, Pyodide's packages L28, bytecode and syntax tree L119 |
+| Python | D28, Pyodide's packages L28, bytecode and syntax tree L119, steps L141 |
 | Rocq | D29; 9.3 with MathComp, on a remote L46 |
 | Agda | D30, Agda 2.9.0 built from its release and staying between texts L27, answers from the last check L81, colours and places of names L125 |
 | Abella, Elpi (after the split) | L56 |
@@ -7283,3 +7283,26 @@ Run stays as fast as it was.
 - **Not shown:** locals and the return stack, which Gforth uses for itself too.
 - **The stacks that a run leaves are cells as well,** in place of a table with a row for each. The number in
   hexadecimal stands beside one above 255.
+
+### L141. Python's steps (2026-12-29)
+
+Python's Steps (L140) are statements, with the variables of the program and of each call under way. Other tools draw objects
+with arrows between them; here an object is written where a variable holds it, and a second variable with the same one says
+so: `same as point`. That is what the arrows are for, and it reads on a narrow page too.
+
+- **`languages/frames.ts` is for every language with variables.** The interpreter tells it the place and the calls with their
+  variables as text, and it finds what is new, what changed and what is the same object. What a value looks like is the
+  language's own to say, in its own words.
+- **`sys.monitoring`, not `sys.settrace`.** Python 3.12 added it for this: it listens to the program's functions alone, so
+  a library runs at full speed, and a program that sets a trace function has its own. Run never turns it on.
+- **A step is a statement,** also over several lines. A lambda, a comprehension and the body of a class are a part of the
+  statement that they stand in: their steps would be more than a reader wants to go through.
+- **What a call gives is a cell,** `returns` or `yields`, and then the caller's statement goes on.
+- **Left out** are modules, imported names, names such as `__name__`, and a function or a class under its own name: the
+  text says what they are. A variable of the program is never left out. Six calls are shown, the innermost, with the
+  number of the others.
+- **A value has at most 200 characters** and 20 parts, and says how much there is: `100 items`. An address says nothing
+  and is taken out. Of an object of the program's own class the attributes are shown, read without calling the program.
+- **A session is not used.** Steps run after the reader's run, so a cell would run twice in its session. They show the cell as
+  a program of its own.
+- **The input is what the reader typed for the run before** (`languages/last-run.ts`), and nobody is asked again.

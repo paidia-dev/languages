@@ -3878,7 +3878,7 @@
       "zh-Hant": "逐步證明"
     },
     "Steps": {
-      "note": "The instructions that the program ran, one after the other, each with what it changed.",
+      "note": "What the program ran, one instruction or statement after the other, each with what it changed.",
       "af": "Stappe",
       "ar": "الخطوات",
       "de": "Schritte",

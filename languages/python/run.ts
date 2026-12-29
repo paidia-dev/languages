@@ -37,6 +37,9 @@
  * `check` runs the page's tests after the program (`./checks.py`, docs/plan.md L67). What they and the
  * program print is not shown.
  *
+ * `steps` runs the program again, on what the reader typed for the last run, and shows what is in its
+ * variables after each statement (`./steps.py`).
+ *
  * `bytecode` and `tree` show the program without running it (`./listings.py`).
  */
 import type { Item } from "@paidia/protocol";
@@ -44,11 +47,16 @@ import { type ProduceContext, serve, type Server } from "@paidia/worker";
 import { others } from "../beside.ts";
 import { Checks, skipped } from "../checks.ts";
 import { endedWith, ending } from "../ended.ts";
+import { Frames } from "../frames.ts";
+import { LastRuns, type Read } from "../last-run.ts";
+import { printed } from "../show.ts";
+import type { Place } from "../trace.ts";
 import BACKEND from "./backend.py?raw";
 import CHECKS from "./checks.py?raw";
 import LISTINGS from "./listings.py?raw";
 import RUNNER from "./runner.py?raw";
 import { added, thereIs } from "./site.ts";
+import STEPS from "./steps.py?raw";
 
 const DIAGNOSTICS = "application/vnd.playground.diagnostics+json";
 
@@ -93,6 +101,24 @@ type Reported = (
   got?: string | null,
   skipped?: string,
 ) => void;
+
+/** What `./steps.py` is told of the program's text, from 1, and tells of its run. */
+interface Page {
+  first: number;
+  last: number;
+  places(statements: string): void;
+  tell(moment: string): boolean;
+  end(): void;
+}
+
+/** A statement as `./steps.py` has it: its title, where it begins and ends, and whether it is quiet. */
+type Statement = [string, number, number, number, number, boolean] | null;
+
+const placeOf = ([title, line, character, last, end, isQuiet]: NonNullable<Statement>): Place => ({
+  title,
+  range: { start: { line, character }, end: { line: last, character: end } },
+  isQuiet,
+});
 
 type LoadPyodide = (options: Record<string, unknown>) => Promise<Pyodide>;
 
@@ -144,14 +170,16 @@ interface Answer {
   ended?: boolean;
 }
 
+type Ended = "ok" | { status: "ok" | "error"; items: Item[] };
+
 /** The status of an answer, and items for the lines the program failed at and for its exit status. */
-function produced(answer: unknown) {
+function produced(answer: unknown): Ended {
   if (answer === null || answer === undefined) return "ok";
   const { diagnostics, ended, exit } = JSON.parse(String(answer)) as Answer;
   const items: Item[] = [];
   if (exit !== undefined) items.push(ending(`${endedWith(exit)}\n`));
   if (diagnostics.length > 0) items.push({ kind: DIAGNOSTICS, data: diagnostics });
-  return { status: ended ? ("ok" as const) : ("error" as const), items };
+  return { status: ended ? "ok" : "error", items };
 }
 
 async function start(): Promise<Server> {
@@ -223,6 +251,7 @@ async function start(): Promise<Server> {
     session: string | undefined,
     tests?: string,
     report?: Reported,
+    page?: Page,
   ) => Task;
   const stop = pyodide.globals.get("stop") as (task: Task) => void;
   const forget = pyodide.globals.get("forget") as (session?: string) => void;
@@ -268,7 +297,11 @@ async function start(): Promise<Server> {
   };
 
   /** Runs `program` after the packages it imports are installed; Stop ends it where it waits. */
-  const running = async (ctx: ProduceContext, texts: string[], program: () => Task) => {
+  const running = async (
+    ctx: ProduceContext,
+    texts: string[],
+    program: () => Task,
+  ): Promise<Ended> => {
     const { step, signal } = ctx;
     // The installation and the program each get the run's time limit (D57): the first
     // import of matplotlib takes seconds on a slow machine.
@@ -316,15 +349,17 @@ async function start(): Promise<Server> {
     };
 
   let knowsTests = false;
+  let knowsSteps = false;
+  const lastRuns = new LastRuns<never>();
   return {
     name: "pyodide",
     version: pyodide.version,
-    sideBySide: ["run", "check", "bytecode", "tree"],
+    sideBySide: ["run", "steps", "check", "bytecode", "tree"],
     produce: {
       run: (ctx) => {
         const { text: source } = ctx.document;
         const { files, modules } = besideOf(ctx.document);
-        const program = () =>
+        const program = (read: Read) =>
           run(
             source,
             // Once the run is stopped, `print` and `emit` drop what the program still shows.
@@ -336,14 +371,66 @@ async function start(): Promise<Server> {
             ctx.stdin ?? "",
             // Python's `None` is JavaScript's `undefined`.
             ctx.host.features.includes("input")
-              ? async () => (await ctx.input()) ?? undefined
+              ? async () => (await read()) ?? undefined
               : undefined,
             JSON.stringify(ctx.argv ?? []),
             files,
             ctx.session,
           );
-        return inTurn(ctx, () => running(ctx, [source, ...modules], program));
+        return lastRuns.run(ctx, async (_, read) => ({
+          answer: await inTurn(ctx, () => running(ctx, [source, ...modules], () => program(read))),
+        }));
       },
+      steps: (ctx) =>
+        lastRuns.again(ctx, async ({ argv, input }) => {
+          if (!knowsSteps) pyodide.runPython(STEPS, { globals: pyodide.globals });
+          knowsSteps = true;
+          const { text: source, firstLine, codeEnd } = ctx.document;
+          const { files, modules } = besideOf(ctx.document);
+          let statements: Statement[] = [];
+          const steps = new Frames((line) => {
+            const found = statements[line - firstLine - 1];
+            return found ? placeOf(found) : undefined;
+          });
+          let said: string | undefined;
+          const page: Page = {
+            first: firstLine + 1,
+            last: source.slice(0, codeEnd).split(/\r\n?|\n/).length,
+            places: (text) => {
+              statements = JSON.parse(text) as Statement[];
+            },
+            tell: (moment) => steps.tell(moment),
+            end: () => {
+              said = "";
+            },
+          };
+          const emit: Emit = (stream, text) => {
+            if (stream === "image") steps.show({ kind: "image/svg+xml", data: text });
+            // HTML is what a cell of a notebook ends with, and this is none.
+            else if (stream === "html") return;
+            else if (said === undefined) steps.print(stream, text);
+            else said += text;
+          };
+          const stdin = input.map((line) => `${line}\n`).join("");
+          const answer = await running(ctx, [source, ...modules], () =>
+            run(
+              source,
+              emit,
+              stdin,
+              undefined,
+              JSON.stringify(argv),
+              files,
+              undefined,
+              undefined,
+              undefined,
+              page,
+            ),
+          );
+          const { status, items } =
+            typeof answer === "string" ? { status: answer, items: [] } : answer;
+          const end = said ? [printed(said), ...items] : items;
+          return { status, items: steps.items(end, ctx.host.kinds) };
+        }),
       check: async (ctx) => {
         const {
           tests,

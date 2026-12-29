@@ -37,6 +37,9 @@
 #   checks.python-listings    the bytecode and the syntax tree, and the parts of
 #                             the program that they lead to
 #                             (languages/python/listings.check.ts, L119)
+#   checks.python-steps       the steps of a program, with what each changed, and
+#                             of one without an end
+#                             (languages/python/steps.check.ts, L141)
 #   checks.python-session     what the runs of one session share, what is kept
 #                             from the others, Stop, a time limit and a crash
 #                             in a session, 200 runs with level memory; what
@@ -258,8 +261,23 @@ let
     timeoutMs = 20000;
   };
 
+  stepsOutput = {
+    id = "steps";
+    title = "Steps";
+    triggers = [ "demand" ];
+    inherit (runOutput) takes timeoutMs;
+    kinds = [
+      "text/x-ansi"
+      "text/plain"
+      "image/svg+xml"
+      "application/vnd.playground.state+json"
+      "application/vnd.playground.trace+json"
+    ];
+  };
+
   outputs = [
     runOutput
+    stepsOutput
     (tests.output 20000)
     (listing "bytecode" "Bytecode" "application/vnd.playground.code+json")
     (listing "tree" "Syntax tree" "application/vnd.playground.tree+json")
@@ -661,8 +679,12 @@ in
             tests.shared
             files.shared
             ../../languages/ended.ts
+            ../../languages/frames.ts
+            ../../languages/last-run.ts
             ../../languages/libraries.ts
             ../../languages/library-text.ts
+            ../../languages/show.ts
+            ../../languages/trace.ts
             (lib.fileset.fileFilter (
               f: (f.hasExt "ts" || f.hasExt "py") && !lib.hasSuffix ".test.ts" f.name
             ) root)
@@ -764,6 +786,16 @@ in
           full = true;
           files = [ (root + "/listings.check.ts") ];
           script = "node languages/python/listings.check.ts ${python}";
+        };
+
+        python-steps = config.npmTask {
+          name = "python-steps";
+          full = true;
+          files = [
+            (root + "/steps.check.ts")
+            ../../languages/trace.ts
+          ];
+          script = "node languages/python/steps.check.ts ${python}";
         };
 
         python-session = config.npmTask {

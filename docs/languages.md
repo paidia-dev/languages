@@ -301,7 +301,8 @@ a notebook a value that has HTML of its own (`_repr_html_`) is shown as that.
 - **Editor:** ty, Astral's type checker: errors, with the import that a name needs as a quick fix; hover,
   completion, definitions, references, rename, signature help and inlay hints, with the types of the packages
   that a site adds. Ruff formats.
-- **Outputs:** Output, with matplotlib's figures as images; Bytecode, as `dis` prints it; Syntax tree, that of `ast`. In
+- **Outputs:** Output, with matplotlib's figures as images; Steps, the first thousand, each a statement with the
+  variables of the program and of the calls under way; Bytecode, as `dis` prints it; Syntax tree, that of `ast`. In
   the last two each part leads to its place in the program, and neither runs it.
 - **Input:** `input()`, `sys.stdin`; arguments in `sys.argv`. A program can also wait for a line from the
   reader, with [JSPI](#browsers-and-phones).
@@ -312,7 +313,8 @@ a notebook a value that has HTML of its own (`_repr_html_`) is shown as that.
   shows the value of its last line, and figures.
 - **Libraries:** [numpy, Pillow, matplotlib and sympy](nix.md#python). A program installs one by importing
   it.
-- **Limits:** no threads, processes, network or tkinter.
+- **Limits:** no threads, processes, network or tkinter. Steps show a cell of a notebook as a program of its own, and
+  neither the files beside the code nor what happens inside a lambda or a comprehension.
 - **Download:** 10.1 MB, 5.5 MB of it for the editor. numpy, Pillow and matplotlib are 13 MB more, each when
   a program first imports it.
 

@@ -1,6 +1,6 @@
 """Runs a program for the Python package's run worker (run.ts), inside Pyodide.
 
-`run(source, emit, stdin, ask, argv, files, session, tests, report)` executes the text `source`,
+`run(source, emit, stdin, ask, argv, files, session, tests, report, page)` executes the text `source`,
 `main.py`, in the module `__main__`, and gives its task. What the program writes to stdout and
 stderr goes to the file descriptors 1 and 2, where run.ts hands it to the program whose turn it is
 (`install`). `stdin` is the text `sys.stdin` reads (`input()` too). Where it is empty and `ask` is
@@ -9,7 +9,7 @@ suspended until then (`_Asking`). `argv` (a JSON list) is the arguments after `m
 `sys.argv`, `files` (a JSON list of names and texts) the files beside the code, which are in the
 program's directory: `import` finds them, and `open`. The answer is None when the program ended normally, else a JSON text:
 {"diagnostics": [...]}, where a diagnostic is the LSP's, at the line the exception came from.
-`stop(task)` ends it.
+With a `page`, `_Steps` (steps.py) tells it each step. `stop(task)` ends it.
 
 Several programs may be under way, and one computes while others wait. There is one interpreter, so what
 a program finds in it (`_Environment`) is put in before the program computes, in the place of another
@@ -611,6 +611,8 @@ class _Environment:
         # Where the program's text and figures go: None, nowhere, between two runs.
         self.emit = None
         self.runs = 0
+        # What watches the program, for the output `steps` (steps.py).
+        self.steps = None
         # The task that runs the program, None between two runs; and whether Stop ended it.
         self.task = None
         self.stopped = False
@@ -1307,7 +1309,7 @@ def _tell(environment, text):
         environment.emit("stderr", text)
 
 
-async def _run(source, emit, stdin, ask, argv, files, session, tests=None, report=None):
+async def _run(source, emit, stdin, ask, argv, files, session, tests=None, report=None, page=None):
     cell = session is not None
     # Whatever it costs, and also where none is in, as after `forget`: nothing that was left before is
     # freed among this program's things.
@@ -1325,7 +1327,12 @@ async def _run(source, emit, stdin, ask, argv, files, session, tests=None, repor
     environment.give(dict(json.loads(files)))
     try:
         _resume(environment)
-        for code in environment.compile(source, main, cell):
+        codes = environment.compile(source, main, cell)
+        if page is not None:
+            environment.steps = _Steps(source, main, page)
+            for code in codes:
+                environment.steps.watch(code)
+        for code in codes:
             result = eval(code, environment.main.__dict__)
             if code.co_flags & inspect.CO_COROUTINE:
                 await result
@@ -1343,6 +1350,8 @@ async def _run(source, emit, stdin, ask, argv, files, session, tests=None, repor
         # What it printed comes before what is said of its end.
         with contextlib.suppress(BaseException):
             _flush()
+        if page is not None:
+            page.end()
         # A program that ends itself has ended well, but before its tests.
         if isinstance(error, SystemExit) and tests is None:
             if error.code is None or isinstance(error.code, int):
