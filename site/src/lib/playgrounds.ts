@@ -14,8 +14,11 @@ export interface Example {
   code: string;
   html: string;
   error: boolean;
-  /** Whether the example's program reads an input or arguments: its manifest entry names them. */
-  input: boolean;
+  /**
+   * The playground's `inputs`: every field if the example's program reads an input or arguments, which its
+   * manifest entry names; else the choices, if an output of the language has some.
+   */
+  inputs?: string;
   /** The files beside the code, as the package's own files hold them. */
   files: { path: string; text: string }[];
   /** What its input fields start with: the text of its `stdin`, and its `argv` as a command line. */
@@ -31,6 +34,8 @@ export interface LanguageInfo {
   examples: Example[];
   /** What an output of the package takes, in words: "standard input and arguments", or nothing. */
   takes: string;
+  /** Whether an output has options or parameters, which the reader sets below the code. */
+  chooses: boolean;
   /** The page's toolbar: Run, Stop, Reset, the steps of a proof and the requests the server answers. */
   toolbar: string;
 }
@@ -49,7 +54,7 @@ interface Manifest {
     stdin?: string | { path: string };
     argv?: string[];
   }[];
-  outputs: { takes?: string[] }[];
+  outputs: { takes?: string[]; options?: unknown[]; params?: unknown[] }[];
   workers: { variants: { features?: string[] }[] }[];
 }
 
@@ -126,6 +131,7 @@ function built(): Built {
         ...(taken.has("stdin") ? ["standard input"] : []),
         ...(taken.has("argv") ? ["arguments"] : []),
       ].join(" and ");
+      const chooses = manifest.outputs.some((o) => o.options?.length || o.params?.length);
       const steps = manifest.workers.some((w) =>
         w.variants.some((v) => v.features?.includes("steps")),
       );
@@ -135,12 +141,14 @@ function built(): Built {
         description: manifest.description ?? "",
         aliases: manifest.aliases,
         takes,
+        chooses,
         toolbar: ["run stop reset", steps && "step-back step step-to", SERVER_REQUESTS[id]]
           .filter(Boolean)
           .join(" "),
         examples: manifest.examples.map((e) => {
           const code = readFileSync(join(base, e.path), "utf8").replace(/\n$/, "");
           const stdin = typeof e.stdin === "object" ? e.stdin.path : e.stdin;
+          const reads = stdin !== undefined || e.argv !== undefined;
           return {
             name: e.name,
             code,
@@ -150,7 +158,7 @@ function built(): Built {
               path,
               text: readFileSync(join(base, source), "utf8"),
             })),
-            input: stdin !== undefined || e.argv !== undefined,
+            ...(reads ? { inputs: "" } : chooses ? { inputs: "options" } : {}),
             ...(stdin === undefined ? {} : { stdin: readFileSync(join(base, stdin), "utf8") }),
             ...(e.argv === undefined ? {} : { argv: commandLine(e.argv) }),
           };

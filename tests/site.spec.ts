@@ -53,7 +53,7 @@ test("every language has a page of examples, and no page reports a policy violat
   expect(refused, "Trusted Types are not enforced").toBe(true);
 });
 
-test("the input example of each language that reads input has fields, and the others have none", {
+test("the input example of a language that reads input has fields, and so has each one with choices", {
   tag: "@cross-browser",
 }, async ({ page }) => {
   test.setTimeout(180_000);
@@ -68,6 +68,10 @@ test("the input example of each language that reads input has fields, and the ot
   await input.locator(".pg-run").click();
   await expect(input.locator(".pg-output")).toContainText("Hello, Ada!", { timeout: 120_000 });
   await expect(input.locator(".pg-output")).toContainText("['two words', 'three']");
+  await openPage(page, `${DOCS}/languages/llvm-ir/`);
+  const module = page.locator("paidia-playground").first();
+  await module.scrollIntoViewIfNeeded();
+  await expect(module.locator(".pg-input input").first()).toBeVisible({ timeout: 60_000 });
 });
 
 test("a language page names the requests its server answers, and no other", async ({ page }) => {

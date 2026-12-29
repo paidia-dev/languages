@@ -21,6 +21,11 @@ const { language } = Astro.props as { language: LanguageInfo };
       fields below its code (<code>inputs</code>).
     </p>
   )}
+  {language.chooses && (
+    <p>
+      The fields below the code (<code>inputs="options"</code>) set what the next run does.
+    </p>
+  )}
   {language.examples.map((example) => (
     <section>
       <h2>{example.name}{example.error ? " (an error)" : ""}</h2>
@@ -29,7 +34,7 @@ const { language } = Astro.props as { language: LanguageInfo };
         base="/paidia/"
         label={example.name}
         toolbar={language.toolbar}
-        inputs={example.input ? "" : undefined}
+        inputs={example.inputs}
         argv={example.argv}
         notes={example.files.length > 0 ? "" : undefined}
         data-build={example.error ? "fails" : undefined}
