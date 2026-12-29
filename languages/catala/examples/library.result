@@ -1,0 +1,4 @@
+Visitor
+  loan
+    most_books = 2
+    may_borrow = false

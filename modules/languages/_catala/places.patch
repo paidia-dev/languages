@@ -1,0 +1,22 @@
+--- a/compiler/catala_utils/message.ml
++++ b/compiler/catala_utils/message.ml
+@@ -495,7 +495,18 @@
+       | (Position _ | Suggestion _) :: t -> retrieve_message acc t
+     in
+     let msg = retrieve_message None content in
+-    Option.iter (fun msg -> Format.fprintf ppf "%s" (unformat msg)) msg
++    Option.iter (fun msg -> Format.fprintf ppf "%s" (unformat msg)) msg;
++    (* A line for each place that the message is about, with what it says of it *)
++    List.iter
++      (function
++        | Position { pos_message; pos } ->
++          Format.fprintf ppf "\n\t%d\t%d\t%d\t%d\t%s\t%s"
++            (Pos.get_start_line pos) (Pos.get_start_column pos)
++            (Pos.get_end_line pos) (Pos.get_end_column pos)
++            (Pos.get_file pos)
++            (Option.fold ~none:"" ~some:unformat pos_message)
++        | _ -> ())
++      content
+ 
+   let emit_raw ?ppf ?header (content : t) (target : level) : unit =
+     let ppf = match ppf with Some ppf -> ppf | None -> get_ppf target in

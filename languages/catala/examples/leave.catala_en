@@ -1,0 +1,66 @@
+# The Parental Leave Act
+
+An invented law that counts in days and months.
+
+## Article 1. Length
+
+Leave lasts three months from the birth of the child. For twins or more it lasts
+six weeks longer.
+
+```catala
+declaration scope Leave:
+  input birth content date
+  input children content integer
+  output length content duration
+  output last_day content date
+  output back_at_work content date
+
+scope Leave:
+  definition length equals
+    if children >= 2 then 3 month + 42 day else 3 month
+```
+
+## Article 2. Months of different lengths
+
+Where the month in which leave ends has no such day, leave ends on the last day of
+that month.
+
+```catala
+scope Leave:
+  date round down
+  definition last_day equals birth + length
+```
+
+## Article 3. Return
+
+The parent returns to work on the first day of the next month.
+
+```catala
+scope Leave:
+  definition back_at_work equals
+    Date.first_day_of_month of last_day + 1 month
+```
+
+## Born on the last day of November
+
+```catala
+#[test]
+declaration scope Winter:
+  output leave content Leave
+
+scope Winter:
+  definition leave equals output of Leave with {
+    -- birth: |2026-11-30|
+    -- children: 1
+  }
+
+#[test]
+declaration scope Twins:
+  output leave content Leave
+
+scope Twins:
+  definition leave equals output of Leave with {
+    -- birth: |2026-11-30|
+    -- children: 2
+  }
+```

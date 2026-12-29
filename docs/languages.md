@@ -38,7 +38,7 @@ your own, see [nix.md](nix.md).
 - [Science and formulas](#science-and-formulas):
   [Formulas (LaTeX)](#latex-math), [Molecules (SMILES)](#smiles), [OpenQASM](#openqasm), [Q#](#qsharp)
 - [Data, rules and messages](#data-rules-and-messages):
-  [Cedar](#cedar), [GitHub Actions](#github-actions), [MessageFormat 2](#messageformat), [SPARQL](#sparql)
+  [Catala](#catala), [Cedar](#cedar), [GitHub Actions](#github-actions), [MessageFormat 2](#messageformat), [SPARQL](#sparql)
 
 Then, for all languages: [input, files, sessions and tests](#input-files-sessions-and-tests), and
 [titles in the reader's language](#in-the-readers-language).
@@ -1394,6 +1394,26 @@ random numbers each time.
 
 ## Data, rules and messages
 
+<a id="catala"></a>
+### Catala
+
+`catala` · 1.3.2
+
+A language for laws, benefits and taxes: the text of a law, and under each article the program that says the same. An
+exception stands in an article of its own, as in a law, and Catala puts the articles together. A run computes the cases
+at the end of the text, which are the scopes marked `#[test]`.
+
+- **Editor:** Catala's own language server: errors, which lead to the other places that a mistake has, such as where a
+  type comes from; hover with the type; completion; definitions, also in the standard library; references and rename.
+  Long lines wrap.
+- **Outputs:** Result, what each case gives; Why, a tree that names the article behind each value, and the articles that
+  do not apply. Pointing at a part of it marks its place in the law. Two articles that contradict each other are an
+  error of the run, and Why names both.
+- **Limits:** the English keywords only, not the French or Polish ones. The law is one file: no `Include`, and no module
+  of your own beside the standard library. There is no formatter, and no compiling to other languages. The outputs come
+  once the law has a scope marked `#[test]`.
+- **Download:** 1.1 MB.
+
 <a id="cedar"></a>
 ### Cedar
 
@@ -1594,6 +1614,7 @@ under Files works on one file. Lean and Rocq with MathComp need a server of your
 | [C#](#csharp) | yes | yes | | | | |
 | [C++](#cpp) | yes | yes | with JSPI | yes | | |
 | [Calculi](#calculus) | | | | | | |
+| [Catala](#catala) | | | | | | |
 | [Cedar](#cedar) | | | | yes | yes | |
 | [Chess](#chess) | | | | | | |
 | [Clingo](#clingo) | yes | yes | | | | |

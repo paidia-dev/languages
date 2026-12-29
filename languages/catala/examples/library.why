@@ -1,0 +1,9 @@
+Visitor
+  loan
+    card
+      Guest = 2027-08-31
+    today = 2027-07-15
+    age = 9
+    books_at_home = 2
+    most_books = 2 · Rule 4. Guests
+    may_borrow = false · Rule 5. Too many books

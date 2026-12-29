@@ -1,0 +1,73 @@
+# The Heating Support Act
+
+An invented law about a list: the people of a household.
+
+## Article 1. Terms
+
+```catala
+declaration structure Person:
+  data age content integer
+  data income content money       # in a month
+
+declaration scope Support:
+  input household content list of Person
+  internal income content money
+  internal share content decimal
+  output eligible condition
+  output support content money
+```
+
+## Article 2. Income
+
+The income of a household is that of its adults.
+
+```catala
+scope Support:
+  definition income equals
+    Money.sum of
+      (map each person among household such that person.age >= 18
+       to person.income)
+```
+
+## Article 3. Who is eligible
+
+A household is eligible if its income is under $2,000, or if a child under six
+lives in it.
+
+```catala
+scope Support:
+  rule eligible under condition income < $2,000.00 consequence fulfilled
+
+  rule eligible under condition
+    exists person among household such that person.age < 6
+  consequence fulfilled
+```
+
+## Article 4. The support
+
+The support is $40 for each person. An eligible household receives all of it, any
+other one a quarter.
+
+```catala
+scope Support:
+  definition share equals if eligible then 100% else 25%
+  definition support equals
+    $40.00 * decimal of (number of household) * share
+```
+
+## A family of three
+
+```catala
+#[test]
+declaration scope Family:
+  output result content Support
+
+scope Family:
+  definition result equals output of Support with {
+    -- household: [
+      Person { -- age: 34 -- income: $1,900.00 };
+      Person { -- age: 36 -- income: $850.00 };
+      Person { -- age: 4 -- income: $0.00 }
+    ]
+  }
+```

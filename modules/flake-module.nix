@@ -152,6 +152,7 @@ in
         "elixir"
         "dart"
         "sql"
+        "catala"
         "smtlib"
         "clingo"
         "minizinc"

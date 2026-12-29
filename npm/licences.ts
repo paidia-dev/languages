@@ -329,6 +329,7 @@ export const TEXTS: Readonly<Record<string, RegExp>> = {
   "LGPL-2.1-or-later": lesser("2\\.1"),
   "LGPL-2.1-or-later WITH OCaml-LGPL-linking-exception":
     /special exception to the GNU (?:Lesser|Library)/i,
+  "LGPL-3.0-only": lesser("3"),
   "LGPL-3.0-only WITH LGPL-3.0-linking-exception":
     /special exception to the GNU Lesser General Public License version 3/i,
   "LGPL-3.0-or-later": lesser("3"),

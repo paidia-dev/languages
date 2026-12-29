@@ -46,6 +46,13 @@ precedence = "override"
 SPDX-FileCopyrightText = "The Elpi authors"
 SPDX-License-Identifier = "LGPL-2.1-or-later"
 
+# Patches of Catala's source (Apache-2.0).
+[[annotations]]
+path = "modules/languages/_catala/*.patch"
+precedence = "override"
+SPDX-FileCopyrightText = "The Catala authors"
+SPDX-License-Identifier = "Apache-2.0"
+
 # Patches of Lean's source (Apache-2.0).
 [[annotations]]
 path = "modules/languages/_lean/*.patch"

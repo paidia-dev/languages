@@ -1,0 +1,22 @@
+--- a/compiler/shared_ast/encoding.ml
++++ b/compiler/shared_ast/encoding.ml
+@@ -512,7 +512,7 @@
+ module Yojson_repr = Json_encoding.Make (Json_repr.Yojson)
+ 
+ let parse_json enc json =
+-  try Yojson_repr.destruct enc json
++  try Yojson_repr.destruct enc (json : Yojson.Safe.t :> Json_repr.Yojson.value)
+   with e ->
+     let print_unknown fmt = function
+       | Failure msg -> Format.pp_print_string fmt msg
+--- a/compiler/driver.ml
++++ b/compiler/driver.ml
+@@ -1382,7 +1382,7 @@
+         Json_encoding.schema encoding |> Schema_repr.to_json
+       in
+       Format.fprintf (Message.std_ppf ()) "%a@\n"
+-        (Yojson.Safe.pretty_print ~std:true)
++        (Json_repr.pp ~compact:false (module Json_repr.Yojson))
+         (`List [scope_input_schema_json; scope_output_schema_json])
+     in
+     Cmd.v

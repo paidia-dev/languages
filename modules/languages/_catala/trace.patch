@@ -1,0 +1,127 @@
+--- a/compiler/driver.mli
++++ b/compiler/driver.mli
+@@ -112,6 +112,9 @@
+ 
+   val get_scope_uid : Shared_ast.decl_ctx -> string -> Shared_ast.ScopeName.t
+ 
++  val get_test_scopes_uids :
++    'e Shared_ast.program -> string list -> Shared_ast.ScopeName.t list
++
+   val get_variable_uid :
+     Desugared.Name_resolution.context ->
+     Shared_ast.ScopeName.t ->
+--- a/compiler/web/catala_web_interpreter.ml
++++ b/compiler/web/catala_web_interpreter.ml
+@@ -256,21 +256,15 @@
+           setup_files js_options
+         in
+         let ansi = get_ansi js_options in
+-        let scope =
+-          Js.Unsafe.get js_options (Js.string "scope") |> Js.to_string
+-        in
+-        let trace =
+-          Js.Optdef.get
+-            (Js.Unsafe.get js_options (Js.string "trace"))
+-            (fun () -> Js._false)
+-          |> Js.to_bool
+-        in
++        (* A line for each test scope: how its values came to be *)
++        let trace = Buffer.create 1000 in
+         let options =
+           Global.enforce_options
+             ~input_src:(Contents (main_contents, main_filename))
+             ~language:(Some language) ~debug:false ~color:Never
+             ~disable_warnings:false
+-            ~trace:(if trace then Some (lazy Format.std_formatter) else None)
++            ~trace:(Some (lazy (Format.formatter_of_buffer trace)))
++            ~trace_format:JSON ~message_format:Lsp
+             ~path_rewrite:(fun f -> (f :> File.t))
+             ~whole_program:true ()
+         in
+@@ -286,24 +280,25 @@
+                 ~optimize:false ~check_invariants:false ~autotest:false
+                 ~typed:Shared_ast.Expr.typed
+             in
+-            let results =
+-              Shared_ast.Interpreter.interpret_program_dcalc prg
+-                (Commands.get_scope_uid prg.decl_ctx scope)
+-            in
+-            let formatted =
+-              Message.pp_to_string ~ansi (fun ppf ->
+-                  match results with
+-                  | [] ->
+-                    Message.results ~ppf ~title:scope
+-                      [
+-                        (fun ppf -> Format.fprintf ppf "Computation successful!");
+-                      ]
+-                  | _ -> format_results ppf scope results)
++            let failures =
++              List.filter_map
++                (fun scope ->
++                  Catala_runtime.reset_trace ();
++                  match
++                    Shared_ast.Interpreter.interpret_program_dcalc prg scope
++                  with
++                  | _ -> None
++                  | exception
++                      ((Message.CompilerError _ | Message.CompilerErrors _) as
++                       failure) ->
++                    Some failure)
++                (Commands.get_test_scopes_uids prg [])
+             in
++            List.iter raise failures;
+             let warning_diags, _error_notifs = drain_all ~ansi () in
+             object%js
+               val success = Js._true
+-              val output = Js.string formatted
++              val output = Js.string (Buffer.contents trace)
+               val diagnostics = Js.array (Array.of_list warning_diags)
+             end
+           with exn ->
+@@ -311,7 +306,7 @@
+             let error_diags = error_diagnostics ~ansi error_notifs exn in
+             object%js
+               val success = Js._false
+-              val output = Js.string ""
++              val output = Js.string (Buffer.contents trace)
+ 
+               val diagnostics =
+                 Js.array (Array.of_list (warning_diags @ error_diags))
+--- a/runtimes/ocaml/catala_runtime.ml
++++ b/runtimes/ocaml/catala_runtime.ml
+@@ -836,7 +836,8 @@
+ 
+ let reset_trace () =
+   trace_context.current_node <- None;
+-  trace_context.root_rev_trace <- []
++  trace_context.root_rev_trace <- [];
++  trace_context.exception_handled <- false
+ 
+ module BufferedJson = struct
+   let seq f buf sq =
+@@ -884,17 +885,17 @@
+       Printf.bprintf buf {|,"law_headings":[%a]|} (list quote) pos.law_headings;
+     Printf.bprintf buf "}"
+ 
++  (* A number, a date and the like as they are written in Catala: `$1,200.00' *)
++  let written buf v = quote buf (Format.asprintf "%a" Value.format v)
++
+   let rec runtime_value buf = function
+     | Value.V (Unit, ()) -> Buffer.add_string buf "{}"
+     | V (Bool, b) -> Buffer.add_string buf (string_of_bool b)
+-    | V (Money, m) -> Printf.bprintf buf {|"%s"|} (money_to_string m)
+-    | V (Integer, i) -> Printf.bprintf buf {|"%s"|} (integer_to_string i)
+-    | V (Decimal, d) -> Printf.bprintf buf {|"%a"|} decimal d
+-    | V (Date, d) -> quote buf (date_to_string d)
+-    | V (Duration, d) ->
+-      let y, m, d = Dates_calc.period_to_ymds d in
+-      let p buf (s, v) = Printf.bprintf buf {|"%s":%d|} s v in
+-      Printf.bprintf buf {|{%a}|} (list p) ["years", y; "months", m; "days", d]
++    | V (Money, _) as v -> written buf v
++    | V (Integer, _) as v -> written buf v
++    | V (Decimal, _) as v -> written buf v
++    | V (Date, _) as v -> written buf v
++    | V (Duration, _) as v -> written buf v
+     | V (Enum en, e) -> (
+       let _, constr, value = en.constr e in
+       match value with

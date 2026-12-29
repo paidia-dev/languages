@@ -1,0 +1,29 @@
+; The stdlib that the compiler reads, as files under /static (compiler/web/dune does the same).
+
+(rule
+ (target stdlib_fs.js)
+ (deps
+  (glob_files ../stdlib/*.catala_*))
+ (action
+  (run js_of_ocaml build-fs -o %{target} %{deps})))
+
+(copy_files# ../compiler/web/catala_web_interpreter.ml)
+
+(executable
+ (name catala_playground)
+ (modes js)
+ (link_flags
+  (:standard -linkall))
+ (js_of_ocaml
+  (javascript_files stdlib_fs.js threads.js))
+ (preprocess
+  (pps js_of_ocaml-ppx))
+ (libraries
+  catala_lsp
+  page
+  js_of_ocaml
+  lwt
+  catala.driver
+  catala.runtime_ocaml
+  catala.stdlib_internals
+  zarith_stubs_js))

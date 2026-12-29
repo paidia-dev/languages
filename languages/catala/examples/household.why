@@ -1,0 +1,17 @@
+Family
+  result
+    household
+      1
+        age = 34
+        income = $1,900.00
+      2
+        age = 36
+        income = $850.00
+      3
+        age = 4
+        income = $0.00
+    income = $2,750.00 · Article 2. Income
+      sum = $2,750.00
+    eligible = true · Article 3. Who is eligible
+    share = 1.0 · Article 4. The support
+    support = $120.00 · Article 4. The support

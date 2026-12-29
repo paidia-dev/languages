@@ -1,0 +1,169 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "catala",
+  "scopeName": "source.catala",
+  "patterns": [
+    {
+      "comment": "A program's part of the law.",
+      "begin": "^\\s*(```)(catala(?:-metadata)?)\\s*$",
+      "end": "^\\s*(```)\\s*$",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.definition.fenced.catala"
+        },
+        "2": {
+          "name": "comment.line.fenced.catala"
+        }
+      },
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.definition.fenced.catala"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#code"
+        }
+      ]
+    },
+    {
+      "comment": "Any other block is a text of the law's.",
+      "name": "string.unquoted.fenced.catala",
+      "begin": "^\\s*```.*$",
+      "end": "^\\s*```\\s*$"
+    },
+    {
+      "match": "^(>)\\s*(Module|Using|Include)\\b(:?)\\s*(.*?)(?:\\s+(as|external)\\b\\s*(.*))?$",
+      "captures": {
+        "1": {
+          "name": "punctuation.separator.catala"
+        },
+        "2": {
+          "name": "keyword.control.import.catala"
+        },
+        "3": {
+          "name": "punctuation.separator.catala"
+        },
+        "4": {
+          "name": "entity.name.type.module.catala"
+        },
+        "5": {
+          "name": "keyword.control.import.catala"
+        },
+        "6": {
+          "name": "entity.name.type.module.catala"
+        }
+      }
+    },
+    {
+      "comment": "The law is prose, with Markdown's marks.",
+      "name": "markup.heading.markdown",
+      "match": "^\\s*#+.*$"
+    },
+    {
+      "name": "markup.bold.markdown",
+      "match": "\\*\\*[^*\\s](?:[^*]*[^*\\s])?\\*\\*"
+    },
+    {
+      "name": "markup.italic.markdown",
+      "match": "(?<![\\w*])\\*[^*\\s](?:[^*]*[^*\\s])?\\*(?![\\w*])|(?<![\\w_])_[^_\\s](?:[^_]*[^_\\s])?_(?![\\w_])"
+    },
+    {
+      "name": "punctuation.definition.list.catala",
+      "match": "^\\s*(?:[-*+]|\\d+[.)])(?=\\s)"
+    }
+  ],
+  "repository": {
+    "code": {
+      "patterns": [
+        {
+          "begin": "#\\[",
+          "end": "\\]",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.attribute.catala"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.attribute.catala"
+            }
+          },
+          "contentName": "entity.other.attribute-name.catala",
+          "patterns": [
+            {
+              "include": "#string"
+            }
+          ]
+        },
+        {
+          "name": "comment.line.number-sign.catala",
+          "match": "#.*$"
+        },
+        {
+          "include": "#string"
+        },
+        {
+          "name": "constant.numeric.date.catala",
+          "match": "\\|\\d+-\\d+-\\d+\\|"
+        },
+        {
+          "name": "constant.numeric.catala",
+          "match": "(?<![\\w'])\\$?\\s?\\d[\\d,]*(?:\\.\\d+)?%?"
+        },
+        {
+          "name": "constant.language.catala",
+          "match": "\\b(?:true|false)\\b(?!')"
+        },
+        {
+          "match": "\\b(scope)\\s+([A-ZÀ-ÖØ-ÞŒ][\\w'à-öø-ÿœÀ-ÖØ-ÞŒ]*)",
+          "captures": {
+            "1": {
+              "name": "keyword.other.catala"
+            },
+            "2": {
+              "name": "entity.name.type.scope.catala"
+            }
+          }
+        },
+        {
+          "name": "support.type.catala",
+          "match": "\\b(?:integer|decimal|money|boolean|date|duration|code_location|list\\s+of|optional\\s+of)\\b(?!')(?!\\s+round\\b)"
+        },
+        {
+          "name": "keyword.other.catala",
+          "match": "\\b(?:scope|declaration|structure|enumeration|data|content|type|depends\\s+on|input|output|internal|context|condition|rule|definition|under\\s+condition|consequence|fulfilled|equals|assertion|state|label|exception|initially|date\\s+round\\s+(?:up|down))\\b(?!')"
+        },
+        {
+          "name": "keyword.control.catala",
+          "match": "\\b(?:match|with\\s+pattern|with|but\\s+replace|if|then|else|let|in\\s+(?:increasing|decreasing)\\s+order|in|for|all|we\\s+have|such\\s+that|exists|among|contains|map\\s+each|combine|to|sort|is\\s+(?:maximum|minimum)|maximum|minimum|or\\s+if\\s+list\\s+empty|and\\s+then|sum|of|impossible|anything)\\b(?!')"
+        },
+        {
+          "name": "keyword.operator.catala",
+          "match": "\\b(?:and|or|xor|not|year|month|day)\\b(?!')|->|<=|>=|[-+*/<>=](?!-)"
+        },
+        {
+          "name": "punctuation.separator.catala",
+          "match": "--"
+        },
+        {
+          "name": "entity.name.type.catala",
+          "match": "[A-ZÀ-ÖØ-ÞŒ][\\w'à-öø-ÿœÀ-ÖØ-ÞŒ]*"
+        },
+        {
+          "name": "variable.other.catala",
+          "match": "[a-zà-öø-ÿœ][\\w'à-öø-ÿœÀ-ÖØ-ÞŒ]*"
+        },
+        {
+          "name": "punctuation.catala",
+          "match": "[;:.,(){}\\[\\]]"
+        }
+      ]
+    },
+    "string": {
+      "name": "string.quoted.double.catala",
+      "begin": "\"",
+      "end": "\"|$"
+    }
+  }
+}

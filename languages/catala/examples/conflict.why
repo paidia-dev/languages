@@ -1,0 +1,10 @@
+Resident
+  parking
+    is_electric = true
+    is_resident = true
+    price
+      Article 2. Residents: applies
+      Article 3. Electric cars: applies
+      conflict between multiple valid consequences for assigning the same variable
+27:22 error: During evaluation: conflict between multiple valid consequences for assigning the same variable.
+consequence equals $0.50

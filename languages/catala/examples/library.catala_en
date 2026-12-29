@@ -1,0 +1,88 @@
+# The Town Library Rules
+
+An invented law about a condition: a sentence that is true or false, and false
+until a rule fulfils it.
+
+## Rule 1. Borrowing
+
+```catala
+declaration enumeration Card:
+  -- Resident
+  -- Guest content date           # the last day of the card
+
+declaration scope Loan:
+  input card content Card
+  input today content date
+  input age content integer
+  input books_at_home content integer
+  output may_borrow condition
+  output most_books content integer
+```
+
+Whoever holds a card may borrow. A guest may do so until the last day of the card.
+
+```catala
+scope Loan:
+  rule may_borrow under condition
+    match card with pattern
+    -- Resident: true
+    -- Guest content last_day: today <= last_day
+  consequence fulfilled
+```
+
+## Rule 2. How many books
+
+A reader may have five books at home.
+
+```catala
+scope Loan:
+  label general definition most_books equals 5
+```
+
+## Rule 3. Children
+
+A reader under twelve may have ten.
+
+```catala
+scope Loan:
+  label children exception general definition most_books
+  under condition age < 12
+  consequence equals 10
+```
+
+## Rule 4. Guests
+
+A guest may have two, a child too.
+
+```catala
+scope Loan:
+  exception children definition most_books
+  under condition card with pattern Guest
+  consequence equals 2
+```
+
+## Rule 5. Too many books
+
+Whoever has that many books at home may not borrow another.
+
+```catala
+scope Loan:
+  exception rule may_borrow under condition books_at_home >= most_books
+  consequence not fulfilled
+```
+
+## A child on a visit
+
+```catala
+#[test]
+declaration scope Visitor:
+  output loan content Loan
+
+scope Visitor:
+  definition loan equals output of Loan with {
+    -- card: Guest content |2027-08-31|
+    -- today: |2027-07-15|
+    -- age: 9
+    -- books_at_home: 2
+  }
+```

@@ -73,6 +73,7 @@ const commandLine = (argv: string[]) =>
  */
 const SERVER_REQUESTS: Record<string, string> = {
   c: "format rename code-actions",
+  catala: "rename",
   cedar: "format code-actions",
   chess: "code-actions",
   cpp: "format rename code-actions",

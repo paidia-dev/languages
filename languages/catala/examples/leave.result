@@ -1,0 +1,10 @@
+Winter
+  leave
+    length = 3 months
+    last_day = 2027-02-28
+    back_at_work = 2027-03-01
+Twins
+  leave
+    length = 3 months, 42 days
+    last_day = 2027-04-11
+    back_at_work = 2027-05-01

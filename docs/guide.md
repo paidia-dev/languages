@@ -494,6 +494,8 @@ Routes of one language or two:
 - `abella`, `elpi`: programs in OCaml with a web build of their own, compiled by wasm_of_ocaml, with
   a js_of_ocaml variant to fall back to, under a server in TypeScript: a prover's library behind a
   small adapter in OCaml, and an interpreter's web runner and its language server
+- `catala`: an interpreter in OCaml with an entry for the web of its own, and its language server, in one script by
+  js_of_ocaml, under two servers in TypeScript
 - `rocq`: an existing worker (coq-lsp) behind an adapter
 - `rocq-server`: a native server on a remote (rocq-lsp) behind the adapter of `rocq`
 - `lean`: a native server on a remote (`lake serve`) behind an adapter in TypeScript, which would serve

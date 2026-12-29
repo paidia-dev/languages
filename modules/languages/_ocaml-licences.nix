@@ -16,6 +16,8 @@
   compiler ? "ocaml",
   # The directory of a package's licence in its source, where it is not the first.
   directories ? { },
+  # The files with the licence of a package whose source has none at its top.
+  texts ? { },
   # Whether a program holds js_of_ocaml's `zstd.js', which is fzstd (MIT): js_of_ocaml adds it to one
   # that reads compressed `Marshal' data, and checks.npm finds it there.
   fzstd ? false,
@@ -34,10 +36,15 @@ let
   linking = version: "LGPL-${version} WITH OCaml-LGPL-linking-exception";
   lesser = {
     ${compiler} = linking "2.1-only";
+    bindlib = "LGPL-3.0-only";
+    camlp-streams = linking "2.1-only";
     js_of_ocaml-compiler = linking "2.1-only";
     menhirLib = linking "2.0-only";
+    ocamlgraph = linking "2.1-only";
     re = linking "2.1-or-later";
     stdlib-shims = linking "2.1-only";
+    ubase = "LGPL-3.0-or-later";
+    zarith = linking "2.0-only";
   };
   all =
     map
@@ -66,7 +73,7 @@ let
         tar xf "$source" -C unpacked --strip-components=1
         source=unpacked
       fi
-      cat "$source"/${directories.${name} or "."}/LICENSE* > "$out/${
+      cat ${toString (texts.${name} or ''"$source"/${directories.${name} or "."}/LICENSE*'')} > "$out/${
         named { inherit name package; }
       }.LICENSE"
     '';

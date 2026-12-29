@@ -1,0 +1,33 @@
+; Catala's language server, without its debugger: modules/languages/_catala/engine.nix puts its modules here,
+; as they are. Page (../page) stands for what they take from the system.
+
+(library
+ (name catala_lsp)
+ (libraries
+  page
+  linol
+  gen
+  logs
+  logs.fmt
+  catala.driver
+  catala.surface
+  catala.clerk_lib
+  catala.clerk_utils
+  catala.clerk_backend
+  ptime.clock.os
+  uri
+  re
+  catala_types_atd
+  stdlib_aliases)
+ (modules
+  (:standard
+   \
+   Main_lsp
+   Main_dap
+   Patched_dap
+   Debug_evaluation
+   Debug_interpret))
+ (preprocess
+  (pps ppx_deriving_yojson ppx_here ppx_deriving.make))
+ (flags
+  (:standard -open Page -open Clerk_utils -open Catala_types_atd)))

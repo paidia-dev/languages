@@ -1,0 +1,55 @@
+# The Parking Act
+
+An invented law with a mistake: two of its articles speak of the same case, and
+neither is an exception to the other.
+
+## Article 1. The fee
+
+Parking costs $2 an hour.
+
+```catala
+declaration scope Parking:
+  input is_electric content boolean
+  input is_resident content boolean
+  output price content money      # for an hour
+
+scope Parking:
+  definition price equals $2.00
+```
+
+## Article 2. Residents
+
+Residents pay $1 an hour.
+
+```catala
+scope Parking:
+  exception definition price under condition is_resident
+  consequence equals $1.00
+```
+
+## Article 3. Electric cars
+
+An electric car parks for $0.50 an hour.
+
+```catala
+scope Parking:
+  exception definition price under condition is_electric
+  consequence equals $0.50
+```
+
+## A resident with an electric car
+
+What does she pay? To mend the law, say which article comes first: name one with
+`label residents` before its `exception`, and write `exception residents` in the other.
+
+```catala
+#[test]
+declaration scope Resident:
+  output parking content Parking
+
+scope Resident:
+  definition parking equals output of Parking with {
+    -- is_electric: true
+    -- is_resident: true
+  }
+```

@@ -70,6 +70,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | OpenQASM, Q# | L105 |
 | Cedar | L109 |
 | SPARQL | L108 |
+| Catala | L113 |
 
 The partition for the inputs and the engine vocabulary are D70; the split itself is D72.
 
@@ -6781,3 +6782,38 @@ schema finds in them. Cedar does all of it: its authorizer, its validator, its f
 - **Some 550 lines are ours** with their comments, without the checks: the outputs (`worker.ts`), the files
   (`world.ts`) and the module's start and types (`engine.ts`).
 - **Left out:** templates and their links; schemas in JSON; Cedar's symbolic analysis, which needs an SMT solver.
+
+### L113. Catala: a law and its program in one text (2026-12-29)
+
+`catala` takes a text in which each article of a law stands above the code that says the same. What makes it worth showing
+is the way back: which article gave a value. So its second output is that, beside the results.
+
+- **Upstream's own entry for the web, and its own language server.** Catala 1.3.2 has an interpreter for a page
+  (`compiler/web`), and catala-lsp is OCaml too. npm has neither, so Nix builds both from their releases into one script with
+  js_of_ocaml. It is Apache-2.0; bindlib and ubase in it are LGPL-3.0.
+- **Three patches,** some 170 lines with their context: yojson 3 in place of 2; the interpreter for the web runs every
+  scope marked `#[test]`, as Catala's command does, and gives the trace that its runtime keeps, as JSON; a message has
+  a line for each place that it is about, which upstream's form for editors leaves out. The trace is Catala's own. The
+  package decides no question about the law.
+- **An error in the editor leads to its other places** (the framework's D267), with what Catala says of each: "Type money is
+  coming from" the line that declares it.
+- **A contradiction** shows only in a run. It is underlined at the first of the two lines, and the message quotes the
+  other. In Why each of the two articles is a part of the tree, which leads to its place.
+- **About 480 lines of TypeScript and 170 of OCaml are ours,** more than thin glue would be. The OCaml stands for the channels,
+  clock and processes that the server asks of a system. The TypeScript hands on the server's answers (`lsp.ts`) and turns the
+  trace into two trees (`trace.ts`).
+- **Two workers.** The compiler keeps its options and errors in global variables, so a run and the editor would disturb each
+  other.
+- **JavaScript alone.** A check takes some 10 ms and a run some 100 ms, so a second build for WebAssembly would only double
+  what there is to test.
+- **The cases are scopes marked `#[test]`,** all of them in one run. A choice of the scope would be a list that the manifest
+  cannot know, since the scopes are the reader's.
+- **Why shows a value with its article,** then the articles that were asked and do not apply, by the headings of the law. A
+  definition without a condition or an exception has its article alone.
+- **The grammar is the package's own,** with Markdown around the code. The one of Catala's extension colours `or` inside
+  `order`, and gives the prose no colour. The editor has no numbers beside its lines: articles have numbers of their own.
+- **Left out:** the French and Polish syntax, each a lexer and a grammar more; `Include` and modules of the reader's; the
+  formatter, a program of its own; the server's lenses, which start a terminal.
+- **Known:** a column counts code points, so an error behind an emoji is underlined one place off. The server offers
+  completion only once the law has been valid, and knows where a library's types are defined, but not its functions.
+- **Sizes.** 1.1 MB to download, 8.2 MB as an npm package.

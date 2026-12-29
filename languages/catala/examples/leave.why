@@ -1,0 +1,16 @@
+Winter
+  leave
+    birth = 2026-11-30
+    children = 1
+    length = 3 months · Article 1. Length
+    last_day = 2027-02-28 · Article 2. Months of different lengths
+    back_at_work = 2027-03-01 · Article 3. Return
+      first_day_of_month = 2027-02-01
+Twins
+  leave
+    birth = 2026-11-30
+    children = 2
+    length = 3 months, 42 days · Article 1. Length
+    last_day = 2027-04-11 · Article 2. Months of different lengths
+    back_at_work = 2027-05-01 · Article 3. Return
+      first_day_of_month = 2027-04-01
