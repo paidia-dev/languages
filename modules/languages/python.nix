@@ -261,23 +261,15 @@ let
     timeoutMs = 20000;
   };
 
-  stepsOutput = {
-    id = "steps";
-    title = "Steps";
-    triggers = [ "demand" ];
-    inherit (runOutput) takes timeoutMs;
-    kinds = [
-      "text/x-ansi"
-      "text/plain"
-      "image/svg+xml"
-      "application/vnd.playground.state+json"
-      "application/vnd.playground.trace+json"
-    ];
-  };
+  steps = import ./_steps.nix;
 
   outputs = [
     runOutput
-    stepsOutput
+    (steps.output {
+      inherit (runOutput) takes timeoutMs;
+      # A figure that a step shows.
+      kinds = [ "image/svg+xml" ];
+    })
     (tests.output 20000)
     (listing "bytecode" "Bytecode" "application/vnd.playground.code+json")
     (listing "tree" "Syntax tree" "application/vnd.playground.tree+json")
@@ -461,6 +453,7 @@ let
           }
         ];
         inherit outputs;
+        inherit (steps) groups;
         examples = [
           {
             name = "Hello, world";

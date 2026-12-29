@@ -8,6 +8,7 @@
  *     <line, from 1> <1 if what stands there has begun already> <how many calls are left out>
  *       <a number for the call> <the function>
  *     <variable> <its value> <what there is to say of it> <which object it is, if that can change>
+ *       <how many values are written in it, if it holds others> <the number of the first, if not 0; `-`: they have none>
  *
  * A call's line starts with a tab. The calls that are left out lie between the program and the first call. Line 0 is
  * no place: the program ends, or waits.
@@ -101,7 +102,7 @@ export class Frames {
 /** A variable, and whose value it has too if that can change. */
 function cellOf(
   name: string,
-  [value = "", said = "", object = ""]: readonly string[],
+  [value = "", said = "", object = "", count = "", first = ""]: readonly string[],
   call: string,
   owners: Map<string, Owner>,
 ): StateCell {
@@ -111,6 +112,8 @@ function cellOf(
   return {
     name: cut(name, MAX_STATE_NAME_LENGTH),
     value: cut(value, MAX_STATE_VALUE_LENGTH),
+    ...(count ? { count: Number(count) } : {}),
+    ...(first ? { first: first === "-" ? null : Number(first) } : {}),
     ...(note ? { note: cut(note, MAX_STATE_NAME_LENGTH) } : {}),
   };
 }

@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { type ProduceOptions, startPackage } from "@paidia/core/conformance";
 import type { Item } from "@paidia/protocol";
 import { lateLines } from "../late-lines.check.ts";
-import { stepText, traceOf } from "../trace.ts";
+import { cellsOf, stepText, traceOf } from "../trace.ts";
 
 const [dir] = process.argv.slice(2);
 if (!dir) throw new Error("usage: behaviour.check.ts <package-dir>");
@@ -642,8 +642,18 @@ raise "no" if hash
       stdin: "3\n",
     });
     assert.equal(status, "error");
-    const said = traceOf(items).steps.map(stepText);
-    assert.deepEqual(said, [
+    const { steps } = traceOf(items);
+    // For the drawing: how many values each holds, and `null` where they have no numbers.
+    const holding = steps
+      .slice(-1)
+      .flatMap(cellsOf)
+      .filter(({ count }) => count !== undefined);
+    assert.deepEqual(holding, [
+      { name: "stack", value: '#<Stack @items=[1, "é"]>', count: 1, first: null },
+      { name: "squares", value: "[1, 4]", count: 2 },
+      { name: "hash", value: "{size: 3}", count: 1, first: null },
+    ]);
+    assert.deepEqual(steps.map(stepText), [
       "LIMIT = 3 | Stack::LIMIT: 3, new",
       "stack = Stack.new | self: #<Stack>, new",
       "def initialize = @items = [] | self: #<Stack @items=[]>, was #<Stack>",

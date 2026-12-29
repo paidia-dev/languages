@@ -15,13 +15,12 @@ import {
   MAX_TRACE_LENGTH,
   MAX_TRACE_STEPS,
   type Range,
-  STATE_KIND,
   type StateGroup,
 } from "@paidia/protocol";
 import { stateChanges, type TraceStep, traceItem } from "@paidia/worker";
 import { type Look, MemoryWatch, type Shown, type Store, valueAt } from "./steps-memory.ts";
 import { bitsOf, type Cell, hex, isText, number, quoted, real, values } from "./steps-values.ts";
-import { type Printed, plain, printedItems, stateItems } from "./trace.ts";
+import { cellsOf, type Printed, plain, printedItems, stateItems } from "./trace.ts";
 
 /** Cells under a title. */
 export interface Group extends Omit<StateGroup, "cells"> {
@@ -525,11 +524,8 @@ export function parts(statements: ReadonlyMap<number, unknown>): (at: number) =>
 }
 
 /** What points where after a step, and whose places the stack has, for the checks: the list does not say it. */
-export const stepMarks = ({ items }: TraceStep): string[] =>
-  items
-    .flatMap(({ kind, data }) => (kind === STATE_KIND ? (data as { groups: Group[] }).groups : []))
-    .flatMap(({ cells }) => cells)
-    .flatMap(({ name = "", section, to }) => [
-      ...(section === undefined ? [] : [`${name} is ${section}'s`]),
-      ...(to ? [`${name} -> ${to.name}${to.index === undefined ? "" : `[${to.index}]`}`] : []),
-    ]);
+export const stepMarks = (step: TraceStep): string[] =>
+  cellsOf(step).flatMap(({ name = "", section, to }) => [
+    ...(section === undefined ? [] : [`${name} is ${section}'s`]),
+    ...(to ? [`${name} -> ${to.name}${to.index === undefined ? "" : `[${to.index}]`}`] : []),
+  ]);

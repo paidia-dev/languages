@@ -96,18 +96,21 @@ class _Text:
         self._left = _LENGTH
         # The collections and the objects that the part being written is in.
         self._inside = []
+        # Of the part that ended last, at the end the whole: whether it has more than is written. Of a collection or an
+        # object, as ../frames.ts has it: how many values are written in it, and `-` if they have no numbers.
         self._is_cut = False
-        self.said = self._cut(self._of(value))
+        self.count = self.first = ""
+        self.said = self._of(value)
         self.note = ""
         if self._is_cut and isinstance(value, (str, bytes, *_BRACKETS)):
             words = "characters" if isinstance(value, str) else "bytes" if isinstance(value, bytes) else "items"
             self.note = f"{len(value):,} {words}"
 
-    def _cut(self, text):
+    def _cut(self, text, end=""):
         if len(text) <= _LENGTH:
             return text
         self._is_cut = True
-        return f"{text[:_LENGTH]}…"
+        return f"{text[:_LENGTH]}…{end}"
 
     def _of(self, value):
         name = type(value).__name__
@@ -119,7 +122,8 @@ class _Text:
         if isinstance(value, type):
             return f"class {value.__name__}"
         if isinstance(value, str | bytes):
-            return self._cut(repr(value[: _LENGTH + 1]))
+            text = repr(value[: _LENGTH + 1])
+            return self._cut(text, end=text[-1])
         attributes = None if base else _attributes(value)
         if base is None and attributes is None:
             try:
@@ -127,8 +131,9 @@ class _Text:
             except Exception:
                 text = f"{name}(…)"
             return self._cut(" ".join(_ADDRESS.sub("", text).split()))
+        if attributes == {}:
+            return f"{name}()"
         if self._left < 0 or len(self._inside) == _DEPTH or any(one is value for one in self._inside):
-            self._is_cut = True
             return "…" if type(value) in _BRACKETS else f"{name}(…)"
         self._inside.append(value)
         if base is None:
@@ -148,18 +153,20 @@ class _Text:
             if type(value) is not base or base in (frozenset, collections.deque) or not text:
                 text = f"{name}({text})"
         self._inside.pop()
+        self.first = "" if base in (list, tuple, collections.deque) and not names else "-"
         return text
 
     def _parts(self, parts):
         """The first parts of a collection, each a word before it and a value."""
-        texts = []
+        texts, is_cut = [], False
         for word, value in parts:
-            if len(texts) == _ITEMS or self._left < 0:
-                self._is_cut = True
+            if is_cut := len(texts) == _ITEMS or self._left < 0:
                 texts.append("…")
                 break
             texts.append(word + self._of(value))
             self._left -= len(texts[-1]) + 2
+        self._is_cut = is_cut
+        self.count = str(len(texts))
         return ", ".join(texts)
 
 
@@ -299,7 +306,7 @@ class _Steps:
                         yield f"{name}.{key}", value
 
     def _variables(self, variables):
-        """A line for each variable: its name, its value, what there is to say of it, and which object it is."""
+        """A line for each variable, as ../frames.ts has it: its name and its value first."""
         for name, value in variables:
             if name in self._imported or name.startswith(".") or (name.startswith("__") and name.endswith("__")):
                 continue
@@ -310,7 +317,8 @@ class _Steps:
                 continue
             text = _Text(value)
             is_shared = isinstance(value, _SHARED) or _attributes(value) is not None
-            yield "\t".join([name, text.said, text.note, str(id(value)) if is_shared else ""])
+            shared = str(id(value)) if is_shared else ""
+            yield "\t".join([name, text.said, text.note, shared, text.count, text.first])
 
 
 # Two variables with the same of these see each other's changes.

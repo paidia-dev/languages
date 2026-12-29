@@ -35,11 +35,23 @@ test("a step has what its statement changed, in each call by itself", () => {
 });
 
 test("the state has the program, the calls that are left out, and the others", () => {
-  const list = ["\t0\tProgram", "list\t[]\t\t7"];
-  const all = steps(["2\t0\t0"], ["0\t0\t3", ...list, "\t8\tadd", "list\t[]\t\t7"]);
+  const program = [
+    "\t0\tProgram",
+    "list\t[]\t\t7\t0",
+    "from1\t{5}\t\t8\t1\t1",
+    "set\t{5}\t\t9\t1\t-",
+  ];
+  const all = steps(["2\t0\t0"], ["0\t0\t3", ...program, "\t8\tadd", "list\t[]\t\t7"]);
   expect(all[0]?.items[0]?.data).toEqual({
     groups: [
-      { title: "Program", cells: [{ name: "list", value: "[]", was: null }] },
+      {
+        title: "Program",
+        cells: [
+          { name: "list", value: "[]", count: 0, was: null },
+          { name: "from1", value: "{5}", count: 1, first: 1, was: null },
+          { name: "set", value: "{5}", count: 1, first: null, was: null },
+        ],
+      },
       { title: "… 3 more", cells: [] },
       {
         title: "add",

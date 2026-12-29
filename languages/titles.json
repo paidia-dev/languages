@@ -968,7 +968,7 @@
       "zh-Hant": "Derivation"
     },
     "Diagram": {
-      "note": "The registers, the data and the stack of a program after each step, drawn as boxes and arrows. It is a picture that explains, not a chart of numbers.",
+      "note": "What a program holds after each step (its variables, or the registers, the data and the stack), drawn as boxes and arrows. It is a picture that explains, not a chart of numbers.",
       "af": "Diagram",
       "ar": "المخطط",
       "de": "Diagramm",

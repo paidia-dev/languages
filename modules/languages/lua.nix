@@ -69,18 +69,7 @@ let
     timeoutMs = 20000;
   };
 
-  stepsOutput = {
-    id = "steps";
-    title = "Steps";
-    triggers = [ "demand" ];
-    inherit (runOutput) takes timeoutMs;
-    kinds = [
-      "text/x-ansi"
-      "text/plain"
-      "application/vnd.playground.state+json"
-      "application/vnd.playground.trace+json"
-    ];
-  };
+  steps = import ./_steps.nix;
 
   bytecodeOutput = {
     id = "bytecode";
@@ -188,9 +177,10 @@ let
         ];
         outputs = [
           runOutput
-          stepsOutput
+          (steps.output { inherit (runOutput) takes timeoutMs; })
           bytecodeOutput
         ];
+        inherit (steps) groups;
         examples = [
           {
             name = "Strings and a loop";

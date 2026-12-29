@@ -25,8 +25,10 @@ local ESCAPES = { ["\n"] = "\\n", ["\t"] = "\\t", ["\r"] = "\\r", ['"'] = '\\"',
 
 local function escape(character) return ESCAPES[character] or format("\\%d", byte(character)) end
 
--- Of the value being written: the room that is left, the tables that the part is in, and whether something is cut.
-local room, around, deep, is_cut
+-- Of the value being written: the room that is left, and the tables that the part is in. Of the part that ended last, at
+-- the end the whole: whether it has more than is written, and of a table, as ../frames.ts has it, how many values are
+-- written in it and the number of the first.
+local room, around, deep, is_cut, count, first
 local text_of
 
 local function quoted(text)
@@ -48,16 +50,13 @@ local function is_before(a, b)
 end
 
 local function table_text(value)
-  if around[value] or deep == DEPTH or room < 0 then
-    is_cut = true
-    return "{…}"
-  end
+  if around[value] or deep == DEPTH or room < 0 then return "{…}" end
   around[value], deep = true, deep + 1
   local parts, length, keys = {}, rawlen(value), {}
   -- Gives whether there is room for more.
   local function add(before, one)
     if #parts == ITEMS or room < 0 then
-      is_cut, parts[#parts + 1] = true, "…"
+      parts[#parts + 1] = "…"
       return false
     end
     parts[#parts + 1] = before .. text_of(one)
@@ -84,10 +83,13 @@ local function table_text(value)
       local key = keys[i]
       local is_name = type(key) == "string" and find(key, "^[%a_][%w_]*$")
       local before = is_name and key or "[" .. text_of(key) .. "]"
-      if not add(before .. " = ", rawget(value, key)) then break end
+      is_open = add(before .. " = ", rawget(value, key))
+      if not is_open then break end
     end
   end
   around[value], deep = nil, deep - 1
+  -- In a table with a list and with named fields only the names stand above the values.
+  is_cut, count, first = not is_open, #parts, #keys == 0 and 1 or "-"
   return "{" .. concat(parts, ", ") .. "}"
 end
 
@@ -121,17 +123,18 @@ local function add(lines, name, value)
   local kind = type(value)
   if kind == "function" and name_of(value) == name then return end
   local said, object = "", ""
+  count, first = "", ""
   local text = write(value)
   if kind == "table" then
     for _, module in next, loaded do
       if module == value then return end
     end
     object = format("%p", value)
-    local count = functions_in(value)
+    local functions = functions_in(value)
     if is_cut and rawlen(value) > 0 then said = rawlen(value) .. " items"
-    elseif count > 0 then said = count .. (count == 1 and " function" or " functions") end
+    elseif functions > 0 then said = functions .. (functions == 1 and " function" or " functions") end
   elseif kind == "string" and is_cut then said = #value .. " bytes" end
-  lines[#lines + 1] = concat({ name, text, said, object }, "\t")
+  lines[#lines + 1] = concat({ name, text, said, object, count, first }, "\t")
 end
 
 local known, new_globals = {}, {}

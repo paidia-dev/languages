@@ -8,7 +8,7 @@
  *   node languages/lua/behaviour.check.ts <package-dir>
  */
 import { startPackage } from "@paidia/core/conformance";
-import { stepText, traceOf } from "../trace.ts";
+import { cellsOf, stepText, traceOf } from "../trace.ts";
 
 const [dir] = process.argv.slice(2);
 if (!dir) throw new Error("usage: behaviour.check.ts <package-dir>");
@@ -209,6 +209,17 @@ total = stack[3].size
     "total = stack[3].size | lua: main.lua:26: attempt to index a nil value (field 'integer index')\nstack traceback:\n\tmain.lua:26: in main chunk\n",
   ].join("\n"),
   "error",
+);
+await expect(
+  "a step has, for the drawing, how many values a table holds and the number of the first, if they have any",
+  async () => {
+    const { status, steps } = await stepped(
+      'local list, point = {5, "a, b"}, {x = 1}\nlocal both, n = {5, x = 1}, 1\n',
+    );
+    const cells = steps.slice(-1).flatMap(cellsOf);
+    return { status, printed: cells.map((one) => `${one.name} ${one.count} ${one.first}`).join() };
+  },
+  "list 2 1,point 1 null,both 2 null,n undefined undefined",
 );
 await expect(
   "a program without an end has a thousand steps, and more",

@@ -7,7 +7,7 @@
  */
 import assert from "node:assert/strict";
 import { startPackage } from "@paidia/core/conformance";
-import { stepText, traceOf } from "../trace.ts";
+import { cellsOf, stepText, traceOf } from "../trace.ts";
 
 const [dir] = process.argv.slice(2);
 if (!dir) throw new Error("usage: steps.check.ts <package-dir>");
@@ -59,6 +59,7 @@ try:
     1 / 0
 except ZeroDivisionError:
     many = list(range(100))
+ages = {"Ada": {36}}
 many[squares]
 `;
 assert.equal((await ask("run", TEXT)).status, "error");
@@ -94,9 +95,20 @@ assert.deepEqual(said, [
   "1 / 0",
   "except ZeroDivisionError:",
   "many = list(range(100)) | many: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, …] (100 items), new",
+  "ages = {\"Ada\": {36}} | ages: {'Ada': {36}}, new",
 ]);
 assert.match(end, /^many\[squares\] \| Traceback [\s\S]*TypeError: list indices/);
 assert.equal(more, undefined);
+// For the drawing: how many values each holds, and `null` where they have no numbers. Of a long list that is what is
+// written: twenty and `…`.
+const holding = steps
+  .slice(-1)
+  .flatMap(cellsOf)
+  .filter(({ count }) => count !== undefined);
+assert.deepEqual(
+  holding.map(({ name, count, first = 0 }) => `${name} ${count} ${first}`),
+  ["point 2 null", "same 2 null", "squares 2 0", "both 2 0", "many 21 0", "ages 1 null"],
+);
 
 const endless = await ask("steps", "\nn = 0\nwhile True:\n    n += 1\n");
 const cut = traceOf(endless.items);

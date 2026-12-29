@@ -7323,11 +7323,16 @@ so: `same as point`. That is what the arrows are for, and it reads on a narrow p
 - **Left out** are modules, imported names, names such as `__name__`, and a function or a class under its own name: the
   text says what they are. A variable of the program is never left out. Six calls are shown, the innermost, with the
   number of the others.
-- **A value has at most 200 characters** and 20 parts, and says how much there is: `100 items`. An address says nothing
-  and is taken out. Of an object of the program's own class the attributes are shown, read without calling the program.
+- **Of a long value the beginning is shown,** some 200 characters or 20 parts, and how much there is: `100 items`. Its last
+  bracket or quote stands there in any case, so that it can be drawn. An address says nothing and is taken out. Of an object
+  of the program's own class the attributes are shown, read without calling the program.
 - **A session is not used.** Steps run after the reader's run, so a cell would run twice in its session. They show the cell as
   a program of its own.
 - **The input is what the reader typed for the run before** (`languages/last-run.ts`), and nobody is asked again.
+- **The steps are drawn as memory cells too** (L140). A list or a tuple is a row of numbered boxes: a sort is easier to
+  follow there, and of a list that grows only the new value is marked. A dictionary, a set or an object of the program's own
+  class is a row too, with the keys or the attributes, if it has any, in place of the numbers. The interpreter says how many
+  values it wrote and whether they have numbers. A value that writes itself, such as an array of NumPy, is one box.
 
 ### L142. Lua's steps (2026-12-29)
 
@@ -7343,6 +7348,8 @@ Lua's Steps look like Python's (L141). They come from Lua's own hook, `lua_setho
 - **A name whose block has just ended is still shown once:** `y` after `local y = x`, the last statement of a loop. Lua
   itself no longer has it then, but its value is still there.
 - **A `<const>` that Lua knows before the program runs** is no variable, and is not shown.
+- **The steps are drawn as memory cells too,** as in Python (L141). The boxes of a list have numbers from 1, as Lua counts. A
+  table with a field has none, only the names of its fields: numbers and names above one row would be hard to tell apart.
 
 ### L143. Ruby's steps (2026-12-29)
 
@@ -7362,6 +7369,8 @@ Ruby's Steps look like Python's (L141). They come from Ruby's own `TracePoint`.
 - **Two names of one text are not marked.** A text can be changed in Ruby, but most are only handed on, and the note would
   stand at each call.
 - **Trace points say nothing of the body of `def twice(n) = 2 * n`.** Prism does: the call is then the place.
+- **The steps are drawn as memory cells too,** as in Python (L141): an array with numbers, a hash, a set, a struct or an
+  object with its keys or its variables.
 
 ### L147. Clingo: answer sets as graphs (2026-12-29)
 

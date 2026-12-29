@@ -267,8 +267,8 @@ Lua itself, built to WebAssembly.
 
 - **Editor:** errors from Lua's own parser; hover and completion of the standard library; definitions of the
   text's functions, fields and variables.
-- **Outputs:** Output; Steps, the first thousand, each a statement with the variables of the program and of the
-  calls under way; Bytecode, the listing with each instruction linked to its line.
+- **Outputs:** Output; Diagram and Steps, the first thousand, each a statement with the variables of the program and of
+  the calls under way, as boxes and as text; Bytecode, the listing with each instruction linked to its line.
 - **Input:** `io.read`; arguments in `arg`.
 - **Libraries:** [Lua modules, published ones and your own](nix.md#lua).
 - **Limits:** no files, no other programs, no network and no libraries in C. Steps show no `<const>` whose value Lua
@@ -303,8 +303,8 @@ a notebook a value that has HTML of its own (`_repr_html_`) is shown as that.
 - **Editor:** ty, Astral's type checker: errors, with the import that a name needs as a quick fix; hover,
   completion, definitions, references, rename, signature help and inlay hints, with the types of the packages
   that a site adds. Ruff formats.
-- **Outputs:** Output, with matplotlib's figures as images; Steps, the first thousand, each a statement with the
-  variables of the program and of the calls under way; Bytecode, as `dis` prints it; Syntax tree, that of `ast`. In
+- **Outputs:** Output, with matplotlib's figures as images; Diagram and Steps, the first thousand, each a statement with
+  the variables of the program and of the calls under way, as boxes and as text; Bytecode, as `dis` prints it; Syntax tree, that of `ast`. In
   the last two each part leads to its place in the program, and neither runs it.
 - **Input:** `input()`, `sys.stdin`; arguments in `sys.argv`. A program can also wait for a line from the
   reader, with [JSPI](#browsers-and-phones).
@@ -348,8 +348,8 @@ CRuby itself, built to WebAssembly, with most of its standard library and minite
 - **Editor:** syntax errors and warnings from Ruby's own parser; hover with signatures, documentation and
   inferred types, and completion, from the tools that Ruby ships (TypeProf, RBS, irb); definitions of the
   program's own names.
-- **Outputs:** Output; Steps, the first thousand, each a statement with the variables of the program and of the calls
-  under way; Types, those that TypeProf infers; Bytecode; Syntax tree.
+- **Outputs:** Output; Diagram and Steps, the first thousand, each a statement with the variables of the program and of
+  the calls under way, as boxes and as text; Types, those that TypeProf infers; Bytecode; Syntax tree.
 - **Input:** `gets`; arguments in `ARGV`. A program can also wait for a line from the reader, with
   [JSPI](#browsers-and-phones).
 - **Tests:** Minitest: `def test_…` in a `Minitest::Test`, or `it` in a `describe`.

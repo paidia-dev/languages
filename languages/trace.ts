@@ -11,6 +11,7 @@ import {
   type Range,
   STATE_KIND,
   type State,
+  type StateCell,
   type StateGroup,
   TRACE_KIND,
 } from "@paidia/protocol";
@@ -172,6 +173,12 @@ export interface TraceData {
 /** The trace among the items of an output, for the checks. */
 export const traceOf = (items: readonly Item[]): TraceData =>
   (items.find(({ kind }) => kind === TRACE_KIND)?.data as TraceData | undefined) ?? { steps: [] };
+
+/** The cells of a step's state, for the checks. */
+export const cellsOf = ({ items }: TraceStep): StateCell[] =>
+  items
+    .flatMap(({ kind, data }) => (kind === STATE_KIND ? (data as State).groups : []))
+    .flatMap(({ cells }) => cells);
 
 /** A step in one line, for the checks. Of the state only what changed. */
 export const stepText = ({ title, items }: TraceStep): string =>

@@ -24,7 +24,8 @@ module Playground
     VARIABLE = Kernel.instance_method(:instance_variable_get)
     CLASS = Kernel.instance_method(:class)
 
-    attr_reader :said, :note
+    # `count`: how many values are written in it, if it holds others; `first`: `-` if they have no numbers.
+    attr_reader :said, :note, :count, :first
 
     # Whether an object is of a kind that the program defines, or has nothing else to say of itself.
     def self.plain?(value)
@@ -47,7 +48,7 @@ module Playground
     def initialize(value)
       @left = LENGTH
       @inside = []
-      @said = cut(of(value))
+      @said = of(value)
       count, word =
         case value
         when String then [value.size, "characters"]
@@ -58,15 +59,15 @@ module Playground
 
     private
 
-    def cut(text)
+    def cut(text, ending = "")
       return text if text.size <= LENGTH
       @is_cut = true
-      "#{text[0, LENGTH]}…"
+      "#{text[0, LENGTH]}…#{ending}"
     end
 
     def of(value)
       case value
-      when String then cut(value[0, LENGTH + 1].inspect)
+      when String then cut(value[0, LENGTH + 1].inspect, '"')
       when Array then within(value, "[", "]") { value.lazy.map { ["", _1] } }
       when Hash then within(value, "{", "}") { value.lazy.map { |key, one| [key_of(key), one] } }
       when Set then within(value, "Set[", "]") { value.each.lazy.map { ["", _1] } }
@@ -74,7 +75,7 @@ module Playground
       when Data then named(value, "data ", Data.instance_method(:to_h).bind_call(value))
       when Proc then value.lambda? ? "lambda" : "proc"
       when Module then value.name || clean(value.inspect)
-      when nil, true, false, Numeric, Symbol then value.inspect
+      when nil, true, false, Numeric, Symbol then cut(value.inspect)
       else
         return clean(value.inspect) unless Text.plain?(value)
         named(value, "", VARIABLES.bind_call(value).to_h { [_1, VARIABLE.bind_call(value, _1)] })
@@ -86,7 +87,7 @@ module Playground
     def name_of(value) = CLASS.bind_call(value).name || "Object"
 
     # Without addresses, on one line.
-    def clean(text) = text.gsub(/:?0x\h{8,}/, "").split.join(" ")
+    def clean(text) = cut(text.gsub(/:?0x\h{8,}/, "").split.join(" "))
 
     def key_of(key)
       return "#{of(key)} => " unless key.is_a?(Symbol)
@@ -99,16 +100,15 @@ module Playground
     end
 
     # The parts of a value, each a word before it and a value.
-    def within(value, first, last)
+    def within(value, before, after)
       if @left.negative? || @inside.size == DEPTH || @inside.any? { _1.equal?(value) }
-        @is_cut = true
-        return "#{first.rstrip}…#{last}"
+        return "#{before.rstrip}…#{after}"
       end
       @inside.push(value)
       texts = []
+      is_cut = false
       yield.each do |word, one|
-        if texts.size == ITEMS || @left.negative?
-          @is_cut = true
+        if (is_cut = texts.size == ITEMS || @left.negative?)
           texts << "…"
           break
         end
@@ -116,7 +116,11 @@ module Playground
         @left -= texts.last.size + 2
       end
       @inside.pop
-      "#{first}#{texts.join(", ")}#{last}"
+      # The whole ends last.
+      @is_cut = is_cut
+      @count = texts.size
+      @first = ("-" unless Array === value)
+      "#{before}#{texts.join(", ")}#{after}"
     end
   end
 
@@ -307,7 +311,7 @@ module Playground
     def add(lines, name, value)
       return if Module === value && value.name == name.to_s
       text = Text.new(value)
-      lines << [name, text.said, text.note, (value.__id__ if Text.shared?(value))].join("\t")
+      lines << [name, text.said, text.note, (value.__id__ if Text.shared?(value)), text.count, text.first].join("\t")
     end
   end
 end

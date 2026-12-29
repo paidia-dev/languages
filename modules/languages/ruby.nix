@@ -54,6 +54,7 @@ let
   diagnostics = "application/vnd.playground.diagnostics+json";
   code = "application/vnd.playground.code+json";
 
+  steps = import ./_steps.nix;
   tests = import ./_tests.nix;
 
   outputs = [
@@ -71,22 +72,13 @@ let
       ];
       timeoutMs = 20000;
     }
-    {
-      id = "steps";
-      title = "Steps";
-      triggers = [ "demand" ];
+    (steps.output {
       takes = [
         "stdin"
         "argv"
       ];
-      kinds = [
-        "text/x-ansi"
-        "text/plain"
-        "application/vnd.playground.state+json"
-        "application/vnd.playground.trace+json"
-      ];
       timeoutMs = 20000;
-    }
+    })
     (tests.output 20000)
     {
       id = "types";
@@ -271,6 +263,7 @@ let
           }
         ];
         inherit outputs;
+        inherit (steps) groups;
         examples = [
           (example "Strings, blocks and a hash" "hello")
           (example "Data and pattern matching" "shapes")
