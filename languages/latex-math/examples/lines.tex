@@ -1,0 +1,21 @@
+% Why 0.999… is 1, a step on each line
+\begin{aligned}
+  x &= 0.999\ldots \\
+  10x &= 9.999\ldots \\
+  10x - x &= 9 \\
+  x &= 1
+\end{aligned}
+
+% A matrix that turns the point (x, y) by the angle θ
+\begin{pmatrix}
+  \cos \theta & -\sin \theta \\
+  \sin \theta & \cos \theta
+\end{pmatrix}
+\begin{pmatrix} x \\ y \end{pmatrix}
+
+% Do this to a number again and again: does it always come to 1?
+% Nobody knows (Collatz)
+f(n) = \begin{cases}
+  n / 2  & \text{if } n \text{ is even} \\
+  3n + 1 & \text{if } n \text{ is odd}
+\end{cases}

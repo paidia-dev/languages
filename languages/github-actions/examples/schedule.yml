@@ -1,34 +1,31 @@
-name: Nightly checks
+# Every morning at six, write down how high the river stands. The file
+# gets a line a day, and its history costs nothing.
+name: River gauge
 on:
-  # In UTC, unless a timezone is named.
   schedule:
-    - cron: "30 5 * * 1-5"
-    - cron: "0 9 1 * *"
-      timezone: Europe/Berlin
+    - cron: "0 6 * * *"
+      timezone: Europe/Vienna
   # A button on GitHub, with a form for the inputs.
   workflow_dispatch:
     inputs:
-      level:
-        description: How much to check
+      town:
+        description: Where to measure
         type: choice
-        options: [quick, full]
-        default: quick
-  push:
-    branches: [main, "release/**"]
-    paths-ignore: ["docs/**"]
+        options: [Vienna, Budapest, Belgrade]
+        default: Vienna
 
 jobs:
-  quick:
+  measure:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TOWN: ${{ inputs.town || 'Vienna' }}
     steps:
       - uses: actions/checkout@v6
-      - run: ./check.sh --quick
-
-  full:
-    needs: quick
-    if: github.event_name == 'schedule' || inputs.level == 'full'
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v6
-      - run: ./check.sh --all
+      - run: ./measure.sh "$TOWN" >> levels.csv
+      - run: |
+          git config user.name "River gauge"
+          git config user.email "gauge@example.org"
+          git commit --all --message "The Danube at $TOWN"
+          git push

@@ -1,3 +1,4 @@
+; Did the concert pay? Three questions to a ledger, answered under Query.
 option "title" "A choir asks its ledger"
 option "operating_currency" "EUR"
 

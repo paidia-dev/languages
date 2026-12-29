@@ -1,0 +1,7 @@
+Language	Values	Message	Form	Variant
+Welsh	0	0 cŵn	zero	zero
+Welsh	1	1 ci	one	one
+Welsh	2	2 gi	two	two
+Welsh	3	3 chi	few	few
+Welsh	4, 5, 7, 8, …	4 ci	other	*
+Welsh	6	6 chi	many	many

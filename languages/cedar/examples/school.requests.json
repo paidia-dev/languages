@@ -1,0 +1,32 @@
+[
+  {
+    "principal": "Parent::\"ines\"",
+    "action": "Action::\"read\"",
+    "resource": "Report::\"mia\""
+  },
+  {
+    "principal": "Parent::\"ines\"",
+    "action": "Action::\"read\"",
+    "resource": "Report::\"leo\""
+  },
+  {
+    "principal": "Pupil::\"leo\"",
+    "action": "Action::\"read\"",
+    "resource": "Report::\"leo\""
+  },
+  {
+    "principal": "Pupil::\"mia\"",
+    "action": "Action::\"read\"",
+    "resource": "Report::\"leo\""
+  },
+  {
+    "principal": "Teacher::\"okoye\"",
+    "action": "Action::\"write\"",
+    "resource": "Report::\"mia\""
+  },
+  {
+    "principal": "Teacher::\"okoye\"",
+    "action": "Action::\"write\"",
+    "resource": "Report::\"leo\""
+  }
+]

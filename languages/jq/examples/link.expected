@@ -1,0 +1,8 @@
+{
+  "tells": [
+    "utm_source=newsletter",
+    "utm_campaign=spring",
+    "fbclid=IwAR0x9"
+  ],
+  "clean": "https://museum.example/tickets?day=2027-05-01&seats=2"
+}

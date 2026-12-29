@@ -1,0 +1,5 @@
+.input {$gender :string}
+.match $gender
+feminine  {{Querida {$name}: estás invitada a nuestra boda.}}
+masculine {{Querido {$name}: estás invitado a nuestra boda.}}
+*         {{Hola, {$name}: te invitamos a nuestra boda.}}

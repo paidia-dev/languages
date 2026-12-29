@@ -1,0 +1,10 @@
+2 tables with 1 reference.
+volcanoes
+  name text PK
+  country text
+  metres int
+eruptions
+  volcano text FK
+  year int
+  size int: From 0 to 8
+eruptions(volcano) to volcanoes(name): any number to one

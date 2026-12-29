@@ -1,6 +1,0 @@
-@prefix : <http://example.org/kitchen/> .
-
-:pancakes :needs :flour, :eggs, :milk ; :minutes 25 .
-:omelette :needs :eggs, :butter ; :minutes 10 .
-:flatbread :needs :flour, :water ; :minutes 30 .
-:custard :needs :milk, :eggs ; :minutes 45 .

@@ -121,11 +121,15 @@ let
         ];
         examples = map example [
           {
-            name = "An allowance with an exception";
-            file = "bicycle";
+            name = "What an airline owes for a late flight";
+            file = "flight";
           }
           {
-            name = "Exceptions to exceptions";
+            name = "Leap years: exceptions to exceptions";
+            file = "calendar";
+          }
+          {
+            name = "Who may borrow a book";
             file = "library";
           }
           {

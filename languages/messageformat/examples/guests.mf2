@@ -1,0 +1,7 @@
+.input {$guests :number}
+.local $others = {$guests :offset subtract=1}
+.match $guests $others
+0 *   {{Nobody has answered yet.}}
+1 *   {{{$name} is coming.}}
+* one {{{$name} and {$others} other person are coming.}}
+* *   {{{$name} and {$others} others are coming.}}

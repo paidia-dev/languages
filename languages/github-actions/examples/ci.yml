@@ -1,44 +1,31 @@
-name: CI
+# Two checks at the same time. Only when both are good, and only on
+# main, does the new version go out.
+name: Check and publish
 on:
   push:
     branches: [main]
   pull_request:
 
 jobs:
-  lint:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-      - run: npm ci
-      - run: npm run lint
-
-  test:
-    runs-on: ${{ matrix.os }}
+  code:
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-        node: [22, 24]
+        system: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.system }}
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
-        with:
-          node-version: ${{ matrix.node }}
-      - run: npm ci
-      - run: npm test
+      - run: make test
 
-  build:
-    needs: [lint, test]
+  manual:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - run: npm ci
-      - run: npm run build
+      - run: make spelling links
 
-  deploy:
-    needs: build
-    # Skipped for a pull request.
-    if: github.event_name == 'push'
+  publish:
+    needs: [code, manual]
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    environment: production
     steps:
-      - run: ./deploy.sh
+      - uses: actions/checkout@v6
+      - run: ./publish.sh --from "${{ github.ref_name }}"

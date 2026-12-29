@@ -190,6 +190,10 @@ let
         inherit outputs;
         examples = map example [
           {
+            name = "Three friends, one weekend: who owes whom";
+            file = "hut";
+          }
+          {
             name = "A month of money";
             file = "month";
           }

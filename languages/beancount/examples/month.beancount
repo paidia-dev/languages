@@ -1,8 +1,8 @@
-option "title" "Ada's first month"
+; Where does the money of a month go? Nothing comes from nowhere: what
+; one account gives, another takes. Put the cursor on an account to see
+; its entries under Journal.
+option "title" "A month of money"
 option "operating_currency" "EUR"
-
-; Money never appears from nowhere: what one account gives, another takes.
-; Put the cursor on an account to see its entries under Journal.
 
 2026-09-01 open Assets:Bank EUR
 2026-09-01 open Assets:Wallet EUR
@@ -50,5 +50,5 @@ option "operating_currency" "EUR"
   Assets:Bank               512.75 EUR
   Income:Bakery
 
-; What the bank says. If the ledger says otherwise, this line is an error.
+; What the bank says. If the ledger says otherwise, this is an error.
 2026-10-01 balance Assets:Bank 585.15 EUR

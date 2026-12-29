@@ -1,0 +1,68 @@
+# What does the airline owe you?
+
+You land three hours late, or later. In the European Union you may then
+ask for money: Regulation (EC) 261/2004 says how much. Press Run, and
+see under **Why** which part of it decided.
+
+```catala
+declaration scope Claim:
+  input kilometres content integer
+  input within_the_union content boolean
+  input hours_late content decimal
+  input extraordinary content boolean
+  output euros content integer    # article 7
+```
+
+## €600 for any flight
+
+Up to four hours late, the airline may halve it (article 7, paragraph 2).
+
+```catala
+scope Claim:
+  label any definition euros equals 600
+```
+
+## €400 up to 3,500 km, and within the Union
+
+```catala
+scope Claim:
+  label middle exception any definition euros
+  under condition within_the_union or kilometres <= 3500
+  consequence equals 400
+```
+
+## €250 up to 1,500 km
+
+```catala
+scope Claim:
+  label short exception middle definition euros
+  under condition kilometres <= 1500
+  consequence equals 250
+```
+
+## Nothing under three hours, or for a storm
+
+What the airline could not have prevented costs it nothing (article 5).
+
+```catala
+scope Claim:
+  exception short definition euros
+  under condition hours_late < 3.0 or extraordinary
+  consequence equals 0
+```
+
+## Madrid to Helsinki, three and a half hours late
+
+```catala
+#[test]
+declaration scope Helsinki:
+  output claim content Claim
+
+scope Helsinki:
+  definition claim equals output of Claim with {
+    -- kilometres: 2950
+    -- within_the_union: true
+    -- hours_late: 3.5
+    -- extraordinary: false
+  }
+```

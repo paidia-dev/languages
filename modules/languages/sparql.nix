@@ -152,33 +152,45 @@ let
         ];
         examples = [
           {
-            name = "Who learned from whom";
-            path = "examples/advisors.rq";
+            name = "The nearest relatives of English";
+            path = "examples/languages.rq";
+            files = [
+              {
+                path = "languages.ttl";
+                source = "examples/languages.ttl";
+              }
+            ];
             expected = {
-              run = "examples/advisors.expected";
-              data = "examples/advisors.data";
+              run = "examples/languages.expected";
+              data = "examples/languages.data";
             };
           }
           {
-            name = "Any number of steps";
-            path = "examples/lineage.rq";
-            expected.run = "examples/lineage.expected";
-          }
-          {
-            name = "A new graph";
-            path = "examples/construct.rq";
-            expected.run = "examples/construct.expected";
-          }
-          {
-            name = "Data of your own";
-            path = "examples/recipes.rq";
+            name = "Twice without a coast";
+            path = "examples/landlocked.rq";
             files = [
               {
-                path = "recipes.ttl";
-                source = "examples/recipes.ttl";
+                path = "landlocked.ttl";
+                source = "examples/landlocked.ttl";
               }
             ];
-            expected.run = "examples/recipes.expected";
+            expected.run = "examples/landlocked.expected";
+          }
+          {
+            name = "Where to change buses";
+            path = "examples/lines.rq";
+            files = [
+              {
+                path = "lines.ttl";
+                source = "examples/lines.ttl";
+              }
+            ];
+            expected.run = "examples/lines.expected";
+          }
+          {
+            name = "From teacher to pupil, however many steps";
+            path = "examples/generations.rq";
+            expected.run = "examples/generations.expected";
           }
           (tests.example "rq")
           {

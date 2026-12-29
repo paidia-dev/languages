@@ -1,3 +1,0 @@
-.local $total = {$price :currency currency=EUR}
-.local $delivery = {$days :unit unit=day unitDisplay=long}
-{{{$date :date length=long}: your order costs {$total}. Delivery takes {$delivery}.}}

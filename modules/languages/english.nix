@@ -177,7 +177,7 @@ let
         ];
         examples = map example [
           {
-            name = "A letter";
+            name = "A letter about a cold flat";
             file = "letter.txt";
           }
           {

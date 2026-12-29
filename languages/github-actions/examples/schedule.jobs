@@ -1,10 +1,6 @@
-on schedule -> quick
-quick -> full
-quick
+on schedule -> measure
+measure
 on ubuntu-latest
-2 steps
-full
-on ubuntu-latest
-2 steps
-For the event schedule on the branch main, GitHub starts both jobs.
+3 steps
+For the event schedule on the branch main, GitHub starts the job.
 Nothing runs here.

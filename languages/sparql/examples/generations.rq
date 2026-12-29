@@ -1,0 +1,15 @@
+# Who shaped logic? For each teacher all who learned from them, directly
+# or from their students, however many steps away.
+PREFIX ex: <http://example.org/>
+PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+
+SELECT ?teacher (COUNT(?student) AS ?students)
+  (GROUP_CONCAT(?name; separator=", ") AS ?who)
+WHERE {
+  # Each line is an arrow of the graph; `+` follows it once or more.
+  ?student ex:advisor+ ?person ;
+    foaf:name ?name .
+  ?person foaf:name ?teacher .
+}
+GROUP BY ?teacher
+ORDER BY DESC(?students)

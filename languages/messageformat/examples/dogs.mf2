@@ -1,0 +1,8 @@
+.input {$dogs :number}
+.match $dogs
+zero {{{$dogs} cŵn}}
+one  {{{$dogs} ci}}
+two  {{{$dogs} gi}}
+few  {{{$dogs} chi}}
+many {{{$dogs} chi}}
+*    {{{$dogs} ci}}

@@ -1,0 +1,11 @@
+date	payee	narration	account	position
+2026-08-07	Mountain Club	A hut for two nights	Expenses:Hut	168.00 EUR
+2026-08-07	Mountain Club	A hut for two nights	Liabilities:Ines	-168.00 EUR
+2026-08-07	Village Shop	Food for three	Expenses:Food	71.40 EUR
+2026-08-07	Village Shop	Food for three	Liabilities:Juan	-71.40 EUR
+2026-08-08	Cable Car	Up and down	Expenses:Cable-Car	54.60 EUR
+2026-08-08	Cable Car	Up and down	Liabilities:Ines	-54.60 EUR
+2026-08-09		Each takes a third of it all	Liabilities:Ines	98.00 EUR
+2026-08-09		Each takes a third of it all	Liabilities:Juan	98.00 EUR
+2026-08-09		Each takes a third of it all	Liabilities:Mia	98.00 EUR
+2026-08-09		Each takes a third of it all	Income:Shares	-294.00 EUR

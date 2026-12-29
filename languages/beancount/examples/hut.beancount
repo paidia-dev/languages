@@ -1,0 +1,25 @@
+; Three friends, one weekend: who still owes, and who gets money back?
+option "operating_currency" "EUR"
+plugin "beancount.plugins.auto_accounts"
+
+2026-08-07 * "Mountain Club" "A hut for two nights"
+  Expenses:Hut              168.00 EUR
+  Liabilities:Ines
+
+2026-08-07 * "Village Shop" "Food for three"
+  Expenses:Food              71.40 EUR
+  Liabilities:Juan
+
+2026-08-08 * "Cable Car" "Up and down"
+  Expenses:Cable-Car         54.60 EUR
+  Liabilities:Ines
+
+2026-08-09 * "Each takes a third of it all"
+  Liabilities:Ines       294.00 / 3 EUR
+  Liabilities:Juan       294.00 / 3 EUR
+  Liabilities:Mia        294.00 / 3 EUR
+  Income:Shares
+
+2026-08-09 query "what each still owes (less than nothing: gets back)" "
+  SELECT leaf(account) AS friend, sum(position) AS owes
+  WHERE account ~ 'Liabilities' GROUP BY friend ORDER BY owes DESC"

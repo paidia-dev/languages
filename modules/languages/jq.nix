@@ -128,35 +128,35 @@ let
         )
         [
           {
-            name = "Choose and reshape";
-            file = "reshape";
+            name = "Where a bike is free";
+            file = "bikes";
           }
           {
-            name = "Functions and a fold";
-            file = "functions";
+            name = "E-mail addresses, wherever they stand";
+            file = "addresses";
           }
           {
-            name = "Lines of text";
-            file = "strings";
+            name = "A link without its trackers";
+            file = "link";
           }
           {
-            name = "Input and arguments";
+            name = "The downloads of a release, from input";
             file = "input";
             stdin = "examples/input.stdin";
             argv = [
               "-r"
               "--argjson"
               "least"
-              "50"
+              "100"
             ];
           }
           {
-            name = "A type error, caught and not";
+            name = "Lengths of rivers, one of them a text";
             file = "type-error";
             status = "error";
           }
           {
-            name = "An undefined name";
+            name = "A function that jq has not";
             file = "undefined";
             status = "error";
           }

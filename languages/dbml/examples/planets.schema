@@ -1,8 +1,0 @@
-2 tables with 1 reference.
-planets
-  name text PK
-  radius_km int
-moons
-  name text PK
-  planet text FK
-moons(planet) to planets(name): any number to one

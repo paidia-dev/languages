@@ -1,0 +1,23 @@
+4 tables with 4 references.
+airports
+  code char(3) PK: As on a luggage tag: LIS, NRT
+  city text
+  timezone text
+aircraft
+  registration text PK
+  model text
+  seats int
+flights
+  id int PK
+  leaves_from char(3) FK
+  goes_to char(3) FK
+  departure timestamp
+  flown_by text FK
+tickets
+  flight int PK FK
+  seat text PK
+  passenger text
+flights(leaves_from) to airports(code): any number to one
+flights(goes_to) to airports(code): any number to one
+flights(flown_by) to aircraft(registration): any number to at most one
+tickets(flight) to flights(id): any number to one

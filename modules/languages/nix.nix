@@ -143,45 +143,45 @@ let
 
   examples = [
     {
-      name = "Values and functions";
-      file = "values";
-      shows = [ "parsed" ];
-    }
-    {
-      name = "nixpkgs' library";
-      file = "lib";
-    }
-    {
-      name = "The module system";
-      file = "modules";
-    }
-    {
-      name = "A derivation";
-      file = "derivation";
+      name = "What a new compiler builds again";
+      file = "rebuild";
       shows = [ "derivations" ];
     }
     {
-      name = "Arguments";
-      file = "input";
+      name = "Three machines from one description";
+      file = "machines";
+      shows = [ "parsed" ];
+    }
+    {
+      name = "Is 1.10 older than 1.9?";
+      file = "versions";
+    }
+    {
+      name = "A firewall that the services open";
+      file = "firewall";
+    }
+    {
+      name = "The file of a release, from arguments";
+      file = "release";
       argv = [
         "--argstr"
-        "name"
-        "Ada"
+        "version"
+        "2.4.0"
         "--arg"
-        "count"
-        "3"
+        "signed"
+        "true"
       ];
     }
     {
-      name = "Files beside the code";
-      file = "files";
+      name = "Crowded countries, from two files";
+      file = "density";
       files = [
-        "total.nix"
-        "prices.json"
+        "density-of.nix"
+        "countries.json"
       ];
     }
     {
-      name = "An error and its trace";
+      name = "A number where a text belongs";
       file = "error";
       status = "error";
     }

@@ -1,2 +1,2 @@
-2 rows changed
-error: near "users": syntax error
+6 rows changed
+error: misuse of aggregate: count()

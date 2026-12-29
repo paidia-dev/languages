@@ -1,0 +1,16 @@
+{
+  "after_the_update": {
+    "engine": "rebuilt",
+    "icons": "kept",
+    "installer": "rebuilt",
+    "manual": "kept",
+    "source": "kept",
+    "window": "rebuilt"
+  },
+  "engine": "/nix/store/1ldxal4kcfl3v8y0a2553ad3p3cqrjbq-engine",
+  "icons": "/nix/store/z648xhdrzmf7zx05i91bqi4amf9n7cdn-icons",
+  "installer": "/nix/store/k890cls5syskaz9x7gq08id5p4g1a1ji-installer",
+  "manual": "/nix/store/3q9qa79qvhsdhj9c16w1dng1s2nyrxwv-manual",
+  "source": "/nix/store/f10l6j3cwi340h8f9xjqwvzy1hqybnqr-source",
+  "window": "/nix/store/kfggcqmcfjn549znac9ss82c70l63qxg-window"
+}

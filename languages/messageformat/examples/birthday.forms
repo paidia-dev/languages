@@ -1,0 +1,6 @@
+Language	Values	Message	Form	Variant
+English	0	Welcome to the world!	other	0
+English	1, 21, 101	Happy 1st birthday!	one	one
+English	2, 22	Happy 2nd birthday!	two	two
+English	3	Happy 3rd birthday!	few	few
+English	4, 5, 6, 7, …	Happy 4th birthday!	other	*

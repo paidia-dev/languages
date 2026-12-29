@@ -1,5 +1,5 @@
 # Each line: a language, the values, and the text that comes of them.
-en count=0 => No files
-en count=1 => 1 file
-en count=2 => 2 files
-en count=1000 => 1,000 files
+en days=0 => The exhibition opens today.
+en days=1 => The exhibition opens tomorrow.
+en days=30 => The exhibition opens in 30 days.
+en days=1000 => The exhibition opens in 1,000 days.

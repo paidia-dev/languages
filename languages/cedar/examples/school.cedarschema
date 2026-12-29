@@ -1,0 +1,14 @@
+entity Class;
+entity Pupil in [Class] { age: Long };
+entity Parent { children: Set<Pupil> };
+entity Teacher { class: Class };
+entity Report { pupil: Pupil };
+
+action read appliesTo {
+  principal: [Pupil, Parent, Teacher],
+  resource: [Report],
+};
+action write appliesTo {
+  principal: [Teacher],
+  resource: [Report],
+};

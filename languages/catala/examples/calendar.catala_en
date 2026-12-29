@@ -1,0 +1,64 @@
+# How many days are in a year?
+
+The calendar of 1582, written as a law. Each article is an exception to
+the one before it, so the last one that fits decides.
+
+## Article 1. A year has 365 days
+
+```catala
+declaration scope Calendar:
+  input the_year content integer
+  output days content integer
+
+scope Calendar:
+  label common definition days equals 365
+```
+
+## Article 2. Every fourth year has 366
+
+```catala
+declaration divides content boolean
+  depends on part content integer, whole content integer
+  equals whole / part = Decimal.truncate of (whole / part)
+
+scope Calendar:
+  label fourth exception common definition days
+  under condition divides of 4, the_year
+  consequence equals 366
+```
+
+## Article 3. Every hundredth has 365
+
+```catala
+scope Calendar:
+  label hundredth exception fourth definition days
+  under condition divides of 100, the_year
+  consequence equals 365
+```
+
+## Article 4. Every four hundredth has 366
+
+```catala
+scope Calendar:
+  exception hundredth definition days
+  under condition divides of 400, the_year
+  consequence equals 366
+```
+
+## Two turns of a century
+
+```catala
+#[test]
+declaration scope Year1900:
+  output result content Calendar
+
+scope Year1900:
+  definition result equals output of Calendar with { -- the_year: 1900 }
+
+#[test]
+declaration scope Year2000:
+  output result content Calendar
+
+scope Year2000:
+  definition result equals output of Calendar with { -- the_year: 2000 }
+```

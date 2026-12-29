@@ -1,0 +1,7 @@
+Decision	Principal	Action	Resource	Decided by
+allow	Parent::"ines"	Action::"read"	Report::"mia"	“parents read it until 18”
+deny	Parent::"ines"	Action::"read"	Report::"leo"	no policy permits it
+allow	Pupil::"leo"	Action::"read"	Report::"leo"	“pupils read their own”
+deny	Pupil::"mia"	Action::"read"	Report::"leo"	no policy permits it
+allow	Teacher::"okoye"	Action::"write"	Report::"mia"	“teachers read and write in their class”
+deny	Teacher::"okoye"	Action::"write"	Report::"leo"	no policy permits it

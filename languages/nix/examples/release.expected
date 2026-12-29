@@ -1,0 +1,12 @@
+{
+  address = "https://example.org/releases/2.4.0/app-2.4.0.tar.gz";
+  signature = "app-2.4.0.tar.gz.asc";
+}
+{
+  "address": "https://example.org/releases/2.4.0/app-2.4.0.tar.gz",
+  "signature": "app-2.4.0.tar.gz.asc"
+}
+{
+  "derivations": {},
+  "version": 4
+}

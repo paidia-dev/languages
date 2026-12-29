@@ -1,0 +1,21 @@
+{
+  camera = {
+    backup = "never";
+    editor = "none";
+    hostname = "camera.home";
+    timezone = "Europe/Lisbon";
+  };
+  laptop = {
+    backup = "daily";
+    editor = "vim";
+    hostname = "laptop.home";
+    timezone = "Europe/Lisbon";
+    wifi = true;
+  };
+  server = {
+    backup = "hourly";
+    editor = "vim";
+    hostname = "server.home";
+    timezone = "Europe/Lisbon";
+  };
+}

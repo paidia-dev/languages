@@ -1,3 +1,4 @@
+; Buy, buy more, sell: what was gained, and what are the rest worth?
 option "title" "Shares, bought and sold"
 option "operating_currency" "EUR"
 
@@ -25,7 +26,7 @@ option "operating_currency" "EUR"
   Expenses:Fees          2.00 EUR
   Assets:Broker:Cash
 
-; The oldest shares go first (FIFO): 10 that cost 50 euros and 5 that cost 65.
+; The oldest go first (FIFO): 10 that cost 50 euros, and 5 that cost 65.
 2026-03-16 * "Sell 15 shares"
   Assets:Broker:Acme      -15 ACME {} @ 80.00 EUR
   Assets:Broker:Cash  1198.00 EUR

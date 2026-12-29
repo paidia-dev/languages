@@ -116,24 +116,24 @@ let
 
   examples = [
     {
-      name = "A library";
-      file = "library";
+      name = "An airline";
+      file = "flights";
     }
     {
-      name = "Many to many";
-      file = "courses";
+      name = "Languages and where they are spoken";
+      file = "languages";
     }
     {
-      name = "Shared columns and groups";
-      file = "shop";
+      name = "A hospital, with columns that tables share";
+      file = "hospital";
     }
     {
-      name = "Rows for the tables";
-      file = "planets";
+      name = "Volcanoes and their eruptions, with rows";
+      file = "volcanoes";
       also = "sql";
     }
     {
-      name = "Mistakes";
+      name = "Three mistakes";
       file = "mistakes";
       status = "error";
     }

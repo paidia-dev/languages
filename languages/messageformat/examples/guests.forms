@@ -1,0 +1,5 @@
+Language	Values	Message	Form	Variant
+English	0	Nobody has answered yet.	other, one	0 *
+English	1	Ana is coming.	one, other	1 *
+English	2	Ana and 1 other person are coming.	other, one	* one
+English	3, 4, 5, 6, …	Ana and 2 others are coming.	other, other	* *

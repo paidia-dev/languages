@@ -311,7 +311,7 @@ for (const example of examples) {
   const path = join(page, "main.nix");
   writeFileSync(path, text);
   const search = { NIX_PATH: `nixpkgs=${nixpkgs}` };
-  const given = file === "input.nix" ? ["--argstr", "name", "Ada", "--arg", "count", "3"] : [];
+  const given = example.argv ?? [];
   const uri = open(text, undefined, { files });
   const nix = (argv: string[]) => {
     const { status, out, err } = theirs(
@@ -349,7 +349,7 @@ for (const example of examples) {
 }
 {
   // The derivations of an example, as `nix derivation show` has them from a store.
-  const text = readFileSync(join(dir, "examples/derivation.nix"), "utf8");
+  const text = readFileSync(join(dir, "examples/rebuild.nix"), "utf8");
   const path = join(home, "page/main.nix");
   writeFileSync(path, text);
   const store = ["--store", join(home, "store")];
@@ -360,7 +360,7 @@ for (const example of examples) {
   ]);
   if (show.status !== 0) console.log(made.err, show.err);
   const got = await produce(open(text), "derivations");
-  same("examples", "derivation.nix, derivations", JSON.parse(got.code), JSON.parse(show.out));
+  same("examples", "rebuild.nix, derivations", JSON.parse(got.code), JSON.parse(show.out));
 }
 
 function lines(text: string): string[] {

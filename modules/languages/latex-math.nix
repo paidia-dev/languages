@@ -217,9 +217,9 @@ let
           }
         ];
         examples = [
-          (example "quadratic" "The quadratic formula")
-          (example "sums" "A sum, an integral, a limit")
-          (example "tables" "A matrix, cases and aligned equations")
+          (example "famous" "Five famous formulas")
+          (example "school" "Formulas from school")
+          (example "lines" "Why 0.999… is 1, a rotation, a riddle")
           (example "commands" "Commands of your own")
           (example "mistakes" "Mistakes" // { status = "error"; })
           {

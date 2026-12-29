@@ -1,30 +1,18 @@
 let
   lib = import <nixpkgs/lib>;
-  inherit (import ./main.nix) total;
+  inherit (import ./main.nix) next;
 in
 lib.runTests {
-  testAddsTheNumbers = {
-    expr = total [
-      1
-      2
-      3
-    ];
-    expected = 6;
+  testAfterFourComesFive = {
+    expr = next "1.4";
+    expected = "1.5";
   };
-  testOrderDoesNotMatter = {
-    expr = total [
-      3
-      1
-      2
-    ];
-    expected = total [
-      1
-      2
-      3
-    ];
+  testAfterNineComesTen = {
+    expr = next "1.9";
+    expected = "1.10";
   };
-  testNothingIsZero = {
-    expr = total [ ];
-    expected = 0;
+  testARepairDoesNotCount = {
+    expr = next "2.3.7";
+    expected = "2.4";
   };
 }

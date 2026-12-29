@@ -1,0 +1,16 @@
+{
+  after_the_update = {
+    engine = "rebuilt";
+    icons = "kept";
+    installer = "rebuilt";
+    manual = "kept";
+    source = "kept";
+    window = "rebuilt";
+  };
+  engine = «derivation /nix/store/94i45czpphm7cnfl5frmqzjdjz8c6591-engine.drv»;
+  icons = «derivation /nix/store/f55gzdzgz5rcaf09srlp50kl3xr51h0y-icons.drv»;
+  installer = «derivation /nix/store/50ndgp61qdy3icy0l68384vkgx9bqj4m-installer.drv»;
+  manual = «derivation /nix/store/9695w0r13fyaxphz4124gqvjq97g5z7j-manual.drv»;
+  source = «derivation /nix/store/f4183rpbkd4njrfs38lpc7n385dhddd3-source.drv»;
+  window = «derivation /nix/store/slrd48wx6jv5vx5qgq8s2mayyjqf75yr-window.drv»;
+}

@@ -1,0 +1,15 @@
+3 tables with 2 references.
+languages
+  code char(3) PK: ISO 639-3: swh for Swahili
+  name text
+  family text
+countries
+  code char(2) PK: ISO 3166: KE for Kenya
+  name text
+spoken_in
+  language char(3) PK FK
+  country char(2) PK FK
+  status status
+  speakers int
+spoken_in(language) to languages(code): any number to one
+spoken_in(country) to countries(code): any number to one

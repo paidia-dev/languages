@@ -1,0 +1,18 @@
+:Line_5 -> :Line_6 :Airport
+:Line_3 -> :Line_5 :Hospital
+:Line_2 -> :Line_5 :Station
+:Line_2 -> :Line_3 :Market
+:Line_1 -> :Line_3 :Market
+:Line_1 -> :Line_2 :Market
+:Line_1 -> :Line_4 :Harbour
+@prefix : <http://example.org/bus/> .
+
+:Line_5 :Airport :Line_6 .
+
+:Line_3 :Hospital :Line_5 .
+
+:Line_2 :Station :Line_5 ;
+  :Market :Line_3 .
+
+:Line_1 :Market :Line_3, :Line_2 ;
+  :Harbour :Line_4 .

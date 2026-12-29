@@ -1,9 +1,0 @@
-ex:veblen -> ex:scott ex:grandstudent
-ex:veblen -> ex:turing ex:grandstudent
-ex:veblen -> ex:kleene ex:grandstudent
-ex:moore -> ex:church ex:grandstudent
-@prefix ex: <http://example.org/> .
-
-ex:veblen ex:grandstudent ex:scott, ex:turing, ex:kleene .
-
-ex:moore ex:grandstudent ex:church .

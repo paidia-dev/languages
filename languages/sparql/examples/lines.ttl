@@ -1,0 +1,10 @@
+# The stops of a town, and the lines that call at each.
+@prefix : <http://example.org/bus/> .
+
+:Harbour :served_by :Line_1, :Line_4 .
+:Market :served_by :Line_1, :Line_2, :Line_3 .
+:Station :served_by :Line_2, :Line_5 .
+:Hospital :served_by :Line_3, :Line_5 .
+:School :served_by :Line_2 .
+:Beach :served_by :Line_4 .
+:Airport :served_by :Line_5, :Line_6 .

@@ -1,0 +1,6 @@
+Year1900
+  result
+    days = 365
+Year2000
+  result
+    days = 366

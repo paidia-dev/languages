@@ -4,6 +4,6 @@ allow	User::"alice"	Action::"edit"	Photo::"beach.jpg"		“owners do everything�
 deny	User::"alice"	Action::"delete"	Photo::"beach.jpg"		“deleting needs a second factor”
 allow	User::"alice"	Action::"delete"	Photo::"beach.jpg"	{mfa: true}	“owners do everything”
 allow	User::"bob"	Action::"view"	Photo::"beach.jpg"		“friends look at photos”
-allow	User::"bob"	Action::"view"	Photo::"diary.jpg"		“friends look at photos”
+deny	User::"bob"	Action::"view"	Photo::"diary.jpg"		“private is private”
 deny	User::"bob"	Action::"edit"	Photo::"beach.jpg"		no policy permits it
 deny	User::"carol"	Action::"view"	Photo::"beach.jpg"		no policy permits it

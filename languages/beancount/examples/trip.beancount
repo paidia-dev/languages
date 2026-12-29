@@ -1,3 +1,4 @@
+; Francs and euros: what did the weekend cost? The answer is under Query.
 option "title" "A weekend in Zurich"
 option "operating_currency" "EUR"
 
@@ -36,7 +37,8 @@ option "operating_currency" "EUR"
 2026-05-15 price CHF 1.05 EUR
 
 2026-05-31 query "the trip in euros" "
-  SELECT account, round(sum(number(convert(position, 'EUR', 2026-05-15))), 2) AS euros
+  SELECT account,
+    round(sum(number(convert(position, 'EUR', 2026-05-15))), 2) AS euros
   WHERE account ~ '^Expenses' AND 'zurich' IN tags
   GROUP BY account
   ORDER BY account"

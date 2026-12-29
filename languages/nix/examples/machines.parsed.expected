@@ -1,0 +1,1 @@
+(let common = { backup = "daily"; editor = "vim"; timezone = "Europe/Lisbon"; }; complete = (name: (own: (common // (own // { hostname = (name + ".home"); })))); machines = { camera = { backup = "never"; editor = "none"; }; laptop = { wifi = true; }; server = { backup = "hourly"; }; }; in ((builtins).mapAttrs complete machines))

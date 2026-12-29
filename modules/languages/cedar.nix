@@ -117,7 +117,7 @@ let
         ];
         examples = [
           {
-            name = "Who may do what with a photo";
+            name = "Photos for friends, and a private diary";
             path = "examples/photos.cedar";
             expected = {
               decisions = "examples/photos.decisions";
@@ -126,12 +126,26 @@ let
             };
           }
           {
-            name = "Forbidding wins";
-            path = "examples/private.cedar";
-            expected.decisions = "examples/private.decisions";
+            name = "Who reads a school report";
+            path = "examples/school.cedar";
+            files = [
+              {
+                path = "schema.cedarschema";
+                source = "examples/school.cedarschema";
+              }
+              {
+                path = "entities.json";
+                source = "examples/school.entities.json";
+              }
+              {
+                path = "requests.json";
+                source = "examples/school.requests.json";
+              }
+            ];
+            expected.decisions = "examples/school.decisions";
           }
           {
-            name = "A clinic, with a schema of its own";
+            name = "Records of a clinic";
             path = "examples/clinic.cedar";
             files = [
               {
@@ -156,7 +170,7 @@ let
             expected.check = "examples/tests.check.expected";
           }
           {
-            name = "What the schema finds";
+            name = "Misspelled, and nobody may look";
             path = "examples/error.cedar";
             expected = {
               decisions = "examples/error.decisions";

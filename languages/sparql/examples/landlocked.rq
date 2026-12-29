@@ -1,0 +1,10 @@
+# From which countries must you cross two others to reach the sea?
+# There are only two. (The Caspian Sea counts as a lake.)
+PREFIX : <http://example.org/country/>
+
+SELECT ?country (COUNT(?neighbour) AS ?neighbours) WHERE {
+  ?country :borders ?neighbour .
+  # At most one border, and then a coast: from these two, none is found.
+  FILTER NOT EXISTS { ?country :borders?/:coast ?sea }
+}
+GROUP BY ?country

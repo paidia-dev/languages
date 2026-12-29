@@ -1,1 +1,1 @@
-{ example = 6; total = «partially applied primop foldl'»; }
+{ example = "1.10"; next = «lambda next @ /page/main.nix:5:5»; }

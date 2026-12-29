@@ -1,0 +1,27 @@
+// Tables with their rows, which are in the SQL too. The size of an
+// eruption is its VEI: one more is about ten times the ash.
+Table volcanoes {
+  name text [pk]
+  country text [not null]
+  metres int [not null]
+}
+
+Table eruptions {
+  volcano text [not null, ref: ?> volcanoes.name]
+  year int [not null]
+  size int [not null, note: 'From 0 to 8']
+}
+
+Records volcanoes(name, country, metres) {
+  'Vesuvius', 'Italy', 1281
+  'Tambora', 'Indonesia', 2850
+  'Krakatoa', 'Indonesia', 813
+  'Pinatubo', 'Philippines', 1486
+}
+
+Records eruptions(volcano, year, size) {
+  'Vesuvius', 79, 5
+  'Tambora', 1815, 7
+  'Krakatoa', 1883, 6
+  'Pinatubo', 1991, 6
+}

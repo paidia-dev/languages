@@ -1,7 +1,20 @@
-{
-  "orders": [
-    { "customer": "Ada", "total": 120 },
-    { "customer": "Emmy", "total": 35 },
-    { "customer": "Grace", "total": 80 }
-  ]
-}
+[
+  {
+    "tag_name": "v2.1.0",
+    "published_at": "2026-11-18T09:12:44Z",
+    "assets": [
+      { "name": "app-2.1.0-linux.tar.gz", "download_count": 1843 },
+      { "name": "app-2.1.0-macos.zip", "download_count": 1207 },
+      { "name": "app-2.1.0-windows.zip", "download_count": 2954 },
+      { "name": "app-2.1.0-windows-arm.zip", "download_count": 61 }
+    ]
+  },
+  {
+    "tag_name": "v2.0.3",
+    "published_at": "2026-08-02T16:40:10Z",
+    "assets": [
+      { "name": "app-2.0.3-linux.tar.gz", "download_count": 412 },
+      { "name": "app-2.0.3-windows.zip", "download_count": 688 }
+    ]
+  }
+]

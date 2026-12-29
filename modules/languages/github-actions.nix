@@ -202,11 +202,11 @@ let
         ];
         inherit outputs;
         examples = [
-          (example "Test, build and deploy" "ci" { })
-          (example "When it runs" "schedule" { })
-          (example "Expressions" "expressions" { })
+          (example "Two checks, then publish" "ci" { })
+          (example "The level of a river, every morning" "schedule" { })
+          (example "What an expression is worth" "expressions" { })
           (example "A release, with another workflow" "release" { })
-          (example "Mistakes" "mistakes" { status = "error"; })
+          (example "Mistakes that GitHub refuses" "mistakes" { status = "error"; })
         ];
         license = "(MIT OR Apache-2.0) AND MIT AND ISC";
       };

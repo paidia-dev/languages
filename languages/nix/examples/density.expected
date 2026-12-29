@@ -1,0 +1,18 @@
+{
+  Bangladesh = "1162 people on a km²";
+  Bolivia = "11 people on a km²";
+  Iceland = "4 people on a km²";
+  Mongolia = "2 people on a km²";
+  Netherlands = "432 people on a km²";
+}
+{
+  "Bangladesh": "1162 people on a km²",
+  "Bolivia": "11 people on a km²",
+  "Iceland": "4 people on a km²",
+  "Mongolia": "2 people on a km²",
+  "Netherlands": "432 people on a km²"
+}
+{
+  "derivations": {},
+  "version": 4
+}

@@ -1,0 +1,11 @@
+# Where do I change buses? From a list of stops, a map of the lines:
+# an arrow joins two of them, and its name is a stop where they meet.
+PREFIX : <http://example.org/bus/>
+
+CONSTRUCT {
+  ?line ?stop ?other .
+}
+WHERE {
+  ?stop :served_by ?line, ?other .
+  FILTER(STR(?line) < STR(?other))
+}

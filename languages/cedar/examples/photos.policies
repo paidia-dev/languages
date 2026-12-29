@@ -1,5 +1,6 @@
 Policy	Effect	Principals	Actions	Resources
 “owners do everything”	permit	User	Action::"delete", Action::"edit", Action::"view"	Photo
 “friends look at photos”	permit	User	Action::"view"	Photo
+“private is private”	forbid	User	Action::"delete", Action::"edit", Action::"view"	Photo
 “deleting needs a second factor”	forbid	User	Action::"delete"	Photo
 The policies agree with the schema.

@@ -1,21 +1,23 @@
-name: Expressions
+# What is each `${{ … }}` worth? The tab Expressions works them out for
+# a push to main. Change `main` in line 9, and the address changes.
+name: Publish the manual
 on: push
 
 env:
-  APP: shop
+  LANGUAGES: '["English", "Kiswahili", "Cymraeg"]'
   # `a && b || c` picks b or c.
-  TARGET: ${{ github.ref == 'refs/heads/main' && 'production' || 'preview' }}
+  PLACE: ${{ github.ref == 'refs/heads/main' && 'www' || 'preview' }}
 
 jobs:
-  deploy:
+  publish:
     runs-on: ubuntu-latest
     steps:
-      - run: echo "Deploying ${{ env.APP }} from ${{ github.ref_name }}"
-      - run: ./deploy.sh
+      - run: echo "The manual of ${{ github.ref_name }}"
+      - run: ./publish.sh
         env:
-          URL: ${{ format('https://{0}.example.com/{1}', env.TARGET, env.APP) }}
-          REGIONS: ${{ join(fromJSON('["eu", "us"]'), ' and ') }}
-          TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+          ADDRESS: ${{ format('https://{0}.example.org/', env.PLACE) }}
+          CHOICE: ${{ join(fromJSON(env.LANGUAGES), ' · ') }}
+          TOKEN: ${{ secrets.PUBLISH_TOKEN }}
       - if: startsWith(github.ref, 'refs/tags/')
         run: ./announce.sh
       - if: failure()

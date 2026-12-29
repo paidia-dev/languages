@@ -1,6 +1,0 @@
-{
-  greeting = «derivation /nix/store/lb17h66jzji87slmpsavx53ji94pqn3n-greeting.drv»;
-  hello = «derivation /nix/store/8lld15ax2209ippr8cqs15jv510cviyk-hello.drv»;
-  letter = «derivation /nix/store/7qycy3fmwf5nl0f7hbipi5m747kz20kg-letter.drv»;
-  name = «derivation /nix/store/a0jhscgxhhrhs9cdihpr0vb65r0lmg23-name.drv»;
-}

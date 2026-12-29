@@ -1,0 +1,39 @@
+[
+  { "uid": { "type": "Class", "id": "9b" }, "attrs": {}, "parents": [] },
+  { "uid": { "type": "Class", "id": "12a" }, "attrs": {}, "parents": [] },
+  {
+    "uid": { "type": "Pupil", "id": "mia" },
+    "attrs": { "age": 15 },
+    "parents": [{ "type": "Class", "id": "9b" }]
+  },
+  {
+    "uid": { "type": "Pupil", "id": "leo" },
+    "attrs": { "age": 18 },
+    "parents": [{ "type": "Class", "id": "12a" }]
+  },
+  {
+    "uid": { "type": "Parent", "id": "ines" },
+    "attrs": {
+      "children": [
+        { "__entity": { "type": "Pupil", "id": "mia" } },
+        { "__entity": { "type": "Pupil", "id": "leo" } }
+      ]
+    },
+    "parents": []
+  },
+  {
+    "uid": { "type": "Teacher", "id": "okoye" },
+    "attrs": { "class": { "__entity": { "type": "Class", "id": "9b" } } },
+    "parents": []
+  },
+  {
+    "uid": { "type": "Report", "id": "mia" },
+    "attrs": { "pupil": { "__entity": { "type": "Pupil", "id": "mia" } } },
+    "parents": []
+  },
+  {
+    "uid": { "type": "Report", "id": "leo" },
+    "attrs": { "pupil": { "__entity": { "type": "Pupil", "id": "leo" } } },
+    "parents": []
+  }
+]

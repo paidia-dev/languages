@@ -1,0 +1,29 @@
+// A language is spoken in many countries, and a country speaks many: a
+// table between them holds the pairs, with what is true of each pair.
+Table languages {
+  code char(3) [pk, note: 'ISO 639-3: swh for Swahili']
+  name text [not null]
+  family text
+}
+
+Table countries {
+  code char(2) [pk, note: 'ISO 3166: KE for Kenya']
+  name text [not null]
+}
+
+Table spoken_in {
+  language char(3) [ref: ?> languages.code]
+  country char(2) [ref: ?> countries.code]
+  status status [not null]
+  speakers int
+
+  indexes {
+    (language, country) [pk]
+  }
+}
+
+Enum status {
+  official
+  minority
+  immigrant
+}

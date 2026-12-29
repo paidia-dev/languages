@@ -1,0 +1,16 @@
+Year1900
+  result
+    the_year = 1,900
+    days = 365 · Article 3. Every hundredth has 365
+      Article 4. Every four hundredth has 366: does not apply
+        divides = false
+          truncate = 4.0
+      Article 3. Every hundredth has 365: applies
+        divides = true
+          truncate = 19.0
+Year2000
+  result
+    the_year = 2,000
+    days = 366 · Article 4. Every four hundredth has 366
+      divides = true
+        truncate = 5.0

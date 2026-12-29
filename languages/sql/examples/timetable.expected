@@ -1,0 +1,5 @@
+QUERY PLAN
+  SCAN departures
+  USE TEMP B-TREE FOR ORDER BY
+QUERY PLAN
+  SEARCH departures USING INDEX by_stop (stop=? AND leaves>?)

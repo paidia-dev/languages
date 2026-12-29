@@ -1,0 +1,7 @@
+.input {$age :number select=ordinal}
+.match $age
+0   {{Welcome to the world!}}
+one {{Happy {$age}st birthday!}}
+two {{Happy {$age}nd birthday!}}
+few {{Happy {$age}rd birthday!}}
+*   {{Happy {$age}th birthday!}}

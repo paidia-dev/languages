@@ -1,5 +1,5 @@
 For a push to the branch main, if every step before succeeds:
 Value	Expression	Depends on
-known in the run	matrix.os	matrix.os
-known in the run	matrix.node	matrix.node
-true	github.event_name == 'push'	
+known in the run	matrix.system	matrix.system
+true	github.ref == 'refs/heads/main'	
+main	github.ref_name	

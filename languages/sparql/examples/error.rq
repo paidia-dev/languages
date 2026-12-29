@@ -1,4 +1,4 @@
-# One prefix is missing. The editor can declare it: it knows those of the data.
+# One prefix is missing. The data has it, so the editor can declare it.
 PREFIX ex: <http://example.org/>
 
 SELECT ?name ?university WHERE {

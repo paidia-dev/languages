@@ -1,0 +1,27 @@
+4 tables with 4 references.
+staff
+  id int PK
+  name text
+  role text: Doctor, nurse or pharmacist
+patients
+  id int PK
+  name text
+  born date
+  allergies text
+visits
+  id int PK
+  patient int FK
+  complaint text
+  written_by int FK
+  written_at timestamp
+prescriptions
+  visit int FK
+  medicine text
+  milligrams int
+  times_a_day int
+  written_by int FK
+  written_at timestamp
+visits(patient) to patients(id): any number to one
+prescriptions(visit) to visits(id): any number to one
+visits(written_by) to staff(id): any number to one
+prescriptions(written_by) to staff(id): any number to one

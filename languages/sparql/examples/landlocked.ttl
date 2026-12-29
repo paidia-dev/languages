@@ -1,0 +1,39 @@
+# Some countries without a coast, with all of their neighbours, and a sea
+# of each neighbour that has one.
+@prefix : <http://example.org/country/> .
+
+:Afghanistan :borders :China, :Iran, :Pakistan, :Tajikistan,
+  :Turkmenistan, :Uzbekistan .
+:Austria :borders :Czechia, :Germany, :Hungary, :Italy, :Liechtenstein,
+  :Slovakia, :Slovenia, :Switzerland .
+:Bolivia :borders :Argentina, :Brazil, :Chile, :Paraguay, :Peru .
+:Kazakhstan :borders :China, :Kyrgyzstan, :Russia, :Turkmenistan,
+  :Uzbekistan .
+:Kyrgyzstan :borders :China, :Kazakhstan, :Tajikistan, :Uzbekistan .
+:Laos :borders :Cambodia, :China, :Myanmar, :Thailand, :Vietnam .
+:Liechtenstein :borders :Austria, :Switzerland .
+:Mongolia :borders :China, :Russia .
+:Nepal :borders :China, :India .
+:Switzerland :borders :Austria, :France, :Germany, :Italy, :Liechtenstein .
+:Tajikistan :borders :Afghanistan, :China, :Kyrgyzstan, :Uzbekistan .
+:Turkmenistan :borders :Afghanistan, :Iran, :Kazakhstan, :Uzbekistan .
+:Uzbekistan :borders :Afghanistan, :Kazakhstan, :Kyrgyzstan, :Tajikistan,
+  :Turkmenistan .
+
+:Argentina :coast :Atlantic .
+:Brazil :coast :Atlantic .
+:Cambodia :coast :Gulf_of_Thailand .
+:Chile :coast :Pacific .
+:China :coast :Yellow_Sea .
+:France :coast :Mediterranean .
+:Germany :coast :Baltic_Sea .
+:India :coast :Bay_of_Bengal .
+:Iran :coast :Gulf_of_Oman .
+:Italy :coast :Mediterranean .
+:Myanmar :coast :Bay_of_Bengal .
+:Pakistan :coast :Arabian_Sea .
+:Peru :coast :Pacific .
+:Russia :coast :Baltic_Sea .
+:Slovenia :coast :Mediterranean .
+:Thailand :coast :Gulf_of_Thailand .
+:Vietnam :coast :Gulf_of_Thailand .

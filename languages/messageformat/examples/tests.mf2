@@ -1,5 +1,5 @@
-.input {$count :number}
-.match $count
-0   {{No files}}
-one {{{$count} file}}
-*   {{{$count} files}}
+.input {$days :number}
+.match $days
+0 {{The exhibition opens today.}}
+1 {{The exhibition opens tomorrow.}}
+* {{The exhibition opens in {$days} days.}}

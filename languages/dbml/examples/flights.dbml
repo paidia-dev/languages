@@ -1,0 +1,28 @@
+// An airline. A flight names two airports, the one that it leaves and
+// the one that it reaches, and no seat on it is sold twice.
+Table airports {
+  code char(3) [pk, note: 'As on a luggage tag: LIS, NRT']
+  city text [not null]
+  timezone text [not null]
+}
+
+Table aircraft {
+  registration text [pk]
+  model text [not null]
+  seats int [not null]
+}
+
+Table flights {
+  id int [pk]
+  leaves_from char(3) [not null, ref: ?> airports.code]
+  goes_to char(3) [not null, ref: ?> airports.code]
+  departure timestamp [not null]
+  flown_by text [ref: ?>? aircraft.registration]
+}
+
+Table tickets {
+  flight int [not null, ref: ?> flights.id]
+  seat text [not null]
+  passenger text [not null]
+  indexes { (flight, seat) [pk] }
+}

@@ -1,0 +1,5 @@
+{
+  "teacher → contact → mail": "ines@example.org",
+  "students → 1 → note": "yuki@example.net",
+  "rooms → 2b → key": "porter@example.org"
+}

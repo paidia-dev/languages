@@ -1,0 +1,18 @@
+# Which languages are relatives of English, and what is the smallest
+# family that they share? `:in+` goes up any number of steps.
+PREFIX : <http://example.org/language/>
+
+SELECT ?language ?hello ?shared WHERE {
+  ?language :hello ?hello .
+  FILTER(?language != :English)
+  OPTIONAL {
+    :English :in+ ?shared .
+    ?language :in+ ?shared .
+    # No smaller family inside this one holds both.
+    FILTER NOT EXISTS {
+      :English :in+ ?smaller . ?language :in+ ?smaller .
+      ?smaller :in+ ?shared .
+    }
+  }
+}
+ORDER BY ?language

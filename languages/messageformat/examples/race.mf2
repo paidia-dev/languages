@@ -1,0 +1,3 @@
+.local $length = {$km :unit unit=kilometer}
+.local $fee = {$price :currency currency=EUR}
+{{{$day :date length=long} · {$length} · {$fee}}}

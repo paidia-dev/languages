@@ -98,27 +98,27 @@ let
 
   examples = [
     {
-      name = "A join";
-      file = "join";
+      name = "The river that passes the most capitals";
+      file = "capitals";
     }
     {
-      name = "An aggregate";
-      file = "aggregate";
+      name = "The strongest earthquakes";
+      file = "quakes";
     }
     {
-      name = "A recursive query and a window";
-      file = "recursive";
+      name = "From Leonardo to Einstein in nine lives";
+      file = "lives";
     }
     {
-      name = "Full-text search";
-      file = "fts";
+      name = "Search the cards of a museum";
+      file = "museum";
     }
     {
-      name = "How SQLite finds the rows";
-      file = "plan";
+      name = "How SQLite finds the next bus";
+      file = "timetable";
     }
     {
-      name = "A syntax error";
+      name = "Counting in the wrong place";
       file = "error";
       status = "error";
     }

@@ -1,7 +1,0 @@
-Language	Values	Message	Form	Variant
-English	pronoun = she, photos = 0	Ada added 0 photos to her album.	she, other	she *
-English	pronoun = she, photos = 1	Ada added a photo to her album.	she, one	she one
-English	pronoun = he, photos = 0	Ada added 0 photos to his album.	he, other	he *
-English	pronoun = he, photos = 1	Ada added a photo to his album.	he, one	he one
-English	pronoun = …, photos = 0	Ada added 0 photos to their album.	…, other	* *
-English	pronoun = …, photos = 1	Ada added a photo to their album.	…, one	* one

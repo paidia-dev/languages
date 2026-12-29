@@ -1,0 +1,189 @@
+installer -> manual
+installer -> window
+engine -> source
+manual -> source
+window -> engine
+window -> icons
+{
+  "derivations": {
+    "50ndgp61qdy3icy0l68384vkgx9bqj4m-installer.drv": {
+      "args": [],
+      "builder": "/bin/sh",
+      "env": {
+        "builder": "/bin/sh",
+        "from": "/nix/store/kfggcqmcfjn549znac9ss82c70l63qxg-window and /nix/store/3q9qa79qvhsdhj9c16w1dng1s2nyrxwv-manual",
+        "name": "installer",
+        "out": "/nix/store/k890cls5syskaz9x7gq08id5p4g1a1ji-installer",
+        "system": "x86_64-linux"
+      },
+      "inputs": {
+        "drvs": {
+          "9695w0r13fyaxphz4124gqvjq97g5z7j-manual.drv": {
+            "dynamicOutputs": {},
+            "outputs": [
+              "out"
+            ]
+          },
+          "slrd48wx6jv5vx5qgq8s2mayyjqf75yr-window.drv": {
+            "dynamicOutputs": {},
+            "outputs": [
+              "out"
+            ]
+          }
+        },
+        "srcs": []
+      },
+      "name": "installer",
+      "outputs": {
+        "out": {
+          "path": "k890cls5syskaz9x7gq08id5p4g1a1ji-installer"
+        }
+      },
+      "system": "x86_64-linux",
+      "version": 4
+    },
+    "94i45czpphm7cnfl5frmqzjdjz8c6591-engine.drv": {
+      "args": [],
+      "builder": "/bin/sh",
+      "env": {
+        "builder": "/bin/sh",
+        "from": "/nix/store/f10l6j3cwi340h8f9xjqwvzy1hqybnqr-source with gcc 16",
+        "name": "engine",
+        "out": "/nix/store/1ldxal4kcfl3v8y0a2553ad3p3cqrjbq-engine",
+        "system": "x86_64-linux"
+      },
+      "inputs": {
+        "drvs": {
+          "f4183rpbkd4njrfs38lpc7n385dhddd3-source.drv": {
+            "dynamicOutputs": {},
+            "outputs": [
+              "out"
+            ]
+          }
+        },
+        "srcs": []
+      },
+      "name": "engine",
+      "outputs": {
+        "out": {
+          "path": "1ldxal4kcfl3v8y0a2553ad3p3cqrjbq-engine"
+        }
+      },
+      "system": "x86_64-linux",
+      "version": 4
+    },
+    "9695w0r13fyaxphz4124gqvjq97g5z7j-manual.drv": {
+      "args": [],
+      "builder": "/bin/sh",
+      "env": {
+        "builder": "/bin/sh",
+        "from": "/nix/store/f10l6j3cwi340h8f9xjqwvzy1hqybnqr-source",
+        "name": "manual",
+        "out": "/nix/store/3q9qa79qvhsdhj9c16w1dng1s2nyrxwv-manual",
+        "system": "x86_64-linux"
+      },
+      "inputs": {
+        "drvs": {
+          "f4183rpbkd4njrfs38lpc7n385dhddd3-source.drv": {
+            "dynamicOutputs": {},
+            "outputs": [
+              "out"
+            ]
+          }
+        },
+        "srcs": []
+      },
+      "name": "manual",
+      "outputs": {
+        "out": {
+          "path": "3q9qa79qvhsdhj9c16w1dng1s2nyrxwv-manual"
+        }
+      },
+      "system": "x86_64-linux",
+      "version": 4
+    },
+    "f4183rpbkd4njrfs38lpc7n385dhddd3-source.drv": {
+      "args": [],
+      "builder": "/bin/sh",
+      "env": {
+        "builder": "/bin/sh",
+        "from": "a folder of code",
+        "name": "source",
+        "out": "/nix/store/f10l6j3cwi340h8f9xjqwvzy1hqybnqr-source",
+        "system": "x86_64-linux"
+      },
+      "inputs": {
+        "drvs": {},
+        "srcs": []
+      },
+      "name": "source",
+      "outputs": {
+        "out": {
+          "path": "f10l6j3cwi340h8f9xjqwvzy1hqybnqr-source"
+        }
+      },
+      "system": "x86_64-linux",
+      "version": 4
+    },
+    "f55gzdzgz5rcaf09srlp50kl3xr51h0y-icons.drv": {
+      "args": [],
+      "builder": "/bin/sh",
+      "env": {
+        "builder": "/bin/sh",
+        "from": "a folder of pictures",
+        "name": "icons",
+        "out": "/nix/store/z648xhdrzmf7zx05i91bqi4amf9n7cdn-icons",
+        "system": "x86_64-linux"
+      },
+      "inputs": {
+        "drvs": {},
+        "srcs": []
+      },
+      "name": "icons",
+      "outputs": {
+        "out": {
+          "path": "z648xhdrzmf7zx05i91bqi4amf9n7cdn-icons"
+        }
+      },
+      "system": "x86_64-linux",
+      "version": 4
+    },
+    "slrd48wx6jv5vx5qgq8s2mayyjqf75yr-window.drv": {
+      "args": [],
+      "builder": "/bin/sh",
+      "env": {
+        "builder": "/bin/sh",
+        "from": "/nix/store/1ldxal4kcfl3v8y0a2553ad3p3cqrjbq-engine and /nix/store/z648xhdrzmf7zx05i91bqi4amf9n7cdn-icons",
+        "name": "window",
+        "out": "/nix/store/kfggcqmcfjn549znac9ss82c70l63qxg-window",
+        "system": "x86_64-linux"
+      },
+      "inputs": {
+        "drvs": {
+          "94i45czpphm7cnfl5frmqzjdjz8c6591-engine.drv": {
+            "dynamicOutputs": {},
+            "outputs": [
+              "out"
+            ]
+          },
+          "f55gzdzgz5rcaf09srlp50kl3xr51h0y-icons.drv": {
+            "dynamicOutputs": {},
+            "outputs": [
+              "out"
+            ]
+          }
+        },
+        "srcs": []
+      },
+      "name": "window",
+      "outputs": {
+        "out": {
+          "path": "kfggcqmcfjn549znac9ss82c70l63qxg-window"
+        }
+      },
+      "system": "x86_64-linux",
+      "version": 4
+    }
+  },
+  "version": 4
+}

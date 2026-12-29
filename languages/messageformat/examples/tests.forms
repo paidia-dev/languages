@@ -1,15 +1,15 @@
 Language	Values	Message	Form	Variant
-English	0	No files	other	0
-English	1	1 file	one	one
-English	2, 3, 4, 5, …	2 files	other	*
-Polish	0	No files	many	0
-Polish	1	1 file	one	one
-Polish	2, 3, 4, 22	2 files	few	*
-Polish	5, 6, 7, 8, …	5 files	many	*
-Polish	1.5	1,5 files	other	*
-Arabic	0	No files	zero	0
-Arabic	1	1 file	one	one
-Arabic	2	2 files	two	*
-Arabic	3, 4, 5, 6, …	3 files	few	*
-Arabic	11, 12, 20, 21, …	11 files	many	*
-Arabic	100, 101, 1000000, 1.5	100 files	other	*
+English	0	The exhibition opens today.	other	0
+English	1	The exhibition opens tomorrow.	one	1
+English	2, 3, 4, 5, …	The exhibition opens in 2 days.	other	*
+Polish	0	The exhibition opens today.	many	0
+Polish	1	The exhibition opens tomorrow.	one	1
+Polish	2, 3, 4, 22	The exhibition opens in 2 days.	few	*
+Polish	5, 6, 7, 8, …	The exhibition opens in 5 days.	many	*
+Polish	1.5	The exhibition opens in 1,5 days.	other	*
+Arabic	0	The exhibition opens today.	zero	0
+Arabic	1	The exhibition opens tomorrow.	one	1
+Arabic	2	The exhibition opens in 2 days.	two	*
+Arabic	3, 4, 5, 6, …	The exhibition opens in 3 days.	few	*
+Arabic	11, 12, 20, 21, …	The exhibition opens in 11 days.	many	*
+Arabic	100, 101, 1000000, 1.5	The exhibition opens in 100 days.	other	*

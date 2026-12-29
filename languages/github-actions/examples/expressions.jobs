@@ -1,5 +1,5 @@
-on push -> deploy
-deploy
+on push -> publish
+publish
 on ubuntu-latest
 4 steps
 For a push to the branch main, GitHub starts the job.

@@ -1,0 +1,39 @@
+// A hospital. What a partial holds is in each table that names it with
+// `~`: here who wrote a row, and when. A group stands in a frame.
+TablePartial signed {
+  written_by int [not null, ref: ?> staff.id]
+  written_at timestamp [not null, default: `now()`]
+}
+
+Table staff {
+  id int [pk]
+  name text [not null]
+  role text [not null, note: 'Doctor, nurse or pharmacist']
+}
+
+Table patients {
+  id int [pk]
+  name text [not null]
+  born date [not null]
+  allergies text
+}
+
+Table visits {
+  id int [pk]
+  patient int [not null, ref: ?> patients.id]
+  complaint text [not null]
+  ~signed
+}
+
+Table prescriptions {
+  visit int [not null, ref: ?> visits.id]
+  medicine text [not null]
+  milligrams int [not null, check: `milligrams > 0`]
+  times_a_day int [not null]
+  ~signed
+}
+
+TableGroup medical_record {
+  visits
+  prescriptions
+}

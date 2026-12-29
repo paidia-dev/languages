@@ -1,0 +1,20 @@
+# Languages with their greetings, each in its family, that in a larger one.
+@prefix : <http://example.org/language/> .
+
+:English :hello "hello" ; :in :West_Germanic .
+:Dutch :hello "hallo" ; :in :West_Germanic .
+:Icelandic :hello "halló" ; :in :Germanic .
+:West_Germanic :in :Germanic .
+:Germanic :in :Indo-European .
+
+:French :hello "bonjour" ; :in :Romance .
+:Romance :in :Indo-European .
+:Polish :hello "cześć" ; :in :Slavic .
+:Slavic :in :Indo-European .
+:Persian :hello "salâm" ; :in :Indo-Iranian .
+:Hindi :hello "namaste" ; :in :Indo-Iranian .
+:Indo-Iranian :in :Indo-European .
+
+:Finnish :hello "hei" ; :in :Uralic .
+:Hungarian :hello "szia" ; :in :Uralic .
+:Basque :hello "kaixo" .

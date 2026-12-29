@@ -126,29 +126,49 @@ let
         ];
         inherit outputs;
         examples = [
-          (example "Plural forms" "plural" { })
-          (example "Polish has more of them" "polish" {
+          (example "Happy 1st, 2nd, 3rd birthday" "birthday" {
+            argv = [
+              "en"
+              "age=21"
+            ];
+          })
+          (example "Ana and three others are coming" "guests" {
+            argv = [
+              "en"
+              "name=Ana"
+              "guests=4"
+            ];
+          })
+          (example "In Polish the verb changes too" "polish" {
             argv = [
               "pl"
               "count=3"
             ];
           })
-          (example "Two variables" "album" {
+          (example "Counting dogs in Welsh" "dogs" {
             argv = [
-              "en"
-              "name=Ada"
-              "pronoun=she"
-              "photos=3"
+              "cy"
+              "dogs=2"
             ];
           })
-          (example "Money, dates and units" "order" {
+          (example "An invitation in Spanish" "wedding" {
+            argv = [
+              "es"
+              "name=Lucía"
+              "gender=feminine"
+            ];
+          })
+          (example "A marathon in six languages" "race" {
             argv = [
               "en"
               "de"
+              "fr"
+              "hi"
+              "ar-EG"
               "ja"
-              "price=1234.5"
-              "days=3"
-              "date=2027-03-14T12:00"
+              "km=42.195"
+              "price=1250"
+              "day=2027-04-11T09:00"
             ];
           })
           (example "Two mistakes" "mistakes" { status = "error"; })

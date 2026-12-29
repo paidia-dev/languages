@@ -1,5 +1,5 @@
-jq: error: summ/0 is not defined at <top-level>, line 4, column 3:
-    | summ
-      ^^^^
+jq: error: filter/1 is not defined at <top-level>, line 6, column 3:
+    | filter(.official > 1)
+      ^^^^^^
 jq: 1 compile error
-4:3 error: summ/0 is not defined
+6:3 error: filter/1 is not defined

@@ -1,5 +1,5 @@
 Language	Values	Message	Form	Variant
-Polish	0, 5, 6, 7, …	Masz 0 nowych wiadomości.	many	many
-Polish	1	Masz 1 nową wiadomość.	one	one
-Polish	2, 3, 4, 22	Masz 2 nowe wiadomości.	few	few
-Polish	1.5	Masz 1,5 nowej wiadomości.	other	*
+Polish	0, 5, 6, 7, …	Przyjdzie 0 osób.	many	many
+Polish	1	Przyjdzie 1 osoba.	one	one
+Polish	2, 3, 4, 22	Przyjdą 2 osoby.	few	few
+Polish	1.5	Przyjdzie 1,5 osoby.	other	*
