@@ -97,7 +97,8 @@ A worker imports `@paidia/worker` and `@paidia/protocol` and nothing else of the
 `modules/languages/<id>.nix` opens with a header comment, and gives:
 
 - `packages.<id>`, with the licence texts of the toolchain, and `<name>.SOURCE.txt` where one asks for the source
-  (`_source.nix`).
+  (`_source.nix`). npm packages that only this language uses come by version and hash through `_npm-tarballs.nix`,
+  and are not in the npm lock.
 - `checks.<id>-conformance`, which is `lib.checkLanguage`: the conformance kit, and every example. Any other
   check stands beside it.
 - `engines.<id>`, a function `pkgs: args: package` made with `lib.mkEngine`. It takes `id`, `name` and `aliases`,
@@ -437,6 +438,7 @@ A server in TypeScript on a compiler or interpreter in JavaScript:
 - `chess`: chess.js, with doken for the tokens
 - `go-game`: npm packages for the board game Go, which read its notation (@sabaki/sgf, slf-parser) and know its rules
   (@sabaki/go-board)
+- `github-actions`: GitHub's own language server and its parser of workflows
 - `html`, `css`: VS Code's two language services, with parse5, html-validate and css-tree; the browser draws the page.
   Two packages of one source, `languages/html/`
 

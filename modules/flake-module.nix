@@ -124,6 +124,7 @@ in
         "logo"
         "chess"
         "shell"
+        "github-actions"
         "rocq"
         "agda"
         "c"

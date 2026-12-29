@@ -6,7 +6,7 @@
 </h1>
 
 Programming languages that run in your reader's browser, for playgrounds on any website: an editor that
-knows the language, a Run button, and outputs such as a program's text, a plot or a proof. There are 69,
+knows the language, a Run button, and outputs such as a program's text, a plot or a proof. There are 70,
 from Python and C to proof assistants and the board games chess and Go.
 
 Each is a package for [Paidia](https://github.com/paidia-dev/paidia), the framework that puts the
@@ -54,6 +54,7 @@ current Chrome, Edge, Firefox and Safari unless the last column says otherwise.
 | [F#](docs/languages.md#fsharp) | `fsharp` | F#'s own compiler and .NET 11 | 15.5 MB | One thread |
 | [Forth](docs/languages.md#forth) | `forth` | Gforth | 0.48 MB | 32-bit cells |
 | [Fortran](docs/languages.md#fortran) | `fortran` | LLVM Flang | 12.3 MB | No coarrays |
+| [GitHub Actions](docs/languages.md#github-actions) | `github-actions` | GitHub's own language server | 0.3 MB | Checks a workflow and shows its jobs; nothing runs |
 | [Gleam](docs/languages.md#gleam) | `gleam` | Gleam's own compiler | 1.4 MB | No input |
 | [Go](docs/languages.md#go) | `go` | Go's own compiler | 27.3 MB | About 1 GB of memory |
 | [Go (board game)](docs/languages.md#go-game) | `go-game` | Sabaki's rules of Go | 0.05 MB | Draws a game or a diagram on a board |

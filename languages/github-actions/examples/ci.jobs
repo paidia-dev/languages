@@ -1,0 +1,20 @@
+on push -> lint
+on push -> test
+lint -> build
+test -> build
+build -> deploy
+lint
+on ubuntu-latest
+3 steps
+test
+on ${{ matrix.os }}
+4 steps
+once for each os, node
+build
+on ubuntu-latest
+3 steps
+deploy
+on ubuntu-latest
+1 step
+For a push to the branch main, GitHub starts all 4 jobs.
+Nothing runs here.

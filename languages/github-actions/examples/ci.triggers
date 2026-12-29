@@ -1,0 +1,3 @@
+Event	When	Details
+push	Runs your workflow when you push a commit or tag.	branches: main
+pull_request	Runs your workflow when activity on a pull request in the workflow's repository occurs.	

@@ -1,0 +1,22 @@
+name: Expressions
+on: push
+
+env:
+  APP: shop
+  # `a && b || c` picks b or c.
+  TARGET: ${{ github.ref == 'refs/heads/main' && 'production' || 'preview' }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Deploying ${{ env.APP }} from ${{ github.ref_name }}"
+      - run: ./deploy.sh
+        env:
+          URL: ${{ format('https://{0}.example.com/{1}', env.TARGET, env.APP) }}
+          REGIONS: ${{ join(fromJSON('["eu", "us"]'), ' and ') }}
+          TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+      - if: startsWith(github.ref, 'refs/tags/')
+        run: ./announce.sh
+      - if: failure()
+        run: ./roll-back.sh

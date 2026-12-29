@@ -1,0 +1,17 @@
+name: Mistakes
+on:
+  push:
+    branch: main
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout
+      - run: npm test
+
+  deploy:
+    needs: tests
+    runs-on: ubuntu-latest
+    steps:
+      - run: ./deploy.sh

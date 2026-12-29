@@ -1,0 +1,10 @@
+on schedule -> quick
+quick -> full
+quick
+on ubuntu-latest
+2 steps
+full
+on ubuntu-latest
+2 steps
+For the event schedule on the branch main, GitHub starts both jobs.
+Nothing runs here.

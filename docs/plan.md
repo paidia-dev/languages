@@ -63,6 +63,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | HTML, CSS (after the split) | L68 |
 | Chess | L99 |
 | Go, the board game | L100 |
+| GitHub Actions | L101 |
 
 The partition for the inputs and the engine vocabulary are D70; the split itself is D72.
 
@@ -4362,7 +4363,6 @@ Checked by the unit tests (messages, places, the outline), `twelf-conformance`, 
 (the outputs, runs at the same time, one that is stopped, a full memory, the editor),
 `twelf-upstream` and the spec in three browsers, which stops an endless search too.
 
-
 ### L56. Abella and Elpi, by OCaml's WebAssembly backend (2026-12-22)
 
 Two programs in OCaml whose own projects compile them for the browser. Each is built here from its
@@ -6581,3 +6581,29 @@ language.
 - **A diagram with an open side** is played on a board one line larger there, so that a chain at the edge of the
   picture keeps its liberty.
 - **Size.** 0.05 MB (brotli), 0.3 MB on disk. A game of 300 moves is a trace of under 2 MB. Moves lists the first 1,000.
+
+### L101. GitHub Actions: a workflow explained, not run (2026-12-29)
+
+The package `github-actions` shows what a workflow says: its jobs in their order, when it starts, and what its expressions
+give. Nothing runs, as a job needs a machine, and the description, the entry in `languages.md` and the first output all
+say so.
+
+- **GitHub's own tools do the work** (MIT): `@actions/languageserver` with `@actions/languageservice`,
+  `@actions/workflow-parser` and `@actions/expressions`, which are also behind its extension for VS Code. The parser gives
+  each part's place and the schema's words for each event; `cronstrue`, which it brings, reads a `cron` line.
+- **The language server is unmodified.** `lsp.ts` passes messages between its port and the page. It asks GitHub only when a
+  page gives it a token, and it gets none. Its client for GitHub's API is left out of the bundle (`offline.ts`), so a call
+  would fail at once.
+- **An expression has a value only where the workflow and the named event say it.** GitHub's evaluator computes in contexts
+  that hold nothing else, and a missing name ends it with "depends on `secrets.TOKEN`". An empty text in its place, which is
+  what GitHub's evaluator gives, would read as a fact.
+- **Two parameters, `event` and `ref`,** and nothing that a page has to set: without them it is the first event, on the
+  first branch that its filters name, or on `main`, or on a tag where the push names only tags. So one workflow shows a job
+  skipped for a pull request and run for a push.
+- **About 500 lines are ours,** without the checks and the types of the libraries. The parser of workflows ends where its
+  model does, so the graph, the value of a job's `if` with the jobs before it, and the event's contexts are here.
+- **Two workers,** as a page without an editor needs only the outputs (0.1 of 0.3 MB).
+- **Left out, as GitHub's packages do not have it:** whether a pattern of a filter fits a branch or a path, the combinations
+  of a matrix, the next times of a `cron` line.
+- **Left out by choice:** the files of actions (`action.yml`), which the server tells by their name, while a playground has
+  one text of one kind; and `act`, which runs workflows, but in Docker.

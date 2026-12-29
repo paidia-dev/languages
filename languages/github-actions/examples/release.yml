@@ -1,0 +1,31 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      number: ${{ steps.read.outputs.number }}
+    steps:
+      - id: read
+        run: echo "number=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
+  # A workflow in another file, with the output of the job before as its input.
+  build:
+    needs: version
+    uses: ./.github/workflows/build.yml
+    with:
+      version: ${{ needs.version.outputs.number }}
+
+  publish:
+    needs: [version, build]
+    if: ${{ !endsWith(needs.version.outputs.number, '-beta') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - run: gh release create ${{ github.ref_name }}
+        env:
+          GH_TOKEN: ${{ github.token }}

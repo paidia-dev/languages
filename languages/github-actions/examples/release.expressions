@@ -1,0 +1,7 @@
+For a push to the tag v1.0.0, if every step before succeeds:
+Value	Expression	Depends on
+known in the run	steps.read.outputs.number	steps.read.outputs.number
+known in the run	needs.version.outputs.number	needs.version.outputs.number
+known in the run	!endsWith(needs.version.outputs.number, '-beta')	needs.version.outputs.number
+v1.0.0	github.ref_name	
+known in the run	github.token	github.token

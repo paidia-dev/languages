@@ -1,0 +1,11 @@
+on push -> test
+test
+on ubuntu-latest
+2 steps
+deploy
+on ubuntu-latest
+1 step
+GitHub refuses this workflow until its mistakes are mended.
+Nothing runs here.
+4:5 error: Unexpected value 'branch'
+14:12 error: Job 'deploy' depends on unknown job 'tests'.

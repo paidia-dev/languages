@@ -1,0 +1,15 @@
+on push -> version
+version -> build
+version -> publish
+build -> publish
+version
+on ubuntu-latest
+1 step
+build
+./.github/workflows/build.yml
+publish
+on ubuntu-latest
+1 step
+depends on needs.version.outputs.number
+For a push to the tag v1.0.0, GitHub starts 2 of 3 jobs; the run decides about 1 more. This filter has to let it through: tags: v*.
+Nothing runs here.

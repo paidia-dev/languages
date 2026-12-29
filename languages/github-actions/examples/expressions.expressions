@@ -1,0 +1,10 @@
+For a push to the branch main, if every step before succeeds:
+Value	Expression	Depends on
+production	github.ref == 'refs/heads/main' && 'production' || 'preview'	
+shop	env.APP	
+main	github.ref_name	
+https://production.example.com/shop	format('https://{0}.example.com/{1}', env.TARGET, env.APP)	
+eu and us	join(fromJSON('["eu", "us"]'), ' and ')	
+known in the run	secrets.DEPLOY_TOKEN	secrets.DEPLOY_TOKEN
+false	startsWith(github.ref, 'refs/tags/')	
+false	failure()	

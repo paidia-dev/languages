@@ -35,6 +35,8 @@ your own, see [nix.md](nix.md).
   [calculi](#calculus)
 - [Games](#games):
   [chess](#chess), [Go](#go-game)
+- [Data, rules and messages](#data-rules-and-messages):
+  [GitHub Actions](#github-actions)
 
 Then, for all languages: [input, files, sessions and tests](#input-files-sessions-and-tests), and
 [titles in the reader's language](#in-the-readers-language).
@@ -1289,6 +1291,29 @@ for Go games.
   Game has at most 1,000 positions, and Moves lists 1,000.
 - **Download:** 0.05 MB.
 
+## Data, rules and messages
+
+<a id="github-actions"></a>
+### GitHub Actions
+
+`github-actions`, `actions` · GitHub's language server 0.3.62
+
+A workflow of GitHub Actions, checked and explained by GitHub's own tools. Nothing of it runs: no job starts, and GitHub
+is not asked. A text is read as a workflow, not as the `action.yml` of an action.
+
+- **Editor:** GitHub's language server for workflows: a key or a value that does not fit, a job that needs an unknown one,
+  a mistake in an expression, an action without its version; hover and completion with GitHub's words; the times of a
+  `cron` line in words, beside it.
+- **Outputs:** Jobs, a graph by what each job `needs`, with its runner, its steps and its matrix, and with which jobs an
+  event starts; Triggers, when the workflow runs, in words, with its filters; Expressions, a table with the value of
+  each `${{ }}` and each `if` that is known before a run, and what the others depend on.
+- **Parameters:** `event`, the event that starts the workflow, its first one unless given; `ref`, the branch or the tag
+  (`refs/tags/v2`), or for a pull request its branch. Without it the first branch that a push's filters name counts, or
+  `main`. Both count for Jobs and Expressions, which take every job and step before as successful.
+- **Limits:** whether an action, a secret, a variable or a runner exists is not checked, as only GitHub knows. A filter
+  with a pattern, such as `release/**`, is named and not decided. A matrix is one job in the graph.
+- **Download:** 0.3 MB.
+
 ## Input, files, sessions and tests
 
 The examples are in Python. Each goes into a page as it stands, once the page
@@ -1412,6 +1437,7 @@ under Files works on one file. Lean and Rocq with MathComp need a server of your
 | [F#](#fsharp) | yes | yes | | | | |
 | [Forth](#forth) | yes | | | | | |
 | [Fortran](#fortran) | yes | yes | with JSPI | | | |
+| [GitHub Actions](#github-actions) | | | | | | |
 | [Gleam](#gleam) | | | | | yes | |
 | [Go](#go) | yes | yes | yes | | yes | |
 | [Go (board game)](#go-game) | | | | | | |
