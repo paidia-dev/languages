@@ -1,14 +1,15 @@
 /**
  * What the OpenQASM or the Q# package does beside the examples and the conformance kit's cases: the shots,
  * the noise and the seed, the circuit's two forms, the steps of a program, how one
- * that fails says where, lines the reader does not see, and the editor's other answers. Run by the
+ * that fails says where, lines the reader does not see, a state on a page that does not know the kind, and the
+ * editor's other answers. Run by the
  * `openqasm-behaviour` and `qsharp-behaviour` checks, under Node.js in the world the sandbox frame gives a
  * worker:
  *
  *   node languages/qdk/behaviour.check.ts <openqasm|qsharp> <package-dir>
  */
 import { itemsToText, startPackage } from "@paidia/core/conformance";
-import type { Item } from "@paidia/protocol";
+import { type Item, TRACE_KIND } from "@paidia/protocol";
 
 const [id, dir] = process.argv.slice(2);
 if (!dir || (id !== "openqasm" && id !== "qsharp"))
@@ -22,21 +23,29 @@ function expect(name: string, got: string, want: string | RegExp) {
 }
 
 const pkg = await startPackage(dir, { variant: 0 });
+/** For a page that knows no state of a program. */
+const plain = await startPackage(dir, { variant: 0, kinds: ["text/plain", TRACE_KIND] });
 
 interface Given {
   options?: Record<string, string>;
   args?: unknown;
   /** Lines before the reader's. */
   setup?: string;
+  /** The package for another page. */
+  on?: typeof pkg;
 }
-async function items(text: string, output: string, { options, args, setup = "" }: Given = {}) {
+async function items(
+  text: string,
+  output: string,
+  { options, args, setup = "", on = pkg }: Given = {},
+) {
   const firstLine = setup.split("\n").length - 1;
-  const uri = pkg.open(setup + text, {
+  const uri = on.open(setup + text, {
     context: { firstLine, codeStart: setup.length, afterLength: 0, files: [] },
   });
   const shown: Item[] = [];
   const asked = { textDocument: { uri }, output, trigger: "run" as const };
-  const { status, items: rest } = await pkg.produce(
+  const { status, items: rest } = await on.produce(
     { ...asked, ...(options ? { options } : {}), ...(args ? { args } : {}) },
     { onItems: (some) => shown.push(...some) },
   );
@@ -144,6 +153,11 @@ if (id === "openqasm") {
     /: y q;\nAmplitudes\n\|0⟩: 0, was 1\n\|1⟩: i, was 0\nChances\n\|0⟩: 0 %, was 100 %\n\|1⟩: 100 %, was 0 %\n.*\nAmplitudes\n\|1000⟩: i, new\nChances\n\|1000⟩: 100 %, new\n.*\nAmplitudes\n\|1001⟩: -1, was 0\nChances\n\|1001⟩: 100 %, was 0 %\n$/,
   );
   expect(
+    "a page that knows no state has it as text in each step",
+    await show(`${HEAD}qubit q;\ny q;`, "steps", { on: plain }),
+    /: y q;\n\|0⟩ = 0\n\|1⟩ = i\n\|0⟩ = 0 %\n\|1⟩ = 100 %\n$/,
+  );
+  expect(
     "of many amplitudes the most likely",
     await show(`${HEAD}qubit[6] q;\nh q;`, "steps"),
     /\|001111⟩: 1\.6 %, was 0 %\nThese are the 16 most likely of 64\.\n$/,
@@ -175,6 +189,11 @@ if (id === "openqasm") {
     "a matrix",
     await show(program("Std.Diagnostics.DumpOperation(1, qs => S(qs[0]));"), "run"),
     /^ok\n\t\|0⟩\t\|1⟩\n\|0⟩\t1\t0\n\|1⟩\t0\ti\n$/,
+  );
+  expect(
+    "a page that knows no state has a dumped one as text",
+    await show(program("use q = Qubit(); Std.Diagnostics.DumpMachine();"), "run", { on: plain }),
+    "ok\n|0⟩ = 1\n|1⟩ = 0\n|0⟩ = 100 %\n|1⟩ = 0 %\n",
   );
   expect(
     "a program that no machine can run has the circuit of one run",

@@ -27,11 +27,13 @@ function expect(name: string, got: unknown, want: unknown) {
 
 const pkg = await startPackage(dir, { variant: 0 });
 
+const FILE = "application/vnd.playground.file+json";
+
 const example = (name: string) => readFileSync(join(dir, `examples/${name}.atex`), "utf8");
-async function items(text: string, output: string, args = {}) {
-  const uri = pkg.open(text);
+async function items(text: string, output: string, args = {}, on = pkg) {
+  const uri = on.open(text);
   const params = { textDocument: { uri }, output, trigger: "run" as const, args };
-  return (await pkg.produce(params)).items;
+  return (await on.produce(params)).items;
 }
 /** The text of a range, which is in one line. */
 const written = (text: string, { start, end }: Range) =>
@@ -211,13 +213,18 @@ const pictures = async (text: string) =>
   expect("alphaTab's logo is on the first page", pages[0]?.data, /<path d="[^"]{10000,}"/);
 }
 {
-  const files = (await items(ODE, "files")).map(
-    ({ data }) => data as { name: string; base64: string },
-  );
-  const starts = files.map(({ name, base64 }) => [name, atob(base64).slice(0, 4)]);
-  expect("the files to save", starts, [
+  // A page that knows no sounds.
+  const old = await startPackage(dir, { variant: 0, kinds: ["text/plain", FILE] });
+  const saved = [...(await items(ODE, "files")), ...(await items(ODE, "sound", {}, old))];
+  await old.close();
+  const starts = saved.map(({ data }) => {
+    const { name, base64 } = data as { name: string; base64: string };
+    return [name, atob(base64).slice(0, 4)];
+  });
+  expect("the files to save, and the sound as one where no page plays it", starts, [
     ["Ode-to-Joy.gp", "PK\u0003\u0004"],
     ["Ode-to-Joy.mid", "MThd"],
+    ["Ode-to-Joy.wav", "RIFF"],
   ]);
 }
 {
