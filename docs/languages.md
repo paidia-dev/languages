@@ -34,7 +34,7 @@ your own, see [nix.md](nix.md).
   [logic](#logic), [linear logic](#linear-logic), [modal logic](#modal-logic), [λ-calculus](#lambda),
   [calculi](#calculus)
 - [Games](#games):
-  [Chess](#chess)
+  [chess](#chess), [Go](#go-game)
 
 Then, for all languages: [input, files, sessions and tests](#input-files-sessions-and-tests), and
 [titles in the reader's language](#in-the-readers-language).
@@ -1270,6 +1270,25 @@ so are the squares and arrows that a comment marks as Lichess writes them (`[%cs
   After an illegal move the rest of its line is not read. Game takes at least 330 half-moves, and Moves lists 1,000.
 - **Download:** 0.06 MB.
 
+<a id="go-game"></a>
+### Go (board game)
+
+`go-game`, `sgf`, `baduk`, `weiqi`, `goban` · SGF 4, @sabaki/go-board 1.5.0
+
+The board game, not the [programming language](#go). The code is a game in SGF, the format of game records, or a
+diagram as people type it on Sensei's Library, whose lines begin with `$$`. The rules come from Sabaki, an editor
+for Go games.
+
+- **Editor:** a move that the rules forbid (an occupied point, a ko, a point off the board) is underlined with the
+  reason, and so are suicide and two moves of one player in a row, as a doubt; brackets that do not match, and rows
+  of a diagram that are too long or too short. Hover says what a property means and which move it is, `B[pd]` as
+  "Black 1 at Q16"; completion of properties.
+- **Outputs:** Position, the board at the cursor, with the text's marks, labels and arrows; Game, move by move;
+  Moves, a table.
+- **Limits:** a repetition longer than a ko is not found, no score is counted, and nothing plays against the reader.
+  Game has at most 1,000 positions, and Moves lists 1,000.
+- **Download:** 0.05 MB.
+
 ## Input, files, sessions and tests
 
 The examples are in Python. Each goes into a page as it stands, once the page
@@ -1395,6 +1414,7 @@ under Files works on one file. Lean and Rocq with MathComp need a server of your
 | [Fortran](#fortran) | yes | yes | with JSPI | | | |
 | [Gleam](#gleam) | | | | | yes | |
 | [Go](#go) | yes | yes | yes | | yes | |
+| [Go (board game)](#go-game) | | | | | | |
 | [Haskell](#haskell) | yes | yes | | yes | yes | |
 | [HTML](#html) | | | | yes | | |
 | [Idris 2](#idris2) | yes | yes | | | | |

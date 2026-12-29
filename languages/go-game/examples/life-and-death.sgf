@@ -1,0 +1,7 @@
+(;SZ[9]AB[ba][bb][cc][dc][ec][fc][gc][hb][ha]
+AW[ca][cb][db][eb][fb][gb][ga]LB[da:A][ea:B][fa:C]
+C[White lives with two eyes, two empty points that Black cannot fill. Black plays first: on A, B or C?]
+(;B[ea]C[The middle one.]
+;W[da];B[fa]C[White never gets a second eye.])
+(;B[da]C[Not the middle one.]
+;W[ea]C[White takes the stone and has two eyes, D9 and F9.]))

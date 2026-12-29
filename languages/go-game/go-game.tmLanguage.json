@@ -1,0 +1,61 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Go (board game)",
+  "scopeName": "source.go-game",
+  "patterns": [{ "include": "#row" }, { "include": "#title" }, { "include": "#sgf" }],
+  "repository": {
+    "row": {
+      "begin": "^\\s*(\\$\\$)(?=\\s*(?:[-|+]{2,}|[|+-]?(?:\\s*[\\w.,#@](?=[\\s|+-]|$))+\\s*[|+-]?)\\s*$)",
+      "beginCaptures": { "1": { "name": "punctuation.definition.diagram.go-game" } },
+      "end": "$",
+      "patterns": [
+        { "name": "keyword.other.black.go-game", "match": "[XB#YZ]" },
+        { "name": "string.unquoted.white.go-game", "match": "[OW@QP]" },
+        { "name": "constant.numeric.move.go-game", "match": "[0-9]" },
+        { "name": "variable.other.label.go-game", "match": "[a-z]" },
+        { "name": "punctuation.separator.border.go-game", "match": "[-|+]+" }
+      ]
+    },
+    "title": {
+      "match": "^\\s*(\\$\\$)([BW]?c?[0-9]*(?:m[0-9]+)?)(?=\\s|$)(.*)$",
+      "captures": {
+        "1": { "name": "punctuation.definition.diagram.go-game" },
+        "2": { "name": "keyword.other.diagram.go-game" },
+        "3": { "name": "comment.line.title.go-game" }
+      }
+    },
+    "sgf": {
+      "patterns": [
+        {
+          "name": "meta.text.go-game",
+          "begin": "\\b((?:GN|GC|[a-z]*[CN][a-z]*))\\s*(\\[)",
+          "beginCaptures": {
+            "1": { "name": "keyword.other.property.go-game" },
+            "2": { "name": "punctuation.section.brackets.begin.go-game" }
+          },
+          "end": "\\]",
+          "endCaptures": { "0": { "name": "punctuation.section.brackets.end.go-game" } },
+          "contentName": "comment.block.go-game",
+          "patterns": [{ "name": "constant.character.escape.go-game", "match": "\\\\." }]
+        },
+        { "name": "keyword.other.property.go-game", "match": "[A-Za-z]+" },
+        {
+          "begin": "\\[",
+          "beginCaptures": { "0": { "name": "punctuation.section.brackets.begin.go-game" } },
+          "end": "\\]",
+          "endCaptures": { "0": { "name": "punctuation.section.brackets.end.go-game" } },
+          "patterns": [
+            { "name": "constant.character.escape.go-game", "match": "\\\\." },
+            {
+              "name": "constant.numeric.point.go-game",
+              "match": "(?<=[\\[:])[A-Za-z]{2}(?=[\\]:])"
+            },
+            { "name": "string.unquoted.value.go-game", "match": "[^\\]\\\\:]+|:" }
+          ]
+        },
+        { "name": "punctuation.separator.node.go-game", "match": ";" },
+        { "name": "punctuation.section.variation.go-game", "match": "[()]" }
+      ]
+    }
+  }
+}

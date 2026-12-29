@@ -1,0 +1,8 @@
+(;SZ[9]AW[cc]AB[bc][cb][db][bd]
+C[White's stone on C7 has two liberties. Can Black catch it?]
+;B[dc]C[Atari: one liberty is left, on C6.]
+;W[cd];B[ce];W[dd];B[ed];W[de];B[df];W[ee];B[fe]
+C[Each time White runs, Black leaves one liberty.]
+;W[ef];B[eg];W[ff];B[gf];W[fg];B[fh];W[gg];B[hg]
+;W[gh];B[gi];W[hh];B[ih];W[hi]
+;B[ii]C[The ladder has reached the corner, and all of White's stones are taken.])

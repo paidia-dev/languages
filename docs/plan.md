@@ -62,6 +62,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Nix (after the split) | L44 |
 | HTML, CSS (after the split) | L68 |
 | Chess | L99 |
+| Go, the board game | L100 |
 
 The partition for the inputs and the engine vocabulary are D70; the split itself is D72.
 
@@ -6536,3 +6537,37 @@ part of its use: an output that follows the cursor, a trace and a table show a t
 - **Sizes.** 0.06 MB to download, 0.4 MB as an npm package. Each step of a game holds its own drawing, 12 kB with all the
   pieces, so at least 330 half-moves fit into what the framework takes for a trace. A longer game ends there with a
   note. Moves lists the first 1,000 and says so, and Position has all of them.
+
+### L100. The board game Go: a notation that becomes a drawing (2026-12-29)
+
+`go-game` takes a game in SGF, or a diagram in the notation of Sensei's Library (`$$`), and draws it on a board. No
+program runs. The package shows what a playground can do for a notation: the picture follows the cursor, a trace
+steps through the game, and a mistake is underlined with its reason. The id is not `go`, which is the programming
+language.
+
+- **What is not ours.** The rules (captures, ko, suicide, handicap points) come from @sabaki/go-board 1.5.0, SGF
+  from @sabaki/sgf 3.6.0 with its tokenizer doken 1.0.2, and diagrams from slf-parser 0.1.0. All are MIT. The Nix
+  module fetches them by hash, so that the npm lock stays as it is. What they lack is left out: superko, scoring,
+  and a game to play.
+- **What is ours** finds places, puts moves into words and draws, in about 800 lines with the build and the
+  packages' types. No parser of SGF was found that gives places. So the worker reads the tokenizer's stream, keeps
+  each token's place, says which bracket has no partner, and gives the parser the number of a value in place of the
+  value.
+- **The drawing is ours too.** @0disoft/banora 3.19 (MIT) draws a board as SVG without a DOM, but at 340 pixels its
+  coordinates are 4 to 6 pixels high, and it shows no part of a board with open sides, which most diagrams are. The
+  others are drawn on a canvas or in a DOM, or are under a copyleft licence.
+- **An occupied point, a ko and a point off the board are errors, suicide and two moves in a row warnings.** New
+  Zealand's rules allow suicide, and SGF two moves of one player in a row. In a diagram the latter is no doubt,
+  since a number may be missing. SGF's `KO` property, which says that the move stands, takes the doubt away.
+- **A mistake stops nothing.** A forbidden move is played all the same, as in SGF's own words, and the rest of the
+  game is read. Only a sign that SGF has not, a bracket without an end, or variations more than 1,000 deep in each
+  other end the reading; the board up to there is shown.
+- **In a diagram the header's colour has the first move,** as on Sensei's Library, also where that move has an even
+  number (`$$Wm20`). slf-parser goes by the number and would give it to Black, so the colour is ours.
+- **Position is drawn on Run and as the reader types,** and follows the cursor. A cursor outside of a game shows
+  the end of its main line, so that a page opens on a board and not on an empty one.
+- **Points in words** are those that players use (Q16, without the letter I), and the table has SGF's own (`pd`)
+  beside them. Moves have numbers on the stones where a game begins with white stones on the board, as problems do.
+- **A diagram with an open side** is played on a board one line larger there, so that a chain at the edge of the
+  picture keeps its liberty.
+- **Size.** 0.05 MB (brotli), 0.3 MB on disk. A game of 300 moves is a trace of under 2 MB. Moves lists the first 1,000.

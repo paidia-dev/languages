@@ -136,6 +136,7 @@ in
         "llvm-ir"
         "rust"
         "go"
+        "go-game"
         "arm64"
         "gleam"
         "scala"

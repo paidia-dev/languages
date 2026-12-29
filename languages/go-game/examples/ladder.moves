@@ -1,0 +1,24 @@
+Move	Player	Point	SGF	Takes	Comment
+1	Black	D7	dc		Atari: one liberty is left, on C6.
+2	White	C6	cd		
+3	Black	C5	ce		
+4	White	D6	dd		
+5	Black	E6	ed		
+6	White	D5	de		
+7	Black	D4	df		
+8	White	E5	ee		
+9	Black	F5	fe		Each time White runs, Black leaves one liberty.
+10	White	E4	ef		
+11	Black	E3	eg		
+12	White	F4	ff		
+13	Black	G4	gf		
+14	White	F3	fg		
+15	Black	F2	fh		
+16	White	G3	gg		
+17	Black	H3	hg		
+18	White	G2	gh		
+19	Black	G1	gi		
+20	White	H2	hh		
+21	Black	J2	ih		
+22	White	H1	hi		
+23	Black	J1	ii	12	The ladder has reached the corner, and all of White's stones are taken.

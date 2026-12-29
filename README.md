@@ -6,8 +6,8 @@
 </h1>
 
 Programming languages that run in your reader's browser, for playgrounds on any website: an editor that
-knows the language, a Run button, and outputs such as a program's text, a plot or a proof. There are 68,
-from Python and C to proof assistants.
+knows the language, a Run button, and outputs such as a program's text, a plot or a proof. There are 69,
+from Python and C to proof assistants and the board games chess and Go.
 
 Each is a package for [Paidia](https://github.com/paidia-dev/paidia), the framework that puts the
 playground on the page. Paidia's own documentation covers the page, its look and its security. Here
@@ -56,6 +56,7 @@ current Chrome, Edge, Firefox and Safari unless the last column says otherwise.
 | [Fortran](docs/languages.md#fortran) | `fortran` | LLVM Flang | 12.3 MB | No coarrays |
 | [Gleam](docs/languages.md#gleam) | `gleam` | Gleam's own compiler | 1.4 MB | No input |
 | [Go](docs/languages.md#go) | `go` | Go's own compiler | 27.3 MB | About 1 GB of memory |
+| [Go (board game)](docs/languages.md#go-game) | `go-game` | Sabaki's rules of Go | 0.05 MB | Draws a game or a diagram on a board |
 | [Haskell](docs/languages.md#haskell) | `haskell` | GHC's bytecode interpreter | 36 MB | About 1 GB of memory |
 | [HTML](docs/languages.md#html) | `html` | The browser | 0.36 MB | No scripts |
 | [Idris 2](docs/languages.md#idris2) | `idris2` | Idris 2's own compiler | 7.0 MB | |

@@ -1,0 +1,4 @@
+Move	Player	Point	SGF	Takes	Comment
+1	Black	E9	ea		Black puts a stone where White can take it.
+2	White	D9	da	1	White takes it.
+3	Black	E9	ea	5	Black plays on the same point again and takes five stones.

@@ -428,6 +428,8 @@ A server in TypeScript on a compiler or interpreter in JavaScript:
 - `clojurescript`: its own compiler, which compiles itself
 - `logo`: jslogo
 - `chess`: chess.js, with doken for the tokens
+- `go-game`: npm packages for the board game Go, which read its notation (@sabaki/sgf, slf-parser) and know its rules
+  (@sabaki/go-board)
 - `html`, `css`: VS Code's two language services, with parse5, html-validate and css-tree; the browser draws the page.
   Two packages of one source, `languages/html/`
 

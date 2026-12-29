@@ -1,0 +1,13 @@
+ 9 . . . . . . . . .
+ 8 . . . . . . . . .
+ 7 . . O X O . . . .
+ 6 . . X X . O . . .
+ 5 . . . X O . . . .
+ 4 . . . . . . . . .
+ 3 . . . . . . O . .
+ 2 . . . . . . . . .
+ 1 . . . . . . . . .
+   A B C D E F G H J
+White 5 at C7. Black is next. Black has taken 1 stone. White has taken 1 stone.
+
+A board of 9 lines ends at ii.

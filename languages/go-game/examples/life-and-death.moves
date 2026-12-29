@@ -1,0 +1,6 @@
+Line	Move	Player	Point	SGF	Takes	Comment
+	1	Black	E9	ea		The middle one.
+	2	White	D9	da		
+	3	Black	F9	fa	8	White never gets a second eye.
+Variation 1	1	Black	D9	da		Not the middle one.
+Variation 1	2	White	E9	ea	1	White takes the stone and has two eyes, D9 and F9.

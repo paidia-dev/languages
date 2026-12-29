@@ -1,0 +1,6 @@
+Move	Player	Point	SGF	Takes	Comment
+1	Black	E6	ed	1	
+2	White	D6	dd	1	Not at once: this is a ko.
+3	Black	D6	dd		A stone stands here already.
+4	White	G3	gg		
+5	White	C7	cc		White twice in a row.
