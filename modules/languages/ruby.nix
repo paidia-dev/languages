@@ -415,7 +415,7 @@ in
           };
           missing = {
             program = "require 'nothere'\n";
-            message = "This playground has rainbow, greeting/polite.";
+            message = "This playground has rainbow, greeting/polite, besides Ruby's standard library.";
           };
           refused = [
             {

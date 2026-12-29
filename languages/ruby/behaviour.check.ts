@@ -148,13 +148,24 @@ await check("what a page has not raises an exception that names it", async () =>
     ['require "timeout"\nTimeout.timeout(1) { 1 }', /NotImplementedError/],
     ["Ractor.new { 1 }", /NotImplementedError|ThreadError/],
     ["Process.fork", /fork\(\) function is unimplemented on this machine \(NotImplementedError\)/],
-    ['require "socket"', /cannot load such file -- socket \(LoadError\)/],
+    [
+      'require "socket"',
+      /cannot load such file -- socket \(LoadError\)\nThis playground has Ruby's standard library, as far/,
+    ],
     ['"日本".encode("Shift_JIS")', /ConverterNotFoundError/],
   ] as const) {
     const { status, err } = await run(`${code}\n`);
     assert.equal(status, "error", code);
     assert.match(err, message);
   }
+  // The editor names the library too, also one that its own server claims to have (`open3`), and none that
+  // Ruby has: `json` has a file, and `set` none.
+  const names = ["set", "json", "socket", "open3"];
+  const marked = await pkg.diagnostics(open(names.map((name) => `require "${name}"\n`).join("")));
+  assert.deepEqual(
+    marked.map(({ message }) => message.split("\n")[0]),
+    ["cannot load such file -- socket", "cannot load such file -- open3"],
+  );
   // For an answer, even `nil`, a program would draw its own conclusion.
   const { out } = await run(
     [

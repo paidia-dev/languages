@@ -106,7 +106,7 @@ async function start(): Promise<Server> {
       "playground/place.rb": PLACE,
       "playground/hidden.rb": HIDDEN,
       "playground/hidden": before,
-      ...(site.there === "" ? {} : { "playground/there": site.there }),
+      "playground/there": site.there,
     });
     return root;
   };

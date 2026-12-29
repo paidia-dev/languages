@@ -29,6 +29,9 @@ module Playground
   FILE = "main.rb"
   UTF16 = Encoding::UTF_16LE
 
+  # Files that the libraries here load, and that a program does not find.
+  STAND_INS = %w[rubygems.rb ripper.rb rbs/cli.rb open3.rb].freeze
+
   # LSP's completion item kinds.
   METHOD, VARIABLE, CLASS, KEYWORD = 2, 6, 7, 14
 
@@ -50,8 +53,8 @@ module Playground
 
     def version = RUBY_VERSION
 
-    # Prism's errors, and its warnings: those Ruby always prints, and those `ruby -w` adds. Where the
-    # site added libraries, `there` lists them, and a file that `require` does not find is a warning.
+    # Prism's errors, and its warnings: those Ruby always prints, and those `ruby -w` adds. With
+    # `there`, a sentence on what there is, a file that `require` does not find is a warning.
     def diagnose(text, there = "")
       result = Prism.parse(text, filepath: FILE)
       found = result.errors.map { [_1, 1] } +
@@ -61,7 +64,7 @@ module Playground
       end
       return found if there.empty? || !result.success?
       found + not_there(result.value).map do |name|
-        message = "cannot load such file -- #{name.unescaped}\nThis playground has #{there}."
+        message = "cannot load such file -- #{name.unescaped}\n#{there}"
         { range: range(name.location), severity: 2, source: "ruby", message: }
       end
     end
@@ -196,7 +199,11 @@ module Playground
       case node
       in Prism::BeginNode[rescue_clause: Prism::RescueNode] | Prism::RescueModifierNode then []
       in Prism::CallNode[name: :require, receiver: nil, arguments: { arguments: [Prism::StringNode => name] }]
-        $LOAD_PATH.resolve_feature_path(name.unescaped) ? [] : [name]
+        feature = name.unescaped
+        # Some features, such as `set`, are in Ruby itself and have no file.
+        built_in = $LOADED_FEATURES - STAND_INS
+        found = built_in.intersect?([feature, "#{feature}.rb", "#{feature}.so"])
+        found || $LOAD_PATH.resolve_feature_path(feature) ? [] : [name]
       else node.compact_child_nodes.flat_map { not_there(_1) }
       end
     end
@@ -267,7 +274,7 @@ module Playground
       specification = gem.const_set(:Specification, Module.new)
       specification.define_singleton_method(:find_by_name) { |name, *| raise missing, name }
       specification.define_singleton_method(:latest_specs) { |*| [] }
-      $LOADED_FEATURES.push("rubygems.rb", "ripper.rb", "rbs/cli.rb", "open3.rb")
+      $LOADED_FEATURES.concat(STAND_INS)
       require "rubygems/version"
     end
 

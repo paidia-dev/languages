@@ -19,7 +19,7 @@ export interface Site {
   signatures: Record<string, Uint8Array>;
   /** Ruby's options for them. */
   options: string[];
-  /** What there is to `require`, for the message about a file that is not there; "" without any. */
+  /** What there is to `require`, in a sentence, for the message about a file that is not there. */
   there: string;
 }
 
@@ -31,13 +31,17 @@ export function siteOf(
   held: readonly SiteLibrary[],
   packs: readonly Uint8Array[],
 ): Site {
+  const names = available(libraries);
   const all = packs.flatMap((pack) => [...unpack(pack)]);
   const signature = ([path]: [string, unknown]) => path.startsWith(SIGNATURES);
   return {
     files: Object.fromEntries(all.filter((file) => !signature(file))),
     signatures: Object.fromEntries(all.filter(signature)),
     options: held.flatMap(({ paths }) => paths.map((path) => `-I/${path}`)),
-    there: available(libraries),
+    there:
+      names === ""
+        ? "This playground has Ruby's standard library, as far as it runs in a browser, and no other."
+        : `This playground has ${names}, besides Ruby's standard library.`,
   };
 }
 
