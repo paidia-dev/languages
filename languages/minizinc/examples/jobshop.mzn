@@ -1,6 +1,8 @@
 % Three jobs, each a sequence of steps on machines that do one thing at a time:
 % when does each step start, for all to be done as early as possible?
+% The output Drawing shows each solution, better and better.
 include "globals.mzn";
+include "ide/vis.mzn";
 
 int: jobs = 3;
 int: steps = 3;
@@ -30,3 +32,9 @@ constraint forall (m in 1..3) (
 );
 
 solve :: int_search(start, smallest, indomain_min) minimize end;
+
+output vis_gantt(
+  array1d(start),
+  array1d(duration),
+  ["job \(j), machine \(machine[j, s])" | j in 1..jobs, s in 1..steps],
+);

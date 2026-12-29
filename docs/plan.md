@@ -4156,6 +4156,7 @@ MiniZinc 2.11.1 with four solvers inside: Gecode 6.6.2, Chuffed 0.14.0, HiGHS 1.
   | `optimization` | each better cost, with its time and the bound | `optimization` | each better objective, with its time |
   | `statistics` | `--stats` | `statistics` | the compiler's and the solver's |
   | `ground` | the ground program (`--text`), a run of its own | `flatzinc` | the model the solver is given |
+  | | | `drawing` | what the model draws (L130) |
 
   A table has at most 1,000 rows, fewer where they are wide, and says what is left out. Where the
   last row is the best one, it is always there.
@@ -4206,6 +4207,8 @@ MiniZinc 2.11.1 with four solvers inside: Gecode 6.6.2, Chuffed 0.14.0, HiGHS 1.
     `relax_and_reconstruct`, which is ignored with a warning.
   - Gecode optimises over floats by the smallest steps a float has, natively too, so the search
     does not end: a model with floats wants `--solver highs` or `--solver cbc`.
+  - The command prints the data of the drawings of `ide/vis.mzn` as JSON between the solutions. Here they are in the
+    output Drawing alone. A model that has no other `output` gets its values printed, as one without any.
   - Past 1,000 solutions, or better solutions, only one a second and the last are printed; all are
     counted, and the text says so.
 - **Sizes and times.** clingo is 0.7 MB compressed (2.7 MB unpacked), MiniZinc 4 MB (23 MB). In
@@ -7137,3 +7140,20 @@ in OxCaml's Merlin.
   of the libraries.
 - **Case analysis** is Merlin's own: on a value it writes a match with a case for each constructor, and on a match the
   cases that it lacks. It leaves a `_` where the reader writes.
+
+### L130. MiniZinc's drawings: its own functions, pictures of ours (2026-12-29)
+
+A model draws its solutions with the functions of `ide/vis.mzn`, a part of MiniZinc's library (`vis_gantt`,
+`vis_geost_2d`, `vis_bar`, …). MiniZinc's IDE and its own playground show them. The output Drawing shows them here.
+
+- **MiniZinc's functions and no syntax of ours.** A model that draws here draws in the IDE too. MiniZinc sends the
+  data of a drawing as JSON, under a name for each drawing, and the name of a page of its library.
+- **Its pages are not used.** They load D3 and vis-network from the web, which a playground cannot reach, and their
+  colours are fixed. The three pictures for which it matters most are drawn here as SVG in the page's
+  colours: a schedule, shapes in a plane, and bars (`languages/minizinc/drawing.ts`, `languages/chart.ts`).
+- **Lines and points are tables, graphs are words** and a model's own page (`vis_server`) is a sentence. A
+  model that uses one runs as any other.
+- **The best solution, then a step for each.** The steps have one scale, so that a schedule that gets shorter is
+  seen to. While an optimization runs, the best solution so far is shown.
+- **Columns lie down.** `vis_column` gives the same bars as `vis_bar`: a name then has room at any width.
+- **Without places in the code.** The data name no line of the model, so nothing in a picture leads there.

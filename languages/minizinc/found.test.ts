@@ -57,6 +57,7 @@ function shown(messages: Message[], { argv = [], why, heard = "" }: Case = {}) {
   };
   return {
     early,
+    drawing: items.get("drawing") ?? [],
     solution: of("solution"),
     optimization: of("optimization"),
     flatzinc: of("flatzinc"),
@@ -297,6 +298,87 @@ describe("a table with too many solutions", () => {
     );
     expect(seen.solution.rows.at(-1)).toEqual([1601, 9]);
     expect(seen.optimization.rows.at(-1)).toEqual([0.09, 1601, 9]);
+  });
+});
+
+describe("what a model draws with ide/vis.mzn", () => {
+  const draws = (section: string, type: string, userData: object, page = `std/ide/${type}.html`) =>
+    ({
+      type: "trace",
+      section,
+      message: { url: page, userData: { type, ...userData } },
+    }) satisfies Message;
+  const found = (value: number, ...data: unknown[]): Message => ({
+    type: "solution",
+    output: {
+      dzn: `_objective = ${value};\n`,
+      ...Object.fromEntries(data.map((one, i) => [`mzn_vis_${i}`, one])),
+    },
+    time: 500,
+  });
+  const words = (items: Item[]) =>
+    items.map(({ kind, text, data }) => {
+      if (kind === "text/plain") return data;
+      return text ?? (data as { rows?: unknown; steps?: unknown }).rows ?? data;
+    });
+  const LABELS = { seriesLabels: null, dataLabels: ["a", "b"] };
+
+  test("is the best solution, then a step for each, all on one scale", () => {
+    const { drawing } = shown([
+      draws("mzn_vis_0", "bar", LABELS),
+      MAXIMIZE,
+      found(1, [[1, -4]]),
+      found(2, [[2, 0]]),
+      status("OPTIMAL_SOLUTION"),
+    ]);
+    const [title, best, trace] = drawing;
+    expect(words(drawing.slice(0, 2))).toEqual([
+      "Solution 2 (objective 2)\n",
+      "2 values as bars.\na: 2\nb: 0",
+    ]);
+    expect(title?.id).not.toBe(best?.id);
+    const steps = (trace?.data as { steps: { title: string; items: Item[] }[] } | undefined)?.steps;
+    expect(steps?.map((step) => step.title)).toEqual([
+      "Solution 1 (objective 1)",
+      "Solution 2 (objective 2)",
+    ]);
+    // The line at zero stands where the other solution has a bar to its left.
+    expect(best?.data).not.toContain("stroke=");
+    expect(steps?.[1]?.items[0]?.data).toContain("stroke=");
+  });
+
+  test("is words or a table where no picture is made of it, and never an error", () => {
+    const graph = {
+      highlight: false,
+      nodes: ["1", "2", "3"],
+      nodeLabels: ["Rome", "Oslo", "Bonn"],
+      from: ["1", "2"],
+      to: ["2", "3"],
+      edgeLabels: ["x", "y"],
+    };
+    const { drawing } = shown([
+      draws("mzn_vis_0", "graph", graph),
+      draws("mzn_vis_1", "line-time", { seriesLabels: ["cost"] }),
+      draws("mzn_vis_2", "", {}, "mine.html"),
+      draws("mzn_vis_3", "gantt", {}),
+      SATISFY,
+      found(1, { ns: [true, true, false], es: [true, false] }, [7], {}, { wrong: 1 }),
+    ]);
+    expect(words(drawing)).toEqual([
+      "The graph of the solution, in words:\nNodes: Rome, Oslo\nEdges: Rome – Oslo (x)\n",
+      [[0.5, 7]],
+      "The model draws with a page of its own, mine.html. Only MiniZinc's IDE opens one.\n",
+      "The data that the model gives std/ide/gantt.html are not drawn here.\n",
+    ]);
+  });
+
+  test("is a sentence where there is nothing to draw", () => {
+    expect(words(shown([SATISFY, found(1), SOON]).drawing)).toEqual([
+      expect.stringContaining('"ide/vis.mzn"'),
+    ]);
+    expect(words(shown([SATISFY, status("UNSATISFIABLE"), SOON]).drawing)).toEqual([
+      "No solution: the constraints cannot all hold.\n",
+    ]);
   });
 });
 

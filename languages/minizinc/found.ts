@@ -1,11 +1,12 @@
 /**
- * What a run of MiniZinc found, as the items of four outputs: the solutions, the way of an
- * optimization to its best one, the statistics and the flat model. It is told the messages of the
+ * What a run of MiniZinc found, as the items of five outputs: the solutions, what the model draws of them,
+ * the way of an optimization to its best one, the statistics and the flat model. It is told the messages of the
  * command (stream.ts). A sentence here says no more than the solver reported: that there is nothing
  * more to find, or nothing better, is known from the status that ends a search, which a search
  * that was stopped does not give.
  */
 import type { Item } from "@paidia/protocol";
+import { traceItem } from "@paidia/worker";
 import type { Sink } from "../shared-run.ts";
 import {
   type Cell,
@@ -22,7 +23,18 @@ import {
   table,
 } from "../show.ts";
 import { jsonEntries, readJson, readValues, type Variable } from "./dzn.ts";
-import { asksForAll, isCompiler, MAX_FLAT, MAX_NAMED, type Message, solverOf } from "./stream.ts";
+import { drawn, type Moment } from "./drawing.ts";
+import type { Part } from "./solve.ts";
+import {
+  asksForAll,
+  type Drawing,
+  drawingOf,
+  isCompiler,
+  MAX_FLAT,
+  MAX_NAMED,
+  type Message,
+  solverOf,
+} from "./stream.ts";
 
 /** How often a table that grows is drawn again. */
 const REDRAW_MS = 500;
@@ -50,8 +62,18 @@ const NONE: Record<string, string> = {
   UNSAT_OR_UNBOUNDED: "No best solution: there is none at all, or the objective has no bound.",
 };
 
+const titleOf = ({ number, objective }: { number: number; objective: string | undefined }) =>
+  `Solution ${number}${objective === undefined ? "" : ` (objective ${objective})`}`;
+
+const NO_DRAWING = `The model draws nothing. MiniZinc's own functions for it are in "ide/vis.mzn":
+vis_gantt for a schedule, vis_geost_2d for shapes in a plane, vis_bar for numbers.
+For example: output vis_gantt(start, duration);`;
+
+/** The outputs that are made here. */
+type Shows = Exclude<Part, "run">;
+
 export class Found {
-  readonly #sink: Pick<Sink<"solution" | "optimization" | "statistics" | "flatzinc">, "emit">;
+  readonly #sink: Pick<Sink<Shows>, "emit">;
   readonly #keepObjective: boolean;
   /** Whether the reader asked for all solutions. */
   readonly #all: boolean;
@@ -65,7 +87,10 @@ export class Found {
     time: number;
     objective: string | undefined;
     variables: Variable[];
+    /** For each drawing. */
+    drawings: unknown[];
   }>();
+  readonly #drawings: Drawing[] = [];
   #last: Variable[] = [];
   #total = 0;
   #status = "";
@@ -80,11 +105,7 @@ export class Found {
   #timer: ReturnType<typeof setTimeout> | undefined;
 
   /** `argv`: the reader's arguments. `limit`: the milliseconds the whole run may take. */
-  constructor(
-    sink: Pick<Sink<"solution" | "optimization" | "statistics" | "flatzinc">, "emit">,
-    argv: string[],
-    limit: number | undefined,
-  ) {
+  constructor(sink: Pick<Sink<Shows>, "emit">, argv: string[], limit: number | undefined) {
     this.#sink = sink;
     this.#keepObjective = argv.includes("--output-objective");
     this.#all = asksForAll(argv);
@@ -130,6 +151,11 @@ export class Found {
       case "flat":
         this.#flat += message.text;
         break;
+      case "trace": {
+        const drawing = drawingOf(message);
+        if (drawing) this.#drawings.push(drawing);
+        break;
+      }
       case "more":
         this.#total += message.solutions;
         break;
@@ -167,9 +193,10 @@ export class Found {
     const variables = dzn === undefined ? readJson(json ?? "{}") : readValues(dzn);
     const objective = variables.find(({ name }) => name === "_objective")?.text;
     this.#last = variables.filter(({ name }) => name !== "_objective");
+    const drawings = this.#drawings.map(({ section }) => message.output[section]);
     this.#solutions.add(
-      { number: this.#total, time: message.time ?? 0, objective, variables: this.#last },
-      (dzn ?? json ?? "").length,
+      { number: this.#total, time: message.time ?? 0, objective, variables: this.#last, drawings },
+      (dzn ?? json ?? "").length + JSON.stringify(drawings).length,
     );
     this.#timer ??= setTimeout(() => {
       this.#timer = undefined;
@@ -191,7 +218,57 @@ export class Found {
   #draw(): void {
     if (this.#total === 0) return;
     this.#sink.emit("solution", [this.#table()]);
-    if (this.optimizing) this.#sink.emit("optimization", [this.#way()]);
+    if (!this.optimizing) return;
+    this.#sink.emit("optimization", [this.#way()]);
+    this.#sink.emit("drawing", this.#pictures());
+  }
+
+  /** The solutions for one of the drawings. */
+  #moments(drawing: number): Moment[] {
+    return this.#solutions
+      .shown(this.optimizing)
+      .map(({ time, drawings }) => ({ time, data: drawings[drawing] }));
+  }
+
+  /** What the model draws of its best or only solution, and what is one picture of all solutions. */
+  #pictures(): Item[] {
+    const best = this.optimizing ? this.#solutions.shown(true).at(-1) : undefined;
+    const items = this.#drawings.flatMap((drawing, i): Item[] => {
+      const { item, each } = drawn(drawing, this.#moments(i));
+      return each && !this.#hasBest ? [] : [item];
+    });
+    // A better solution takes the place of the one before.
+    return [...(best && items.length > 0 ? [note(titleOf(best))] : []), ...items].map(
+      (item, i): Item => ({ ...item, id: `drawing-${i}`, op: "replace" }),
+    );
+  }
+
+  /** What it draws of several solutions, a step for each. */
+  #steps(): Item[] {
+    const rows = this.#solutions.shown(this.optimizing);
+    if (rows.length < 2) return [];
+    const each = this.#drawings.flatMap((drawing, i) => {
+      const items = drawn(drawing, this.#moments(i)).each?.();
+      return items ? [items] : [];
+    });
+    if (each.length === 0) return [];
+    const steps = rows.map((row, i) => ({
+      title: titleOf(row),
+      items: each.flatMap((items) => items[i] ?? []),
+    }));
+    return [traceItem(steps, rows.length < this.#total)];
+  }
+
+  #drawn(why: string | undefined): Item[] {
+    if (this.#total === 0) return [note(this.says(why))];
+    if (this.#drawings.length === 0) return [note(NO_DRAWING)];
+    // The best solution of an optimization is there already.
+    return [...(this.optimizing ? [] : this.#pictures()), ...this.#steps()];
+  }
+
+  /** Whether one solution is the one to look at. */
+  get #hasBest(): boolean {
+    return this.optimizing || this.#total === 1;
   }
 
   /** One row for each solution. */
@@ -295,8 +372,9 @@ export class Found {
     const shown = this.#solutions.shown(this.optimizing).length;
     this.#sink.emit("solution", [
       note([this.says(why), ...rowsOf(shown, this.#total, this.optimizing)].join(" ")),
-      ...(this.optimizing || this.#total === 1 ? this.#last.flatMap(arrayOf) : []),
+      ...(this.#hasBest ? this.#last.flatMap(arrayOf) : []),
     ]);
+    this.#sink.emit("drawing", this.#drawn(why));
     this.#sink.emit("optimization", [note(this.#best(why))]);
     this.#sink.emit(
       "statistics",

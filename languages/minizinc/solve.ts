@@ -1,8 +1,9 @@
 /**
- * One run of MiniZinc, which five outputs show: what the command prints, the solution as tables,
- * the way of an optimization to its best solution, the statistics, and the flat model the solver
- * was given (found.ts). The command runs in a worker of its own (../command.ts), with `--json-stream`: its
- * messages are the data of the tables, and the text of the command is made from them (stream.ts).
+ * One run of MiniZinc, which six outputs show: what the command prints, the solution as tables, what
+ * the model draws of it (drawing.ts), the way of an optimization to its best solution, the statistics,
+ * and the flat model the solver was given (found.ts). The command runs in a worker of its own
+ * (../command.ts), with `--json-stream`: its messages are the data of the tables, and the text of the
+ * command is made from them (stream.ts).
  *
  * A run ends after `LIMIT_MS`, or the reader's `--time-limit`. The solvers then stop by themselves
  * with the best solution found; if one does not come to that (the compiler has no limit of its own
@@ -18,6 +19,7 @@ import {
   ALL_SOLUTIONS,
   countLines,
   DATA,
+  DRAWINGS,
   FLAT,
   type Message,
   MODEL,
@@ -28,7 +30,14 @@ import {
   WHOLE,
 } from "./stream.ts";
 
-export const PARTS = ["run", "solution", "optimization", "statistics", "flatzinc"] as const;
+export const PARTS = [
+  "run",
+  "solution",
+  "drawing",
+  "optimization",
+  "statistics",
+  "flatzinc",
+] as const;
 export type Part = (typeof PARTS)[number];
 
 /** How long a run may take, unless the reader's arguments say otherwise. */
@@ -119,6 +128,9 @@ export function argumentsOf({ stdin, argv }: Input): string[] {
     // Compiling alone, MiniZinc does not know this one.
     ...(compiles ? [] : ["--output-time"]),
     ...["--statistics", "--intermediate", "--fzn", FLAT],
+    // Their data come all the same, but not as text for the first output. With `--output-output-item` MiniZinc
+    // refuses a model that has no other output.
+    ...(argv.includes("--output-output-item") ? [] : ["--not-sections", DRAWINGS.join()]),
     ...limitOf(argv).options,
     MODEL,
     ...(stdin.trim() === "" ? [] : [dataFile(stdin)]),

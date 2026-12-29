@@ -1117,8 +1117,12 @@ MiniZinc with the solvers Gecode, Chuffed, HiGHS and Cbc, built to WebAssembly.
 
 - **Editor:** MiniZinc reads the model: its own syntax and type errors; hover from the standard library's
   documentation, completion and definitions.
-- **Outputs:** Output, the command's text; Solution, each as a table; Optimization, the way to an optimum;
-  Statistics; Flat model.
+- **Outputs:** Output, the command's text; Solution, each as a table; Drawing, what the model draws; Optimization,
+  the way to an optimum; Statistics; Flat model.
+- **Drawing:** a model draws with the functions of MiniZinc's own `ide/vis.mzn`: `output vis_gantt(start, duration);`
+  gives a schedule, `vis_geost_2d` shapes in a plane, `vis_bar` and `vis_column` bars. Lines and points
+  (`vis_line`, `vis_scatter`) are shown as tables, and graphs (`vis_graph`) in words. A page of your own
+  (`vis_server`) opens only in MiniZinc's IDE.
 - **Input:** the model's data, in MiniZinc's notation or as JSON; the arguments are MiniZinc's options, such as
   `--solver chuffed`.
 - **Parameters:** `all`, whether it looks for every solution; `seconds`, the most that a run may take.

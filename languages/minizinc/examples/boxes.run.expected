@@ -1,0 +1,5 @@
+x = [Books: 0, Lamp: 0, Plates: 2, Shoes: 3, Tools: 6, Toys: 0, Tent: 6];
+y = [Books: 0, Lamp: 2, Plates: 2, Shoes: 0, Tools: 0, Toys: 6, Tent: 3];
+length = 8;
+----------
+==========

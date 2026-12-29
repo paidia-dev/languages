@@ -29,8 +29,9 @@
 # Two workers (the framework's docs/protocol.md §3), both on the same module:
 #   lsp   MiniZinc reads the model without its data and solves nothing: its own
 #         syntax and type errors.
-#   run   the model, on Run. Five outputs show one run of the command: its text,
-#         the solution, the way to an optimum, the statistics, the flat model.
+#   run   the model, on Run. Six outputs show one run of the command: its text,
+#         the solution, what the model draws, the way to an optimum, the
+#         statistics, the flat model.
 # The run worker starts one more worker for each run, solver.js: MiniZinc holds
 # its thread until it ends, and only the end of a worker stops it at any point.
 #
@@ -62,8 +63,10 @@ let
   root = ../../languages/minizinc;
   sources = lib.fileset.unions [
     (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) root)
+    ../../languages/chart.ts
     ../../languages/command.ts
     ../../languages/command-worker.ts
+    ../../languages/described.ts
     ../../languages/ended.ts
     ../../languages/nested.ts
     ../../languages/runs.check.ts
@@ -76,7 +79,7 @@ let
 
   table = "application/vnd.playground.table+json";
 
-  # The five parts of one run (languages/minizinc/solve.ts), each useful alone.
+  # The six parts of one run (languages/minizinc/solve.ts), each useful alone.
   output =
     {
       id,
@@ -91,7 +94,7 @@ let
         "stdin"
         "argv"
       ];
-      # Each the same, so that the reader sets it once for the five.
+      # Each the same, so that the reader sets it once for the six.
       params = [
         {
           id = "seconds";
@@ -122,6 +125,16 @@ let
       id = "solution";
       title = "Solution";
       kinds = [
+        table
+        "text/plain"
+      ];
+    }
+    {
+      id = "drawing";
+      title = "Drawing";
+      kinds = [
+        "image/svg+xml"
+        "application/vnd.playground.trace+json"
         table
         "text/plain"
       ];
@@ -176,6 +189,15 @@ let
       shows = [
         "run"
         "solution"
+        "drawing"
+      ];
+    }
+    {
+      name = "Boxes in a van";
+      file = "boxes";
+      shows = [
+        "run"
+        "drawing"
       ];
     }
     {
@@ -206,7 +228,7 @@ let
       inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) minizinc-wasm minizinc-workers;
       source = {
         name = "MiniZinc";
-        description = "Constraint models in MiniZinc, solved in your browser by Gecode, Chuffed, HiGHS or CBC, the last two for floats too: the solutions, better and better, as tables, the statistics and the flat model; type errors as you type. The input is the model's data, in MiniZinc's notation or as JSON, and the arguments are MiniZinc's own, such as --solver chuffed or -a. One thread, 2 GB of memory, and 60 seconds unless --time-limit says otherwise.";
+        description = "Constraint models in MiniZinc, solved in your browser by Gecode, Chuffed, HiGHS or CBC, the last two for floats too: the solutions, better and better, as tables and as the drawings of ide/vis.mzn, the statistics and the flat model; type errors as you type. The input is the model's data, in MiniZinc's notation or as JSON, and the arguments are MiniZinc's own, such as --solver chuffed or -a. One thread, 2 GB of memory, and 60 seconds unless --time-limit says otherwise.";
         inherit version outputs;
         aliases = [ "mzn" ];
         extensions = [ ".mzn" ];

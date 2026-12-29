@@ -14,6 +14,8 @@ export const FLAT = "/dev/flat";
 export const MAX_FLAT = 1 << 19;
 /** As many variables without bounds are named; one more is sent, to know that there are more. */
 export const MAX_NAMED = 5;
+/** The sections with the drawings of `ide/vis.mzn`: as many of one model are shown. */
+export const DRAWINGS = Array.from({ length: 16 }, (_, i) => `mzn_vis_${i}`);
 /** As many solutions come whole; then they are counted, and one each second still comes. */
 export const WHOLE = 1000;
 
@@ -71,6 +73,21 @@ export type Message =
   | { type: "unbounded"; name: string }
   /** The command ended after so many milliseconds: of this package (solver.ts). */
   | { type: "end"; time: number };
+
+/** What `ide/vis.mzn` sends of a drawing when the model is compiled. */
+export interface Drawing {
+  /** The section of each solution that has its data. */
+  section: string;
+  /** The page that draws it in MiniZinc's IDE. */
+  url: string;
+  userData: unknown;
+}
+
+export function drawingOf(message: Message): Drawing | undefined {
+  if (message.type !== "trace" || !DRAWINGS.includes(message.section)) return undefined;
+  const { url, userData } = Object(message.message);
+  return typeof url === "string" ? { section: message.section, url, userData } : undefined;
+}
 
 export type Status =
   | "ALL_SOLUTIONS"
@@ -234,6 +251,7 @@ export class Text {
       }
       case "trace": {
         const { section, message: traced } = message;
+        if (drawingOf(message)) return out("");
         if (typeof traced === "string") return out(traced);
         // MiniZinc keeps this section for itself.
         if (section !== "trace_exp") return out(`${JSON.stringify(traced)}\n`);

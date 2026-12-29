@@ -1,5 +1,5 @@
 /**
- * The run worker of the MiniZinc package: minizinc.wasm on the reader's model, on Run. Five outputs
+ * The run worker of the MiniZinc package: minizinc.wasm on the reader's model, on Run. Six outputs
  * show one run (solve.ts). The reader's input is the data of the model, and the arguments are
  * MiniZinc's own options, such as `--solver chuffed` or `-a`.
  */
