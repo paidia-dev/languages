@@ -27,7 +27,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | SQL | D42, SQLite's own WebAssembly build L22 |
 | Prolog | D43, SWI-Prolog 11 from its source L26, terms as trees L145 |
 | Gleam | D44, its own language server L29 |
-| Lua | D45 |
+| Lua | D45, steps L142 |
 | PHP | L36 |
 | R (after the split) | L42 |
 | Standard ML | D46 |
@@ -7306,3 +7306,18 @@ so: `same as point`. That is what the arrows are for, and it reads on a narrow p
 - **A session is not used.** Steps run after the reader's run, so a cell would run twice in its session. They show the cell as
   a program of its own.
 - **The input is what the reader typed for the run before** (`languages/last-run.ts`), and nobody is asked again.
+
+### L142. Lua's steps (2026-12-29)
+
+Lua's Steps look like Python's (L141). They come from Lua's own hook, `lua_sethook`, on which its debug library is built.
+
+- **C hears, Lua writes.** The hook in `playground.c` hears of each line and each call of the program's own functions.
+  `languages/lua/steps.lua` writes what is in the variables. It is a chunk beside the program, and the program finds no
+  name of it.
+- **Lua knows lines, not statements.** The worker finds which lines are one statement from the brackets and the keywords
+  of the text, and the name of a function that is defined there.
+- **A table is written with its fields,** the list first and then the names in their order. What is in its metatable is
+  the text's to say; a table that only holds functions says how many: `{}`, `2 functions`.
+- **A name whose block has just ended is still shown once:** `y` after `local y = x`, the last statement of a loop. Lua
+  itself no longer has it then, but its value is still there.
+- **A `<const>` that Lua knows before the program runs** is no variable, and is not shown.

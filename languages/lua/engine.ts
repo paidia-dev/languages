@@ -2,7 +2,7 @@
  * Lua's WebAssembly module (`lua.wasm`, playground.c) behind three calls:
  * parse a chunk, run one, list its bytecode. The module is standalone (no
  * Emscripten glue): its imports are `playground.library`, a file of the site's
- * libraries, and the few WASI and Emscripten functions Lua's C library
+ * libraries, `playground.tell`, a step of a program, and the few WASI and Emscripten functions Lua's C library
  * reaches: the three streams, the clocks, an empty environment and the end of
  * the process, `os.exit`. The others answer "not supported". Both workers of
  * the package bundle this file, and the build of the site's libraries runs it
@@ -28,6 +28,8 @@ export interface World {
   atEnd?(): void;
   /** The files that `require` finds, by their paths. */
   library?: ReadonlyMap<string, string>;
+  /** Watches the program: the chunk that does (steps.lua), and what hears of each place and says whether it goes on. */
+  watch?: { chunk: string; tell(moment: string): boolean };
 }
 
 export interface Engine {
@@ -47,7 +49,14 @@ interface Exports {
   malloc(size: number): number;
   free(pointer: number): void;
   pg_check(code: number, length: number): number;
-  pg_run(prelude: number, preludeLength: number, code: number, length: number): number;
+  pg_run(
+    prelude: number,
+    preludeLength: number,
+    code: number,
+    length: number,
+    steps: number,
+    stepsLength: number,
+  ): number;
   pg_list(code: number, length: number): number;
   pg_text(): number;
   pg_text_len(): number;
@@ -79,7 +88,7 @@ export function preamble(given: { argv?: string[] | undefined; available?: strin
 
 const ENOSYS = 52;
 
-/** Thrown through the program by `os.exit`: no `pcall` and no coroutine of Lua's catches it. */
+/** Thrown through the program by `os.exit`, or by who has seen enough: no `pcall` and no coroutine of Lua's catches it. */
 class Exited {
   readonly status: number;
   constructor(status: number) {
@@ -157,6 +166,10 @@ function instantiate(module: WebAssembly.Module): Engine {
         view().setUint32(size, bytes, true);
         return copy;
       },
+      tell: (pointer: number, length: number) => {
+        const moment = new TextDecoder().decode(memory().subarray(pointer, pointer + length));
+        if (!world.watch?.tell(moment)) throw new Exited(0);
+      },
     },
     env: {},
     wasi_snapshot_preview1: wasi,
@@ -204,10 +217,18 @@ function instantiate(module: WebAssembly.Module): Engine {
     run(prelude, code, given) {
       const p = put(prelude);
       const c = put(code);
+      const w = given.watch && put(given.watch.chunk);
       world = given;
       input = encoder.encode(given.stdin ?? "");
       try {
-        const status = e.pg_run(p.pointer, p.length, c.pointer, c.length);
+        const status = e.pg_run(
+          p.pointer,
+          p.length,
+          c.pointer,
+          c.length,
+          w?.pointer ?? 0,
+          w?.length ?? 0,
+        );
         return { status, text: text() };
       } finally {
         // What a decoder still holds is an incomplete character at the end.
@@ -218,6 +239,7 @@ function instantiate(module: WebAssembly.Module): Engine {
         world = { write: () => {} };
         e.free(p.pointer);
         e.free(c.pointer);
+        if (w) e.free(w.pointer);
       }
     },
     list(code) {

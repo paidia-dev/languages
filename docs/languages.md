@@ -267,10 +267,12 @@ Lua itself, built to WebAssembly.
 
 - **Editor:** errors from Lua's own parser; hover and completion of the standard library; definitions of the
   text's functions, fields and variables.
-- **Outputs:** Output; Bytecode, the listing with each instruction linked to its line.
+- **Outputs:** Output; Steps, the first thousand, each a statement with the variables of the program and of the
+  calls under way; Bytecode, the listing with each instruction linked to its line.
 - **Input:** `io.read`; arguments in `arg`.
 - **Libraries:** [Lua modules, published ones and your own](nix.md#lua).
-- **Limits:** no files, no other programs, no network and no libraries in C.
+- **Limits:** no files, no other programs, no network and no libraries in C. Steps show no `<const>` whose value Lua
+  knows before the program runs, since there is no variable then.
 - **Download:** 0.14 MB.
 
 <a id="php"></a>

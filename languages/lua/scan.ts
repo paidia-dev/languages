@@ -66,11 +66,12 @@ function regions(text: string): Region[] {
 /**
  * `text` with the inside of every comment and string replaced by spaces
  * (newlines and string quotes stay), so that offsets and lines are unchanged
- * and nothing in them looks like code.
+ * and nothing in them looks like code. With `comments` the strings stay.
  */
-export function blank(text: string): string {
+export function blank(text: string, what: "all" | "comments" = "all"): string {
   const out = text.split("");
   for (const r of regions(text)) {
+    if (what === "comments" && !text.startsWith("--", r.start)) continue;
     const isString = text[r.start] === '"' || text[r.start] === "'";
     const from = isString ? r.start + 1 : r.start;
     const to = isString && r.closed ? r.end - 1 : r.end;
@@ -189,7 +190,7 @@ const names = (list: string): string[] =>
     .filter((n) => new RegExp(`^${NAME}$`).test(n));
 
 /** The keywords that open a block, and those that close one: `while` and `for` have a `do`. */
-const OPENS = new Set(["function", "if", "do", "repeat"]);
+export const OPENS: ReadonlySet<string> = new Set(["function", "if", "do", "repeat"]);
 const CLOSES = new Set(["end", "until"]);
 
 /** Where the block ends that `from` is in. */

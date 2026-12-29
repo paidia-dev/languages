@@ -10,8 +10,8 @@
 #   checks.lua-conformance  the conformance kit: a diagnostic, hover and
 #                           completion, every example, cancellation
 #   checks.lua-behaviour    input and arguments, the output streams, `os.exit`, the
-#                           absence of files, and completion of the program's
-#                           own tables (languages/lua/behaviour.check.ts)
+#                           absence of files, the steps of a run, and completion of
+#                           the program's own tables (languages/lua/behaviour.check.ts)
 #   checks.lua-libraries    `inspect' from nixpkgs and a module of the site's own
 #                           in a run and in the editor; a library with a C part
 #                           stops the build (./_libraries-check.nix)
@@ -25,8 +25,9 @@
 # Two workers (the framework's docs/protocol.md §3), both on the same module:
 #   lsp   Lua's own parser for diagnostics; hover and completion from a table
 #         of the standard library and a scan of the text (no Lua involved).
-#   run   `run` (a fresh state per run, `print` and `io.write` streamed) and
-#         `bytecode` (luac's listing, each instruction linked to its line).
+#   run   `run` (a fresh state per run, `print` and `io.write` streamed),
+#         `steps` (the same, with what is in the variables after each statement)
+#         and `bytecode` (luac's listing, each instruction linked to its line).
 # Two, not one, so that a program that never ends restarts the runner and not
 # the editor's diagnostics.
 #
@@ -66,6 +67,19 @@ let
       "application/vnd.playground.diagnostics+json"
     ];
     timeoutMs = 20000;
+  };
+
+  stepsOutput = {
+    id = "steps";
+    title = "Steps";
+    triggers = [ "demand" ];
+    inherit (runOutput) takes timeoutMs;
+    kinds = [
+      "text/x-ansi"
+      "text/plain"
+      "application/vnd.playground.state+json"
+      "application/vnd.playground.trace+json"
+    ];
   };
 
   bytecodeOutput = {
@@ -174,6 +188,7 @@ let
         ];
         outputs = [
           runOutput
+          stepsOutput
           bytecodeOutput
         ];
         examples = [
@@ -307,8 +322,10 @@ in
               f: (f.hasExt "ts" || f.hasExt "lua") && !lib.hasSuffix ".test.ts" f.name
             ) root)
             ../../languages/ended.ts
-            ../../languages/own-names.ts
+            ../../languages/frames.ts
             ../../languages/libraries.ts
+            ../../languages/own-names.ts
+            ../../languages/trace.ts
           ];
           script = "node languages/lua/build.ts $TMPDIR/workers";
           installPhase = "cp -r $TMPDIR/workers $out";
@@ -386,7 +403,10 @@ in
         lua-behaviour = config.npmTask {
           name = "lua-behaviour";
           full = true;
-          files = [ (root + "/behaviour.check.ts") ];
+          files = [
+            (root + "/behaviour.check.ts")
+            ../../languages/trace.ts
+          ];
           script = "node languages/lua/behaviour.check.ts ${lua}";
         };
       };

@@ -1,5 +1,5 @@
 /**
- * The run worker of the Lua package: serves `run` and `bytecode` with Lua
+ * The run worker of the Lua package: serves `run`, `steps` and `bytecode` with Lua
  * 5.5 built to WebAssembly (lua.wasm, playground.c). `run` executes the
  * program in a fresh state and streams what it writes as `text/x-ansi`; a
  * runtime or syntax error ends it with its message and traceback on stderr,
@@ -8,6 +8,8 @@
  * input text is what `io.read`, `io.lines()` and `io.stdin` read, and their
  * arguments are `arg[1]` on. `require` finds the modules of the site's
  * libraries (./library.ts).
+ * `steps` runs the program again, and shows what is in its variables after each
+ * statement (./steps.lua).
  * `bytecode` lists the compiled chunk as `luac -l -l` does, each instruction
  * linked to its line.
  *
@@ -15,10 +17,11 @@
  * host's timeout, which restarts this worker (the framework's docs/protocol.md §4.4).
  */
 import type { Item } from "@paidia/protocol";
-import { serve, type Server } from "@paidia/worker";
+import { type ProduceContext, serve, type Server } from "@paidia/worker";
 import { endedWith, ending, withoutInput } from "../ended.ts";
+import { Frames } from "../frames.ts";
 import { available, listLibraries, readLibraries } from "../libraries.ts";
-import { loadEngine, preamble } from "./engine.ts";
+import { loadEngine, preamble, type World } from "./engine.ts";
 import type { LuaLibrary } from "./library.ts";
 import {
   LINE_BREAK,
@@ -29,6 +32,8 @@ import {
   tidyTraceback,
 } from "./messages.ts";
 import PRELUDE from "./prelude.lua?raw";
+import WATCH from "./steps.lua?raw";
+import { statements } from "./steps.ts";
 
 async function start(): Promise<Server> {
   const [engine, libraries] = await Promise.all([
@@ -42,26 +47,33 @@ async function start(): Promise<Server> {
   );
   const modules = available(libraries);
 
+  /** Runs the program. `said` is what there is to say of its end, unless it ended well. */
+  function execute(context: ProduceContext, world: Pick<World, "write" | "watch">) {
+    const { document, stdin, argv } = context;
+    const before = preamble({ argv, available: modules }) + PRELUDE;
+    const { status, text, exit } = engine.run(before, document.text, {
+      stdin,
+      atEnd: withoutInput(context),
+      library: files,
+      ...world,
+    });
+    const message = tidyTraceback(programLines(text, document.firstLine));
+    const said = exit ? endedWith(exit) : status === 0 ? undefined : `lua: ${message}`;
+    return { text, said: said === undefined ? undefined : ending(`${said}\n`) };
+  }
+
   return {
     name: "lua",
     version: engine.version,
     produce: {
       run: (context) => {
-        const { document, print, stdin, argv } = context;
-        const before = preamble({ argv, available: modules }) + PRELUDE;
-        const outcome = engine.run(before, document.text, {
+        const { document, print } = context;
+        const { text, said } = execute(context, {
           write: (stream, text) => print(stream === 2 ? "stderr" : "stdout", text),
-          stdin,
-          atEnd: withoutInput(context),
-          library: files,
         });
-        if (outcome.exit)
-          return { status: "error", items: [ending(`${endedWith(outcome.exit)}\n`)] };
-        if (outcome.status === 0) return "ok";
-
-        const message = tidyTraceback(programLines(outcome.text, document.firstLine));
-        const located = locate(outcome.text);
-        const items: Item[] = [ending(`lua: ${message}\n`)];
+        if (!said) return "ok";
+        const items: Item[] = [said];
+        const located = locate(text);
         if (located !== undefined) {
           const range = syntaxRange(document.text, located);
           items.push({
@@ -70,6 +82,17 @@ async function start(): Promise<Server> {
           });
         }
         return { status: "error", items };
+      },
+
+      steps: (context) => {
+        const { preamble, placeOf } = statements(context.document);
+        const steps = new Frames(placeOf);
+        const { said } = execute(context, {
+          write: (stream, text) => steps.print(stream === 2 ? "stderr" : "stdout", text),
+          watch: { chunk: preamble + WATCH, tell: (moment) => steps.tell(moment) },
+        });
+        const items = steps.items(said ? [said] : [], context.host.kinds);
+        return { status: said ? "error" : "ok", items };
       },
 
       bytecode: ({ document }) => {
