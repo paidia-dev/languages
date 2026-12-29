@@ -392,6 +392,58 @@ describe("the adapter", () => {
     expect(answerTo(2)?.["result"]).toMatchObject({ status: "ok" });
   });
 
+  describe("gives the same goals however far coq-lsp has checked:", () => {
+    // The last sentence begins where the one before it ends.
+    const text = "Goal A. Proof. { idtac. }exact I.";
+    const spans = ["Goal A.", "Proof.", "{", "idtac.", "}", "exact I."].map((sentence) => {
+      const start = text.indexOf(sentence);
+      return { sentence, start, end: start + sentence.length };
+    });
+    const place = (character: number) => ({ line: 0, character });
+    /** coq-lsp's answer about a place once it has checked `spans`, as its `Info.find` looks for it. */
+    const said = (checked: typeof spans, params: Json) => {
+      const { character } = params["position"] as typeof at;
+      const inside = checked.find((s) => s.start <= character && character < s.end);
+      const last = checked.findLast(
+        (s) => (params["mode"] === "Prev" ? s.end : s.start) <= character,
+      );
+      return {
+        ...(last && { goals: { goals: [{ hyps: [], ty: `after ${last.sentence}` }] } }),
+        ...(inside && {
+          range: { start: place(inside.start), end: place(inside.end) },
+          messages: [`${inside.sentence} says this`],
+        }),
+      };
+    };
+    it.each([
+      ["the start of the text", 0, "No proof is open here."],
+      ["the end of a sentence", 7, "after Goal A."],
+      ["the start of a sentence", 8, "after Goal A."],
+      ["a place in a sentence", 9, "after Proof."],
+      ["the end of a sentence where the next one begins", 25, "after }"],
+    ])("%s", async (_, character, expected) => {
+      // It answers as soon as the last sentence that it has checked ends at the place or later.
+      const ready = [0, 1, 2, 3, 4, 5, 6].filter((n) => character <= (spans[n - 1]?.end ?? 0));
+      expect(ready.length).toBeGreaterThan(1);
+      const shown = [];
+      for (const n of ready) {
+        const t = harness();
+        t.open(text);
+        const range = { start: place(character), end: place(character) };
+        const params = { output: "goals", textDocument: { uri }, range };
+        t.host({ id: 2, method: "playground/produce", params });
+        while (t.toHost.at(-1)?.["id"] !== 2) {
+          const asked = t.toServer.at(-1)?.["params"] as Json;
+          await t.answer({ result: said(spans.slice(0, n), asked) });
+        }
+        const result = t.toHost.at(-1)?.["result"] as { items: { data: string }[] } | undefined;
+        shown.push(result?.items.map(({ data }) => data).join(""));
+      }
+      expect(new Set(shown).size).toBe(1);
+      expect(shown[0]).toContain(expected);
+    });
+  });
+
   it("says that a run begins once coq-lsp is at its text", () => {
     const t = harness();
     t.open("Check 1.");

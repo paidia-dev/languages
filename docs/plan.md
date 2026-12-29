@@ -574,6 +574,13 @@ gives. Rocq takes all of it; Agda takes the goals and the detail.
     the item's id `goals@<line>:<character>`, where they were asked. Any other host gets the
     text as before (`"Str"`). The goals output follows the cursor (`follow: "cursor"`), and
     the steps hold it where the reader stepped to.
+  - The goals at a place are those after the last sentence that begins before it (2026-12-29), as Abella's are. At
+    the start of a text no proof is open, as before the first step; a cursor right before a sentence shows
+    the goals before it, as Lean's does, and one in it or right behind it those after it. coq-lsp counts a
+    sentence that begins at the place too, but only once it is checked, and it answers as soon as it has
+    checked up to the place. So where a sentence begins at the end of the one before (`-simpl.`), or at the start
+    of the text, its answer depended on how fast the check was. There the worker asks for the goals before that
+    sentence (`mode: "Prev"`), and leaves out what the sentence says.
   - `playground/inspect` reads the ids: a hypothesis of that goal is shown as the goal holds
     it; any other name as `About` prints it, in a hidden copy of the document up to the last
     sentence that ends where the goals were asked, with coq-lsp's `textDocument/definition`

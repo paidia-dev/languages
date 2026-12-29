@@ -1191,8 +1191,16 @@ export function adapt({ host, server, root, theories, notes }: AdapterOptions): 
   }
 
   /**
-   * coq-lsp's goals at a place. Those that it did not print are asked for again, once nothing is left to
-   * check: each request interrupts the sentence that it is at, which it then checks from the start.
+   * The goals at a place: those after the last sentence that begins before it. So at the start of a text no
+   * proof is open, as before the first step, and where a step ends right before the next sentence (`-simpl.`)
+   * they are those after the step.
+   *
+   * coq-lsp counts a sentence that begins at the place too, but only once it has checked that one, and it
+   * answers as soon as it has checked up to the place. So where a sentence begins there, it is asked for the
+   * goals before that one; what that sentence says is no part of them.
+   *
+   * Goals that it did not print are asked for again, once nothing is left to check: each request interrupts
+   * the sentence that it is at, which it then checks from the start.
    */
   async function goals(
     { uri, version }: Open,
@@ -1207,12 +1215,18 @@ export function adapt({ host, server, root, theories, notes }: AdapterOptions): 
       pp_format: format,
       compact: false,
     };
+    /** Its answer, with the sentence that the place is in; none where it is between two. */
+    const said = async (mode?: "Prev") => {
+      const reply = await call("proof/goals", { ...params, ...(mode && { mode }) }, entry, signal);
+      return (reply["result"] ?? {}) as { goals?: unknown; range?: Range };
+    };
     for (;;) {
       const end = cuts.get(uri)?.range.start;
       if (end && before(end, position)) throw new Rpc(ErrorCodes.RequestFailed, NOT_CHECKED);
-      const reply = await call("proof/goals", params, entry, signal);
-      const { goals } = (reply["result"] ?? {}) as { goals?: unknown };
-      if (!JSON.stringify(goals ?? null).includes(INTERRUPTED)) return reply;
+      let result = await said();
+      if (result.range && !before(result.range.start, position))
+        result = { goals: (await said("Prev")).goals };
+      if (!JSON.stringify(result.goals ?? null).includes(INTERRUPTED)) return { result };
       do await new Promise((resolve) => setTimeout(resolve, SETTLED));
       while (!signal.aborted && (!idle || at));
     }

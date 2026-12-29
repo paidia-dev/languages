@@ -307,7 +307,8 @@ be taken for: a game of chess.
 ### Stepping
 
 A proof assistant that checks a document in steps declares the features `steps`, `checking`, `inspect` and `viewRange` on
-its worker's variant, and serves their methods.
+its worker's variant, and serves their methods. Its goals at a place are those after the last sentence that begins
+before it, so none are open at the start of the text. They must not depend on how far the check has come.
 
 - **`rocq`** steps a sentence at a time, and says what coq-lsp is still checking. It gives its goals as the kind of that
   name, each name a tag whose detail `playground/inspect` gives. Its goals output follows the cursor (`follow: "cursor"`).

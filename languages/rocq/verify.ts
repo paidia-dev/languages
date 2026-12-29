@@ -7,8 +7,8 @@
  *
  * Both answer alike: every example twice (a second run shows that runs do not affect each other:
  * its printed text equals `<name>.expected`, its status the manifest's, and one that is `ok` has
- * no problem); a proof's goals with their names, a tag in each and a name's detail; steps by
- * sentences; the diagnostics of the whole document once Rocq checked it; a document with many
+ * no problem); a proof's goals with their names, a tag in each and a name's detail; the goals where a
+ * sentence begins, before and after the check; steps by sentences; the diagnostics of the whole document once Rocq checked it; a document with many
  * errors; texts beside one that makes every warning an error, also behind a plugin, while that one is checked
  * and once it is closed; a time limit; `psatz` without its solver (the browser's); and a `Search` with more output than a page is
  * sent. In the browser's also a Standard Library that cannot be downloaded, and then can. On the remote also
@@ -160,6 +160,31 @@ try {
   const done = await produce(uri, "goals", after(proof, "all: reflexivity."));
   expect("goals: a proof done says so", itemsToText(done.items) === "No goals.\n", () =>
     JSON.stringify(done.items),
+  );
+
+  // The goals are those after the last sentence that begins before the place, however far Rocq has checked.
+  const close = "Goal True /\\ 1 = 1.\nsplit.\n{exact (* é𝔸 *) I. }reflexivity.\nQed.\n";
+  const closeUri = pkg.open(close);
+  const places = [
+    { line: 0, character: 0 },
+    { line: 1, character: 0 },
+    after(close, "{"),
+    after(close, "}"),
+  ];
+  const shown = async () => {
+    const all = [];
+    for (const place of places)
+      all.push(itemsToText((await produce(closeUri, "goals", place)).items).trim());
+    return all;
+  };
+  const early = await shown();
+  await produce(closeUri, "run");
+  const late = await shown();
+  const wanted = ["No proof is open here.", "True /\\ 1 = 1", "True", "1 = 1"];
+  expect(
+    "goals: at the start of a sentence they are those before it",
+    [early, late].every((all) => all.every((said, i) => said.split("\n").at(-1) === wanted[i])),
+    () => JSON.stringify([early, late]),
   );
 
   // --- Steps are Rocq's sentences. -------------------------------------------
