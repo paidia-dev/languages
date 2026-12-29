@@ -14,6 +14,25 @@ export interface Gforth {
   library?: Record<string, string>;
 }
 
+/** Where a program is, and what it holds there: told before each word that is read or run (page.fs). */
+export interface Moment {
+  /**
+   * Whether Gforth is about to read a word and run it, to read one of a definition and compile it, or to run one of
+   * a definition.
+   */
+  kind: "read" | "compile" | "run";
+  /** The line, from 0, and where in it the word before ends. */
+  line: number;
+  from: number;
+  /** The stacks, the top last. */
+  stack: number[];
+  floats: number[];
+  /** Where the data of the newest word begins, and where all of the program's data ends. */
+  body: number;
+  here: number;
+  memory: DataView;
+}
+
 /** Whether a program may read a file of source text: it names one of the words that do. */
 export const includes = (source: string): boolean => /include|require|needs/i.test(source);
 
@@ -22,8 +41,8 @@ interface Exports {
   _initialize(): void;
   malloc(bytes: number): number;
   put_file(name: number, bytes: number, length: number): void;
-  /** Runs the program, and gives what the run ended with (page.fs). */
-  run(): number;
+  /** Runs the program, and gives what the run ended with (page.fs). With 1 it tells each step. */
+  run(steps: 0 | 1): number;
   /** Goes on after a trap, with the number Gforth throws for it. */
   resume(thrown: number): number;
   stack_top(): number;
@@ -42,6 +61,9 @@ const EARLY = 3;
 const IN_A_DEFINITION = 4;
 /** What `resume` gives when one fault follows the other and nothing goes on (playground.c). */
 const DAMAGED = 5;
+/** What tells a moment on stderr (page.fs): a kind by its number, and six cells more. */
+const KINDS = ["read", "compile", "run"] as const;
+const MOMENT_SIZE = 28;
 /** The numbers of the standard for what WebAssembly stops. */
 const INVALID_ADDRESS = -9;
 const OUT_OF_RANGE = -11;
@@ -89,6 +111,8 @@ export function interpret(
   write: (stream: 1 | 2, text: string) => void,
   /** Hears of a read that finds the input at its end. */
   atEnd?: () => void,
+  /** Hears of each moment, if the program is watched, and says whether it goes on. */
+  watch?: (moment: Moment) => boolean,
 ): Outcome {
   const encoder = new TextEncoder();
   const input = encoder.encode(stdin);
@@ -101,9 +125,48 @@ export function interpret(
   let forth: Exports | undefined;
   const memory = () => (forth as Exports).memory.buffer;
   const view = () => new DataView(memory());
+  /** The cells and the floats of a stack whose top is at the address, the top last. */
+  const cells = (top: number): number[] => {
+    const own: number[] = [];
+    for (let at = (forth as Exports).stack_base() - 4; at >= top; at -= 4)
+      own.push(view().getInt32(at, true));
+    return own;
+  };
+  const reals = (top: number): number[] => {
+    const own: number[] = [];
+    for (let at = (forth as Exports).float_base() - 8; at >= top; at -= 8)
+      own.push(view().getFloat64(at, true));
+    return own;
+  };
+  const lines = source.split("\n");
+  const momentAt = (at: number): Moment | undefined => {
+    const [told = 0, offset = 0, row = 0, stack = 0, floats = 0, here = 0, body = 0] =
+      new Int32Array(memory(), at, MOMENT_SIZE / 4);
+    const kind = KINDS[told - 1];
+    const line = row - 1;
+    return (
+      kind && {
+        kind,
+        line,
+        from: characterAt(lines[line] ?? "", offset),
+        stack: cells(stack),
+        floats: reals(floats),
+        body,
+        here,
+        memory: view(),
+      }
+    );
+  };
 
   const page = {
     print: (stream: 1 | 2, at: number, length: number) => {
+      if (watch && stream === 2 && length === MOMENT_SIZE && at % 4 === 0) {
+        const moment = momentAt(at);
+        if (moment) {
+          if (!watch(moment)) throw new Exit(LEFT);
+          return;
+        }
+      }
       const bytes = new Uint8Array(memory(), at, length);
       if (stream === 2 && length === 1 && bytes[0] === 0) {
         report = "";
@@ -183,7 +246,7 @@ export function interpret(
 
   const depth = instance.emscripten_stack_get_current();
   let ended: number | undefined;
-  let go = () => instance.run();
+  let go = () => instance.run(watch ? 1 : 0);
   while (ended === undefined) {
     try {
       ended = go();
@@ -205,10 +268,8 @@ export function interpret(
     if (rest) write(stream, rest);
   }
 
-  const stack: number[] = [];
-  const floats: number[] = [];
-  if (ended === LEFT) return { left: true, stack, floats };
-  const failed = (failure: Failure) => ({ failure, left: false, stack, floats });
+  if (ended === LEFT) return { left: true, stack: [], floats: [] };
+  const failed = (failure: Failure) => ({ failure, left: false, stack: [], floats: [] });
   const line = (ended & 0xffffff) - 1;
   const how = ended >>> 24;
   if (how === DAMAGED)
@@ -234,11 +295,7 @@ export function interpret(
   }
   // A byte 0 the program wrote itself.
   if (report) write(2, report);
-  for (let cell = instance.stack_base() - 4; cell >= instance.stack_top(); cell -= 4)
-    stack.push(view().getInt32(cell, true));
-  for (let cell = instance.float_base() - 8; cell >= instance.float_top(); cell -= 8)
-    floats.push(view().getFloat64(cell, true));
-  return { left: false, stack, floats };
+  return { left: false, stack: cells(instance.stack_top()), floats: reals(instance.float_top()) };
 }
 
 /** A line, or the last one before it that has text. */

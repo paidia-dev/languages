@@ -6,7 +6,7 @@
  *   node languages/forth/check.ts <package-dir>
  *
  * The kit proves the workers answer; this proves what they answer: the stacks
- * after a run, the reader's input, each kind of error with its place, what
+ * after a run and after each step, the reader's input, each kind of error with its place, what
  * stands in for memory protection (gforth.patch, playground.c), that two
  * programs never meet, and that the grammar colours every word.
  */
@@ -14,7 +14,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { startPackage } from "@paidia/core/conformance";
 import { type Grammar, Highlighter } from "@paidia/core/highlight";
-import type { Range } from "@paidia/protocol";
+import { type Range, STATE_KIND, type State } from "@paidia/protocol";
+import { stepText, traceOf } from "../trace.ts";
 import type { Words } from "./word.ts";
 
 const [dir] = process.argv.slice(2);
@@ -29,22 +30,25 @@ interface Produced {
   /** How many pieces of text came, one after the other. */
   pieces: number;
   /** The values of the stack and then of the floats', the top first. */
-  stack: unknown[];
+  stack: string[];
   problems: { range: Range; message: string }[];
 }
 
 let count = 0;
-async function produce(text: string, stdin?: string, firstLine = 0): Promise<Produced> {
+async function ask(output: "run" | "steps", text: string, stdin?: string, firstLine = 0) {
   const uri = run.open(text, { uri: `playground:///check/p${++count}.fth` });
-  const { status, items } = await run.produce(
+  return await run.produce(
     {
-      output: "run",
+      output,
       textDocument: { uri, text, firstLine },
-      trigger: "run",
+      trigger: output === "run" ? "run" : "demand",
       ...(stdin === undefined ? {} : { stdin }),
     },
     { timeoutMs: 60_000 },
   );
+}
+async function produce(...asked: [text: string, stdin?: string, firstLine?: number]) {
+  const { status, items } = await ask("run", ...asked);
   const stream = (name: string) =>
     items
       .filter((i) => i.kind === "text/x-ansi")
@@ -52,19 +56,20 @@ async function produce(text: string, stdin?: string, firstLine = 0): Promise<Pro
       .filter((d) => d.stream === name)
       .map((d) => d.text)
       .join("");
-  return {
+  const produced: Produced = {
     status,
     stdout: stream("stdout"),
     stderr: stream("stderr"),
     pieces: items.filter((i) => i.kind === "text/x-ansi").length,
     stack: items
-      .filter((i) => i.kind === "application/vnd.playground.table+json")
-      .flatMap((i) => (i.data as { rows: unknown[][] }).rows)
-      .map(([, value]) => value),
+      .filter((i) => i.kind === STATE_KIND)
+      .flatMap((i) => (i.data as State).groups)
+      .flatMap(({ cells }) => cells.map(({ value }) => value)),
     problems: items
       .filter((i) => i.kind === "application/vnd.playground.diagnostics+json")
       .flatMap((i) => i.data as Produced["problems"]),
   };
+  return produced;
 }
 
 let failed = 0;
@@ -357,6 +362,67 @@ await prints(
     () => show([one, two]),
   );
   await prints("a new run starts afresh", "DEPTH . BASE @ . [DEFINED] MINE .", "0 10 0 ");
+}
+
+// The steps.
+async function steps(name: string, text: string, wanted: string[], stdin?: string) {
+  const { items } = await ask("steps", text, stdin);
+  const said = traceOf(items)
+    .steps.map(stepText)
+    .join("\n")
+    .replace(/address \d+/g, "address");
+  expect(name, said === wanted.join("\n"), () => said);
+}
+await steps(
+  "a step for each word, also in a definition, with the stacks and the variables",
+  `VARIABLE X  \\ a comment
+: PUT ( n -- ) [ 2 ] LITERAL * DUP IF X ! ELSE DROP THEN ;
+300 PUT  CREATE A 1 , 2 ,  A CELL+ @ X +!
+." Hello"  1.5e F.`,
+  [
+    "VARIABLE X | X: 0, new",
+    "300 | 300, new",
+    "PUT",
+    "LITERAL | 2, new",
+    "* | 600, was 300",
+    "DUP | 600, new",
+    "IF",
+    "X | X (address), new",
+    "! | X: 600, was 0",
+    "CREATE A | A: empty, new",
+    "1 | 1, new",
+    ", | A: 1, was empty",
+    "2 | 2, new",
+    ", | A: 1 2, was 1",
+    "A | A (address), new",
+    "CELL+ | A+4 (address), was A",
+    "@ | 2, was A+4",
+    "X | X (address), new",
+    "+! | X: 602, was 600",
+    '." Hello" | Prints "Hello".',
+    "1.5e | 1.5, new",
+    'F. | Prints "1.5 ".',
+  ],
+);
+await steps("the word that fails is the last step", ": HALF 0 / ;\n4 HALF", [
+  "4 | 4, new",
+  "HALF",
+  "0 | 0, new",
+  "/ | line 2: Division by zero\n  line 1, at /\n",
+]);
+await steps("also one that Gforth cannot compile", "1\n: X 2 PLUS ;", [
+  "1 | 1, new",
+  "PLUS | line 2: Undefined word: PLUS\n",
+]);
+await steps("the steps read the input", "KEY EMIT", ["KEY | 107, new", 'EMIT | Prints "k".'], "k");
+{
+  const { status, items } = await ask("steps", ": F 0 BEGIN 1+ AGAIN ; F");
+  const { steps, more } = traceOf(items);
+  expect(
+    "a program without an end has a thousand steps, and more",
+    status === "ok" && steps.length === 1000 && more === true,
+    () => `${status} ${steps.length}`,
+  );
 }
 
 // Every word of the standard has a colour, in capitals and in small letters.

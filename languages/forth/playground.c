@@ -155,10 +155,12 @@ EMSCRIPTEN_KEEPALIVE void put_file(char *name, char *bytes, int length) {
   fclose(file);
 }
 
-/* Runs the program, and gives what the run ended with (page.fs). */
-EMSCRIPTEN_KEEPALIVE int run(void) {
-  static char start[] = "s\" run-page\" page-words find-name-in name>interpret execute";
-  static char *argv[] = {"gforth", "-i", "/gforth.fi", "-e", start, NULL};
+/* Runs the program, and gives what the run ended with (page.fs). `steps': whether it tells each. */
+EMSCRIPTEN_KEEPALIVE int run(int steps) {
+#define PAGE_WORD(name) "s\" " name "\" page-words find-name-in name>interpret execute "
+  static char only[] = PAGE_WORD("run-page");
+  static char watched[] = PAGE_WORD("watch-page") PAGE_WORD("run-page");
+  char *argv[] = {"gforth", "-i", "/gforth.fi", "-e", steps ? watched : only, NULL};
   setvbuf(stdin, NULL, _IONBF, 0);
   setvbuf(stdout, NULL, _IONBF, 0);
   setvbuf(stderr, NULL, _IONBF, 0);

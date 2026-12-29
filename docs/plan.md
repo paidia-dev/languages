@@ -80,6 +80,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | AlphaTex, sheet music | L115 |
 | Symbols by name: Agda, Lean, Rzk | L116 |
 | The state of an assembly program | L98, L117 |
+| The steps of a run: Forth | L140 |
 
 The partition for the inputs and the engine vocabulary are D70; the split itself is D72.
 
@@ -1793,7 +1794,7 @@ and an image with every word that Gforth writes in Forth, compiled.
   which is an error here.
 - **The run** interprets the program as a file, on a new instance each time. What it prints is text;
   the stack it leaves is a table, top first, decimal and hexadecimal, and so are its floats: a
-  kind of their own beside the text. Files are in the module's memory, and gone after the run. No
+  kind of their own beside the text (**amended** by L140: they are cells). Files are in the module's memory, and gone after the run. No
   run gives up the thread, also not in `MS`, so two playgrounds, which share the worker, never
   meet; a check runs two at once.
 - **Errors** are Gforth's, with the word and the calls that led there, each with its line, counted
@@ -7255,3 +7256,30 @@ D256 and D271), and `languages/steps.ts` does for the five packages. An older pa
 - **A run ends early if its steps are long.** The registers and the stack may take three quarters of what a trace holds.
   The rest is for the memory, which is known at the end. Until then the last steps of such a run were left out, though the
   machine had made them. A step has about 1,800 characters.
+
+### L140. The steps of a run, and Forth's (2026-12-29)
+
+An output Steps shows a run under a slider: what ran, marked in the editor, and what the program then holds, as cells that
+say what they were before. It is a tab beside Output. The program runs a second time when the reader opens it, so that
+Run stays as fast as it was.
+
+**What all have,** in `languages/trace.ts`:
+
+- **The interpreter says where it is.** It calls the recorder at each place, and what ran before that place is a step with the
+  state found there.
+- **What only orders the text is no step,** such as a comment or a definition, unless it prints or changes something.
+- **Hidden lines are no steps.** What runs in the setup that a page's author hides is a part of the step that called it.
+- **1,000 steps,** as many as the page takes. Then the program is stopped, so one without an end is shown too.
+
+**Forth.** Gforth has a hook of its own, `before-word`, called before each word that it reads.
+
+- **The steps go into definitions.** There the hook also compiles a call that tells the stacks, as Gforth's own `~~` does. A
+  tool that watches only the words of the program's lines would show `SQUARE` as one step, and `DUP *` is what a reader
+  wants to see.
+- **A word's text is what Gforth took for it,** up to where it reads the next: `VARIABLE X`, `." Hello"`. The worker needs
+  no list of the words that read on.
+- **Variables** are what `VARIABLE`, `VALUE` and `CREATE` make, and the program's own words that make some: a list of cells up
+  to the next definition. An address on the stack is called by the variable there, `X` or `A+4`, with its number beside it.
+- **Not shown:** locals and the return stack, which Gforth uses for itself too.
+- **The stacks that a run leaves are cells as well,** in place of a table with a row for each. The number in
+  hexadecimal stands beside one above 255.

@@ -20,8 +20,8 @@
 #       The conformance kit: an undefined word, hover, completion, a definition, every
 #       example.
 #   checks.forth-behaviour
-#       What the kit does not ask (languages/forth/check.ts): the stacks after a run, input,
-#       files, each kind of error and its place, and a colour for every word.
+#       What the kit does not ask (languages/forth/check.ts): the stacks after a run and after
+#       each step, input, files, each kind of error and its place, and a colour for every word.
 #   checks.forth-own-tests
 #       Gforth's own tests, as its Makefile runs them.
 #   checks.forth-standard-tests
@@ -55,8 +55,21 @@ let
       takes = [ "stdin" ];
       kinds = [
         "text/x-ansi"
-        "application/vnd.playground.table+json"
+        "application/vnd.playground.state+json"
         "application/vnd.playground.diagnostics+json"
+      ];
+      timeoutMs = 10000;
+    }
+    {
+      id = "steps";
+      title = "Steps";
+      triggers = [ "demand" ];
+      takes = [ "stdin" ];
+      kinds = [
+        "text/x-ansi"
+        "text/plain"
+        "application/vnd.playground.state+json"
+        "application/vnd.playground.trace+json"
       ];
       timeoutMs = 10000;
     }
@@ -66,7 +79,7 @@ let
   source = {
     name = "Forth";
     version = "Gforth ${version}";
-    description = "Gforth, the GNU project's Forth, built to WebAssembly: every word set of the Forth 2012 standard and Gforth's own words. A cell has 32 bits, and capitals do not count. `require` finds string.fs, random.fs, struct.fs, mini-oof2.fs and ttester.fs only; files are gone after the run; there is no C interface and no threads. A run shows the stacks it leaves, and names an error with its line and the calls that led there. KEY and ACCEPT read the input.";
+    description = "Gforth, the GNU project's Forth, built to WebAssembly: every word set of the Forth 2012 standard and Gforth's own words. A cell has 32 bits, and capitals do not count. `require` finds string.fs, random.fs, struct.fs, mini-oof2.fs and ttester.fs only; files are gone after the run; there is no C interface and no threads. A run shows the stacks it leaves, and names an error with its line; Steps shows them after each word. KEY and ACCEPT read the input.";
     aliases = [ "gforth" ];
     extensions = [
       ".fth"
@@ -401,6 +414,8 @@ in
           name = "forth-workers";
           files = [
             ../../languages/ended.ts
+            ../../languages/show.ts
+            ../../languages/trace.ts
           ]
           ++ map (f: root + "/${f}") [
             "build.ts"
@@ -408,6 +423,7 @@ in
             "lsp.ts"
             "run.ts"
             "scan.ts"
+            "steps.ts"
             "word.ts"
           ];
           script = "node languages/forth/build.ts $TMPDIR/workers";
@@ -451,7 +467,10 @@ in
               "engine.ts"
               "read.ts"
             ]
-            ++ [ ../../languages/ended.ts ];
+            ++ [
+              ../../languages/ended.ts
+              ../../languages/trace.ts
+            ];
           script = "node languages/forth/check.ts ${forth}";
         };
 

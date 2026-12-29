@@ -703,15 +703,17 @@ stack: arrays are drawn, and an image array is a picture, also by `&ims`.
 `forth`, `gforth` · Gforth 1.0.2
 
 Gforth, the GNU project's Forth, built to WebAssembly: every word set of the Forth 2012 standard, and Gforth's
-own words. A run shows what the program prints, then the stacks it leaves, as tables. An error comes with its
-line, its word and the calls that led there.
+own words. A run shows what the program prints, then the stacks it leaves, the top first. An error comes with its
+line, its word and the calls that led there. The output Steps goes through the run word by word, also inside a
+definition, and shows the stacks and the variables after each.
 
 - **Editor:** a scan of the text: undefined words and control words that do not match; hover and completion of
   1,200 words, with their stack effects, and of the program's own; definitions.
-- **Outputs:** Output.
+- **Outputs:** Output; Steps, the first thousand.
 - **Input:** `KEY`, `ACCEPT`. A program gets no arguments.
-- **Limits:** a cell has 32 bits. `require` finds `string.fs`, `random.fs`, `struct.fs`, `mini-oof2.fs` and
-  `ttester.fs` only. There is no interface to C, and there are no threads.
+- **Limits:** a cell has 32 bits. Steps do not show locals or the return stack. `require` finds `string.fs`,
+  `random.fs`, `struct.fs`, `mini-oof2.fs` and `ttester.fs` only. There is no interface to C, and there are no
+  threads.
 - **Download:** 0.48 MB.
 
 <a id="logo"></a>

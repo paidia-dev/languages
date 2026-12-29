@@ -72,6 +72,21 @@ create page-aborted ," the program stopped itself with ABORT"
     0 stderr emit-file drop
     dup >r ['] DoError catch IF  drop r@ .error  THEN  rdrop ;
 
+\ The steps of a run (engine.ts, `Moment'). Before each word of the program, Gforth's hook tells
+\ where the reading is and what is on the stacks. Before a word of a definition it also compiles a
+\ call that tells the same when the definition runs, as ~~ would.
+create page-moment 7 cells allot
+: page-tell ( line offset kind -- )
+    page-moment !  page-moment cell+ 2!
+    sp@ page-moment 3 cells + !  fp@ page-moment 4 cells + !
+    here page-moment 5 cells + !  latestnt >body page-moment 6 cells + !
+    page-moment 7 cells stderr write-file drop ;
+: page-watch ( -- )
+    page-line? 0= IF  EXIT  THEN
+    sourceline# >in @  state @ 0= IF  1 page-tell EXIT  THEN
+    2dup 2 page-tell  swap ]] literal literal 3 page-tell [[ ;
+: watch-page ( -- )  ['] page-watch is before-word ;
+
 \ The program's text is the file main.fs. What the run ends with: 0 for BYE and QUIT, or the
 \ line and, above it, 1 after an error, 2 at the end, where the stacks are the program's, 3 at
 \ one that came early, 4 at one in the middle of a definition.

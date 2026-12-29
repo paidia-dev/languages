@@ -29,7 +29,7 @@ test("Forth runs, shows its stack, says what is wrong and is checked as it is ty
   await page.keyboard.press("ControlOrMeta+Enter");
   await expect
     .poll(() => editor.getAttribute("data-ran"), { timeout: 60_000 })
-    .toMatch(/\["top",1,"\$1"\],\["1",2,"\$2"\],\["2",1,"\$1"\].*\["top",1.5\]/);
+    .toContain('"cells":[{"value":"1"},{"value":"2"},{"value":"1"}]},{"title":"Floats"');
   const { streamed } = JSON.parse((await editor.getAttribute("data-ran")) ?? "{}") as {
     streamed: { data: { text: string } }[];
   };
