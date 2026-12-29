@@ -22,8 +22,9 @@ A new dependency or vendored file must be under one of these: `MIT`, `BSD-2-Clau
 `LGPL-2.1-or-later WITH OCaml-LGPL-linking-exception`),
 the GPL-3.0 (a bundled toolchain only: `GPL-3.0-only`, `GPL-3.0-or-later`,
 `GPL-3.0-or-later WITH GCC-exception-3.1`, `GPL-3.0-or-later WITH Bison-exception-2.2`), `EUPL-1.2`, `MPL-2.0`,
-and permissive ones like them (`ISC`, `Zlib`, `0BSD`, `BSL-1.0`, `Unicode-3.0`, `CC0-1.0`, `Unlicense`, and `MIT-0`,
-which is MIT without the duty to keep its notice; 2026-12-29);
+and permissive ones like them (`ISC`, `Zlib`, `0BSD`, `BSL-1.0`, `Unicode-3.0`, `CC0-1.0`, `Unlicense`, `MIT-0`,
+which is MIT without the duty to keep its notice, and `MIT-open-group`, which is MIT with the rule of `BSD-3-Clause`
+that the holder's name advertises nothing: X.Org's names of colours; both 2026-12-29);
 for fonts also `OFL-1.1`, for data also the W3C Document licence, `LicenseRef-W3C-Document` (the author,
 2026-12-02). For a bundled toolchain shipped unmodified, also `PHP-3.01` (none has it now),
 `GPL-2.0-only WITH Classpath-exception-2.0`, `EPL-1.0` and `EPL-2.0` (L20); OpenJDK's `java.base` classes under

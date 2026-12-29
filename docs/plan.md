@@ -18,7 +18,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | OxCaml | D25; the editor as for OCaml L126 |
 | Haskell | D26, local packages, a Compile output and the native GHC D58; Stop L63 |
 | JavaScript, TypeScript | D27, JavaScript's errors in the editor L118 |
-| Python | D28, Pyodide's packages L28, bytecode and syntax tree L119, steps L141 |
+| Python | D28, Pyodide's packages L28, bytecode and syntax tree L119, steps L141, turtle L170 |
 | Rocq | D29; 9.3 with MathComp, on a remote L46 |
 | Agda | D30, Agda 2.9.0 built from its release and staying between texts L27, answers from the last check L81, colours and places of names L125 |
 | Abella, Elpi (after the split) | L56 |
@@ -7432,3 +7432,28 @@ draws them as memory cells, in a tab of its own, as for the assembly languages (
 - **Without:** a definition in the library, whose sources are not in the package; the types of `var` and `let` in the text,
   since F# shows them in the output Types; and colours by meaning, which would classify the whole text after each edit on
   the thread that checks it.
+
+### L170. Python's `turtle` draws an SVG image (2026-12-29)
+
+Schools begin with `import turtle`, and Pyodide has neither that module nor tkinter, which it draws on. It works in every
+Python package now, since it is a part of the standard library.
+
+- **The turtle is CPython's own.** The build fetches `turtle.py` of the version that Pyodide has, and changes the two lines
+  that import tkinter. It fails if they are not there or if another line imports it. So a new version of Python brings its own
+  turtle, and what a course says of it holds.
+- **`languages/python/turtle_svg.py` stands in for Tk's canvas,** and only for the calls that `turtle.py` makes: it keeps
+  lines, polygons and words, and writes them as an SVG image. It knows nothing of turtles. What else a program asks of the
+  canvas is an error that names it, so no picture is wrong without a word.
+- **Not svg-turtle,** a package with the same purpose. It takes no `indigo`, `teal` or `lime` and six more of the web's
+  colours. A turtle that goes on after `clear()` is an error there. Its classes belong to one loaded `turtle`, so two programs
+  at once could not have a drawing each. It also needs svgwrite, which its author has declared inactive.
+- **The colours are X.Org's `rgb.txt`,** the names that Tk knows, taken from the source that nixpkgs has. Most of that text is
+  under `MIT-open-group`, which `.claude/rules/licences.md` allows for it.
+- **Each program loads the module for itself,** other than the rest of the standard library, because the drawing is the
+  module's state. A session keeps its own. That costs about 40 ms for each run that imports it, and a program without a turtle
+  nothing: the archive is fetched when a program imports `turtle`.
+- **The picture is still.** An animation would need a picture for each move, or a page that draws, and a program that
+  computes cannot hear a click. `tracer` and `speed` therefore change nothing, and the first `onclick`, `onkey` or `ontimer`
+  says so.
+- **The width of words is a guess,** as nothing here knows the reader's fonts. It is rather too wide, so no word is cut
+  off. After `write(…, move=True)` the turtle therefore stands too far to the right, most of all after narrow letters.

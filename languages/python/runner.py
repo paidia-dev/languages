@@ -33,7 +33,8 @@ Top-level `await` works. A top-level `asyncio.run(x)` runs as `await x`: the
 program is already inside Pyodide's event loop, which `asyncio.run` refuses.
 
 `emit("image", svg)` receives a figure the program shows (`plt.show()`, backend.py), which
-`install(backend)` makes matplotlib's backend before the first run. `emit("html", text)` receives a
+`install(backend)` makes matplotlib's backend before the first run. It also receives what a turtle drew (turtle_svg.py),
+where the program shows it and at the end of a run that drew more. `emit("html", text)` receives a
 cell's value that has HTML of its own (`_repr_html_`, as a table of pandas has).
 """
 
@@ -79,6 +80,8 @@ _FLAGS = ast.PyCF_ALLOW_TOP_LEVEL_AWAIT
 _KEPT = tuple(f"{path}/" for path in sys.path if path)
 # The part of the standard library that is written in Python: it can be loaded twice.
 _LIBRARY = tuple(path for path in _KEPT if path.endswith(".zip/"))
+# The module that holds a program's drawing, so each program loads one for itself (turtle_svg.py).
+_TURTLE = "turtle"
 # What Python has loaded before it looks at a program: no file of the program takes its place.
 _FIRST = {*sys.builtin_module_names, "abc", "codecs", "encodings", "genericpath", "io", "os"}
 _FIRST |= {"_collections_abc", "posixpath", "site", "stat"}
@@ -492,6 +495,8 @@ def _own(module):
     spec = getattr(module, "__spec__", None)
     if spec is not None and spec.origin in ("built-in", "frozen"):
         return False
+    if getattr(module, "__name__", None) == _TURTLE:
+        return True
     return not any(place.startswith(_KEPT) for place in _places_of(module))
 
 
@@ -1221,10 +1226,12 @@ _NO_INPUT = (
 def _lacks(error):
     """What a reader is told of an error that comes of what there is not here, besides the traceback."""
     if isinstance(error, ModuleNotFoundError) and error.name and "." not in error.name:
+        # One that is in the package did not arrive, or the program names it in no `import`.
+        if error.name in (_TURTLE, *_libraries):
+            return ""
         if error.name in sys.stdlib_module_names:
             return f"Python has no {error.name} in a browser.\n"
-        # One that the site added did not arrive, or the program names it in no `import`.
-        return "" if error.name in _libraries else f"{_there}\n"
+        return f"{_there}\n"
     # What Pyodide's sockets say of every host; `URLError` has it in its text alone.
     if isinstance(error, OSError) and os.strerror(errno.EHOSTUNREACH) in str(error):
         return "A program here has no network.\n"
@@ -1239,7 +1246,7 @@ def _loads(load):
         if _inside is None:
             return load(self, one)
         spec = getattr(one, "__spec__", one)
-        stays = (getattr(spec, "origin", None) or "").startswith(_KEPT)
+        stays = (getattr(spec, "origin", None) or "").startswith(_KEPT) and spec.name != _TURTLE
         with _inside.loads(stays):
             return load(self, one)
 
@@ -1375,6 +1382,13 @@ async def _run(source, emit, stdin, ask, argv, files, session, tests=None, repor
         diagnostic = _diagnostic(error, main, source)
         return json.dumps({"diagnostics": [diagnostic] if diagnostic else []})
     finally:
+        # What a turtle drew is there to see, also when the program failed. A program may have a `turtle` of its own.
+        show = getattr(sys.modules.get(_TURTLE), "_show", None)
+        if show is not None and tests is None and not environment.stopped and environment.broken is None:
+            try:
+                show()
+            except Exception:
+                _tell(environment, traceback.format_exc())
         # As `asyncio.run` does, a program ends its tasks with it. In a notebook they go on, but
         # for those of a cell that was stopped.
         left = environment.tasks()

@@ -13,6 +13,9 @@
 #                             needs (pyodide.mjs, pyodide.asm.mjs, ...), the
 #                             library's zip with its files stored (L95); its
 #                             output `lock' is the release's pyodide-lock.json
+#   packages.python-turtle    the module `turtle' as an archive that a program installs by
+#                             importing it: CPython's turtle.py on a canvas that becomes an SVG,
+#                             and X.Org's names of colours (languages/python/turtle_svg.py, L170)
 #   packages.python-ty-wasm, python-ty-glue
 #                             ty built to WebAssembly (_python/ty.nix)
 #   packages.python-grammar   the grammar, from Shiki, with a few rules in a form
@@ -56,6 +59,9 @@
 #                             them: a run imports each, a figure is an image, also
 #                             in a session, ty knows them
 #                             (languages/python/packages.check.ts)
+#   checks.python-turtle      what a program draws with `turtle' is an image, each run and each cell
+#                             of a session has its own, and the editor and Steps know the module
+#                             (languages/python/turtle.check.ts, L170)
 #   checks.python-package-licences
 #                             each licence that the wheels of python and
 #                             python-packages add has its text in the package:
@@ -79,7 +85,7 @@
 #         and in packages/ the wheels of `libraries' and of tzdata, the time zones
 #         for `zoneinfo', which Pyodide's
 #         `loadPackagesFromImports' installs against the package's lock file
-#         (the release's, cut to those wheels). Its loader is an ES module and
+#         (the release's, cut to those wheels, and `turtle'). Its loader is an ES module and
 #         the worker is classic, so it is imported dynamically by its package URL.
 # Two, not one, so that a program that never ends restarts the runner and not
 # the editor's diagnostics.
@@ -104,6 +110,7 @@ let
   pyodideVersion = "314.0.8";
   pythonVersion = "3.14.2";
   ruffVersion = "0.17.8";
+  turtleFile = "turtle-${pythonVersion}.zip";
 
   # Pyodide's lock file, the release's own (checks.python-pyodide-lock), read when a site's
   # `libraries' are resolved: from this repository, as reading the fetched release at evaluation
@@ -175,12 +182,13 @@ let
 
   # What the package's own files are under: its code (MIT OR Apache-2.0), Pyodide and hiwire (MPL-2.0),
   # CPython (PSF-2.0) and what it links (_python/interpreter.nix), ty and its crates (MIT, Apache-2.0,
-  # MPL-2.0 and the like), the grammar (MIT).
+  # MPL-2.0 and the like), the grammar (MIT), a turtle's names of colours (MIT, MIT-open-group).
   baseLicences = [
     "(MIT OR Apache-2.0)"
     "MPL-2.0"
     "PSF-2.0"
     "MIT"
+    "MIT-open-group"
     "Apache-2.0"
     "Apache-2.0 WITH LLVM-exception"
     "BSD-2-Clause"
@@ -292,18 +300,29 @@ let
       ) entries;
       # A wheel comes when a program imports its package (D189): `loadPackagesFromImports` asks for it
       # through the world's `fetch`, and a download that failed is asked for again at the next run.
-      wheelFiles = map (entry: {
-        path = "packages/${entry.file_name}";
+      wheelFiles = map (file: {
+        path = "packages/${file}";
         lazy = true;
-      }) entries;
-      # What Pyodide may install: these wheels, nothing it would have to fetch from elsewhere. A program
-      # that imports `zoneinfo' gets `tzdata'.
+      }) (map (entry: entry.file_name) entries ++ [ turtleFile ]);
+      # What Pyodide may install: these wheels and `turtle', nothing it would have to fetch from elsewhere.
+      # A program that imports `zoneinfo' gets `tzdata'. `turtle' is built here, and its hash comes below.
       packageLock = pkgs.writeText "pyodide-lock.json" (
         builtins.toJSON {
           inherit (lock) info;
           packages = lib.getAttrs shipped lock.packages // {
             tzdata = lock.packages.tzdata // {
               imports = lock.packages.tzdata.imports ++ [ "zoneinfo" ];
+            };
+            turtle = {
+              name = "turtle";
+              version = pythonVersion;
+              file_name = turtleFile;
+              sha256 = "@turtle@";
+              imports = [ "turtle" ];
+              depends = [ ];
+              install_dir = "site";
+              package_type = "package";
+              unvendored_tests = false;
             };
           };
         }
@@ -370,6 +389,7 @@ let
       inherit (self.packages.${system})
         python-workers
         python-pyodide
+        python-turtle
         python-ty-glue
         python-ty-notices
         python-grammar
@@ -471,6 +491,10 @@ let
             expected = "examples/shapes.expected";
           }
           {
+            name = "A star with a turtle";
+            path = "examples/turtle.py";
+          }
+          {
             name = "An exception";
             path = "examples/error.py";
             expected = "examples/error.expected";
@@ -507,7 +531,8 @@ let
         mkdir -p $out/examples
         cp ${python-workers}/{lsp,run}.js $out/
         cp ${python-pyodide}/* $out/
-        cp ${packageLock} $out/pyodide-lock.json
+        substitute ${packageLock} $out/pyodide-lock.json \
+          --replace-fail @turtle@ "$(sha256sum < ${python-turtle} | cut -d ' ' -f 1)"
         cp ${added} $out/libraries.json
         cp ${python-ty-glue}/{ty_wasm.js,ty_wasm_bg.wasm} $out/
         cp ${python-grammar}/python.tmLanguage.json $out/
@@ -533,6 +558,7 @@ let
         } $out/python.SOURCE.txt
         cp ${root}/examples/* $out/examples/
         mkdir $out/packages $out/licenses
+        cp ${python-turtle} $out/packages/${turtleFile}
         ${lib.concatMapStringsSep "\n" ({ wheel, entry }: "cp ${wheel} $out/packages/${entry.file_name}") (
           lib.zipListsWith (wheel: entry: { inherit wheel entry; }) wheels entries
         )}
@@ -633,6 +659,33 @@ in
               cp pyodide-lock.json $lock
             '';
 
+        # turtle.py names tkinter in two lines, and turtle_svg.py stands in for it.
+        python-turtle =
+          pkgs.runCommand turtleFile
+            {
+              nativeBuildInputs = [ pkgs.python3 ];
+            }
+            ''
+              substitute ${
+                pkgs.fetchurl {
+                  url = "https://raw.githubusercontent.com/python/cpython/v${pythonVersion}/Lib/turtle.py";
+                  hash = "sha256-YHTmPCqraZhBjlWw68dMimTCgTqMB54SoPvujd8sE8U=";
+                }
+              } turtle.py \
+                --replace-fail $'\nimport tkinter as TK\n' $'\nclass TK: Frame = Canvas = Tk = object\n' \
+                --replace-fail $'\nfrom tkinter import simpledialog\n' $'\n'
+              if grep -n '^ *\(import\|from\) *tkinter' turtle.py; then
+                echo "turtle.py needs tkinter in another line too" >&2
+                exit 1
+              fi
+              cat ${root + "/turtle_svg.py"} >> turtle.py
+              tar xf ${pkgs.xorg-rgb.src} --strip-components 1 --wildcards '*/rgb.txt'
+              mv rgb.txt turtle-colors.txt
+              touch -d 1980-01-02 turtle.py turtle-colors.txt
+              python3 -I -m zipfile -c packed.zip turtle.py turtle-colors.txt
+              python3 -I ${./_stored-zip.py} packed.zip $out
+            '';
+
         # The licences that travel with the vendored files.
         python-licenses = pkgs.runCommand "python-licenses" { } ''
           mkdir $out
@@ -648,6 +701,7 @@ in
               hash = "sha256-sOJaeM/7Q/TZLei2HM+h8fmOy8IjMLVLUlHntroBAjE=";
             }
           } $out/cpython.LICENSE
+          tar xOf ${pkgs.xorg-rgb.src} --wildcards '*/COPYING' > $out/turtle-colors.LICENSE
           cp ${ty.src}/LICENSE $out/ty.LICENSE
           cp ${ty.src}/crates/ty_vendored/vendor/typeshed/LICENSE $out/typeshed.LICENSE
           cp ${ty.ty-notices}/* $out/
@@ -811,6 +865,16 @@ in
             python-packages
             (self.engines.python pkgs { libraries = [ "sympy" ]; })
           ];
+        };
+
+        python-turtle = config.npmTask {
+          name = "python-turtle";
+          full = true;
+          files = [
+            (root + "/turtle.check.ts")
+            ../../languages/trace.ts
+          ];
+          script = "node languages/python/turtle.check.ts ${python}";
         };
 
         # Each licence the wheels add has its text in the package (_python/licences.py).

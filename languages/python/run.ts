@@ -8,10 +8,11 @@
  *
  * Packages are Pyodide's own wheels in `packages/`, listed in the package's
  * `pyodide-lock.json` (modules/languages/python.nix): the site's choice, and `tzdata`,
- * the time zones, which a program gets that imports `zoneinfo`. Before a run, Pyodide's
+ * the time zones, which a program gets that imports `zoneinfo`. Python's `turtle` is there too, on a
+ * canvas of this package (`./turtle_svg.py`). Before a run, Pyodide's
  * `loadPackagesFromImports` installs those the program imports, from these
  * files: there is no package index and no network. A figure matplotlib shows
- * is an `image/svg+xml` item (`./backend.py`).
+ * is an `image/svg+xml` item (`./backend.py`), and so is a turtle's drawing.
  *
  * The files beside the code are in the program's directory, which is on `sys.path`: `import greet`
  * runs `greet.py`, and what these files import is installed too.

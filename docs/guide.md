@@ -334,8 +334,9 @@ What a site can add to each language is in [nix.md](nix.md#add-libraries). To gi
 
 Python and R differ: each of Python's wheels and R's packages comes when a program first needs it. Python installs what the
 program imports with Pyodide's `loadPackagesFromImports`, from the package's own files (`packages/`), which are fetched by the
-hashes of Pyodide's lock file. A new wheel needs its licence checked, in `licences` of `modules/languages/python.nix`. R builds
-each package in a native R of the same version, then compiles its C, C++ and Fortran for the browser.
+hashes of Pyodide's lock file. `turtle` comes in the same way, from an archive that is built here (`docs/plan.md` L170).
+A new wheel needs its licence checked, in `licences` of `modules/languages/python.nix`. R builds each package in a native R
+of the same version, then compiles its C, C++ and Fortran for the browser.
 
 ## Move Paidia to a new version
 

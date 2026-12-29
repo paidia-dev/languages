@@ -304,8 +304,9 @@ a notebook a value that has HTML of its own (`_repr_html_`) is shown as that.
 - **Editor:** ty, Astral's type checker: errors, with the import that a name needs as a quick fix; hover,
   completion, definitions, references, rename, signature help and inlay hints, with the types of the packages
   that a site adds. Ruff formats.
-- **Outputs:** Output, with matplotlib's figures as images; Diagram and Steps, the first thousand, each a statement with
-  the variables of the program and of the calls under way, as boxes and as text; Bytecode, as `dis` prints it; Syntax tree, that of `ast`. In
+- **Outputs:** Output, with matplotlib's figures and a [turtle's drawing](#python-turtle) as images; Diagram and Steps, the first
+  thousand, each a statement with the variables of the program and of the calls under way, as boxes and as text; Bytecode, as
+  `dis` prints it; Syntax tree, that of `ast`. In
   the last two each part leads to its place in the program, and neither runs it.
 - **Input:** `input()`, `sys.stdin`; arguments in `sys.argv`. A program can also wait for a line from the
   reader, with [JSPI](#browsers-and-phones).
@@ -313,13 +314,35 @@ a notebook a value that has HTML of its own (`_repr_html_`) is shown as that.
   for any file.
 - **Tests:** a function `test_…` with `assert`, or the methods of a `unittest.TestCase`.
 - **Session:** keeps names, imports, files in the program's directory and tasks that still run. A cell also
-  shows the value of its last line, and figures.
-- **Libraries:** [numpy, Pillow, matplotlib and sympy](nix.md#python). A program installs one by importing
-  it.
-- **Limits:** no threads, processes, network or tkinter. Steps show a cell of a notebook as a program of its own, and
+  shows the value of its last line, figures and what its turtles drew.
+- **Libraries:** `turtle` and the rest of the standard library; [numpy, Pillow, matplotlib and sympy](nix.md#python). A
+  program installs one by importing it.
+- **Limits:** no threads, processes, network or tkinter. A turtle's drawing is a still picture. Steps show a cell of a notebook as a program of its own, and
   neither the files beside the code nor what happens inside a lambda or a comprehension.
-- **Download:** 10.1 MB, 5.5 MB of it for the editor. numpy, Pillow and matplotlib are 13 MB more, each when
-  a program first imports it.
+- **Download:** 10.1 MB, 5.5 MB of it for the editor. numpy, Pillow and matplotlib are 13 MB more, and `turtle` 45 KB,
+  each when a program first imports it.
+
+<a id="python-turtle"></a>
+**Drawing with `turtle`.** The module is Python's own, so a program from a course that only draws runs as it is. The
+drawing appears at `done()`, `mainloop()`, `exitonclick()` or `bye()`, or else at the end of the program or the cell:
+
+```python
+import turtle
+
+for _ in range(36):
+    turtle.forward(100)
+    turtle.right(170)
+turtle.done()
+```
+
+- The picture is as large as the drawing. After `setup()` it is as large as that window, and what lies outside is cut off.
+- The paper is white, also on a dark page; `bgcolor()` changes it.
+- A screen reader hears how many lines and dots there are and what is written, or the `title()` that the program gives.
+- `textinput()` and `numinput()` read a line of the program's input.
+- Nothing moves, and no click, key or timer calls a function. A program that asks for one is told so, once. One that
+  draws in a loop without an end shows no picture before its time is up.
+- The width of written words is estimated, so after `write(…, move=True)` the turtle stands somewhat too far to the right.
+- Images from files, as in `bgpic("sky.gif")`, and `save()` are errors.
 
 <a id="r"></a>
 ### R

@@ -350,6 +350,7 @@ export const TEXTS: Readonly<Record<string, RegExp>> = {
   MIT: /Permission is hereby granted, free of charge, to any person obtaining a copy/i,
   "MIT-0": /furnished to do so\. THE SOFTWARE IS PROVIDED/i,
   "MIT-Wu": /Tom Wu/,
+  "MIT-open-group": /the name of The Open Group shall not be used in advertising/,
   "MPL-2.0": /Mozilla Public License,? Version 2\.0/i,
   "OFL-1.1": /SIL OPEN FONT LICENSE Version 1\.1/,
   "OLDAP-2.8": /OpenLDAP Public License Version 2\.8/,
