@@ -68,8 +68,9 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Formulas (LaTeX) | L103 |
 | Molecules (SMILES) | L104 |
 | OpenQASM, Q# | L105 |
-| Cedar | L109 |
 | SPARQL | L108 |
+| Cedar | L109 |
+| Graphviz | L110 |
 | Catala | L113 |
 | Beancount | L114 |
 
@@ -6783,6 +6784,29 @@ schema finds in them. Cedar does all of it: its authorizer, its validator, its f
 - **Some 550 lines are ours** with their comments, without the checks: the outputs (`worker.ts`), the files
   (`world.ts`) and the module's start and types (`engine.ts`).
 - **Left out:** templates and their links; schemas in JSON; Cedar's symbolic analysis, which needs an SMT solver.
+
+### L110. Graphviz: a graph drawn by Graphviz itself (2026-12-29)
+
+The package `dot` takes a graph in the DOT language. Its alias `graphviz` is the name that people look for; the id is
+that of the language, which other tools read too.
+
+- **Graphviz draws, and nothing here lays out or draws anything.** @viz-js/viz 3.32.0 is Graphviz 16.1.3 built with
+  Emscripten, one file with the WebAssembly inside. A small graph takes a millisecond, so the drawing follows the typing.
+- **dot-language-support 6.0.0 answers the editor.** Its errors have places and better words than Graphviz's "syntax error in
+  line 1 near". What Graphviz says as it draws names no place, so `graphviz.ts` underlines the first place in
+  the text that has the word the message speaks of. About 320 lines are ours.
+- **One output, with the layout as an option.** Graphviz's other formats (its positions as numbers) repeat the drawing in a
+  form that few read, so they have no tab. The editor asks the layout that the reader chose (the framework's D265), as each
+  has errors of its own.
+- **Colours.** Graphviz writes black, white and the light grey of `style=filled` for a graph that names no colour. Those become
+  the page's text and background. Any other colour was chosen for white paper, so such a graph keeps it, on white, also on a dark page.
+- **The drawing and the text lead to each other** (the framework's D268). The boxes come from Graphviz itself, in the output
+  `json0`; the places of a node are its own statements first, then its edges. A cluster has the place of its name only,
+  so that a cursor in one of its nodes marks that node alone. A drawing that lies on its side (`rotate=90`) has no such parts.
+- **Licences.** Graphviz is EPL-2.0 and unmodified. Its files name other licences for some parts, all in the package's
+  notices. The text beside ColorBrewer's colour schemes is an older one of their authors, who now give them under Apache-2.0.
+- **Left out:** images from files, several graphs in one text, formatting (no maintained formatter was found).
+- **Size.** 0.47 MB (brotli), 1.9 MB on disk.
 
 ### L113. Catala: a law and its program in one text (2026-12-29)
 

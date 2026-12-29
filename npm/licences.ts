@@ -306,6 +306,7 @@ export const TEXTS: Readonly<Record<string, RegExp>> = {
   "CC-BY-4.0": /Creative Commons Attribution 4\.0 International/,
   "CC-BY-SA-3.0": /Attribution-ShareAlike 3\.0/,
   "CC0-1.0": /CC0|creativecommons\.org\/publicdomain\/zero\/1\.0/,
+  "CPL-1.0": /Common Public License Version 1\.0/i,
   "EPL-1.0": /Eclipse Public License -v 1\.0|Eclipse Public License - v 1\.0/i,
   "EPL-2.0": /Eclipse Public License - v 2\.0/i,
   "EUPL-1.2": /EUROPEAN UNION PUBLIC LICENCE v\. 1\.2/i,

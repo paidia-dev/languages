@@ -1,0 +1,26 @@
+Borders in South America, an undirected graph with 13 nodes and 25 edges.
+Brazil -- Argentina
+Brazil -- Bolivia
+Brazil -- Colombia
+Brazil -- French Guiana
+Brazil -- Guyana
+Brazil -- Paraguay
+Brazil -- Peru
+Brazil -- Suriname
+Brazil -- Uruguay
+Brazil -- Venezuela
+Argentina -- Bolivia
+Argentina -- Paraguay
+Argentina -- Uruguay
+Argentina -- Chile
+Bolivia -- Paraguay
+Bolivia -- Peru
+Bolivia -- Chile
+Colombia -- Peru
+Colombia -- Venezuela
+Colombia -- Ecuador
+Peru -- Chile
+Peru -- Ecuador
+Guyana -- Suriname
+Guyana -- Venezuela
+Suriname -- French Guiana

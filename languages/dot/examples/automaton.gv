@@ -1,0 +1,19 @@
+// Reads a binary number, digit by digit. It accepts the multiples of three:
+// each state is the remainder of what it has read so far.
+digraph {
+  rankdir=LR
+  node [shape=circle]
+
+  start [shape=point]
+  r0 [label="0", shape=doublecircle]
+  r1 [label="1"]
+  r2 [label="2"]
+
+  start -> r0
+  r0 -> r0 [label="0"]
+  r0 -> r1 [label="1"]
+  r1 -> r2 [label="0"]
+  r1 -> r0 [label="1"]
+  r2 -> r1 [label="0"]
+  r2 -> r2 [label="1"]
+}

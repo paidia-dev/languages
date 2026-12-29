@@ -80,6 +80,7 @@ const SERVER_REQUESTS: Record<string, string> = {
   cpp: "format rename code-actions",
   css: "format rename code-actions",
   elixir: "format",
+  dot: "rename code-actions",
   go: "format rename code-actions",
   html: "format rename code-actions",
   dart: "format rename code-actions",

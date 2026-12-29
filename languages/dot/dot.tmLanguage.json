@@ -1,0 +1,63 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "dot",
+  "scopeName": "source.dot",
+  "patterns": [
+    { "name": "comment.line.double-slash.dot", "match": "//.*$" },
+    { "name": "comment.line.number-sign.dot", "match": "^#.*$" },
+    { "name": "comment.block.dot", "begin": "/\\*", "end": "\\*/" },
+    {
+      "name": "keyword.control.dot",
+      "match": "(?i)(?<![\\w.])(?:strict|graph|digraph|subgraph|node|edge)(?![\\w.])(?!\\s*=)"
+    },
+    { "name": "keyword.operator.arrow.dot", "match": "->|--" },
+    {
+      "match": "([A-Za-z_]\\w*)\\s*(=)",
+      "captures": {
+        "1": { "name": "variable.other.property.dot" },
+        "2": { "name": "keyword.operator.assignment.dot" }
+      }
+    },
+    {
+      "match": "(\"[^\"]*\")\\s*(=)",
+      "captures": {
+        "1": { "name": "variable.other.property.dot" },
+        "2": { "name": "keyword.operator.assignment.dot" }
+      }
+    },
+    { "include": "#string" },
+    { "include": "#html" },
+    {
+      "name": "constant.numeric.dot",
+      "match": "(?<![\\w.])-?(?:\\.\\d+|\\d+(?:\\.\\d*)?)(?![\\w.])"
+    },
+    { "name": "punctuation.separator.dot", "match": "[;,:+]" },
+    { "name": "punctuation.section.braces.dot", "match": "[{}]" },
+    { "name": "punctuation.section.brackets.dot", "match": "[\\[\\]]" }
+  ],
+  "repository": {
+    "string": {
+      "name": "string.quoted.double.dot",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [{ "name": "constant.character.escape.dot", "match": "\\\\." }]
+    },
+    "html": {
+      "comment": "A label in HTML stands between < and >, with tags inside.",
+      "name": "string.unquoted.html.dot",
+      "begin": "<",
+      "end": ">",
+      "patterns": [
+        {
+          "match": "(</?)([A-Za-z][\\w-]*)([^<>]*)(>)",
+          "captures": {
+            "1": { "name": "punctuation.definition.tag.dot" },
+            "2": { "name": "entity.name.tag.dot" },
+            "3": { "name": "entity.other.attribute-name.dot" },
+            "4": { "name": "punctuation.definition.tag.dot" }
+          }
+        }
+      ]
+    }
+  }
+}

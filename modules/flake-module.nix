@@ -151,6 +151,7 @@ in
         "erlang"
         "elixir"
         "dart"
+        "dot"
         "sql"
         "catala"
         "beancount"

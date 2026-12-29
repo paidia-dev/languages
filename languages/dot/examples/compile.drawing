@@ -1,0 +1,7 @@
+A directed graph with 7 nodes and 6 edges.
+main.c -> main.i: preprocessor
+stdio.h -> main.i
+main.i -> main.s: compiler
+main.s -> main.o: assembler
+main.o -> program: linker
+libc.a -> program

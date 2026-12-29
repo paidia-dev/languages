@@ -1,0 +1,18 @@
+// Which countries of South America have a border with each other.
+// Choose another layout: neato puts each country near its neighbours, and with
+// `splines` no line runs through a box.
+graph {
+  label="Borders in South America"
+  overlap=false; splines=true
+  node [shape=box, style=rounded, height=0.3]
+  edge [len=1.3]
+
+  Brazil -- {Argentina Bolivia Colombia "French Guiana" Guyana Paraguay}
+  Brazil -- {Peru Suriname Uruguay Venezuela}
+  Argentina -- {Bolivia Chile Paraguay Uruguay}
+  Bolivia -- {Chile Paraguay Peru}
+  Colombia -- {Ecuador Peru Venezuela}
+  Peru -- {Chile Ecuador}
+  Guyana -- {Suriname Venezuela}
+  Suriname -- "French Guiana"
+}

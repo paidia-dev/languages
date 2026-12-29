@@ -1,0 +1,17 @@
+// What a compiler does with a program in C, step by step.
+digraph {
+  ranksep=0.3
+  node [shape=box]
+  edge [fontsize=12]
+
+  "main.c" -> "main.i" [label="preprocessor"]
+  "stdio.h" -> "main.i"
+  "main.i" -> "main.s" [label="compiler"]
+  "main.s" -> "main.o" [label="assembler"]
+  "main.o" -> program  [label="linker"]
+  "libc.a" -> program
+
+  program [shape=ellipse, style=filled]
+  {rank=same; "main.c"; "stdio.h"}
+  {rank=same; "main.o"; "libc.a"}
+}

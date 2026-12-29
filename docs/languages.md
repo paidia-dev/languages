@@ -19,6 +19,8 @@ your own, see [nix.md](nix.md).
   [BQN](#bqn), [Uiua](#uiua), [Forth](#forth), [Logo](#logo)
 - [Web pages and documents](#web-pages-and-documents):
   [HTML](#html), [CSS](#css), [Typst](#typst)
+- [Diagrams](#diagrams):
+  [Graphviz](#dot)
 - [Shell, queries and configuration](#shell-queries-and-configuration):
   [jq](#jq), [Nix](#nix), [Shell](#shell), [SQL](#sql)
 - [Assembly and compiler languages](#assembly-and-compiler-languages):
@@ -766,6 +768,28 @@ Typst's own compiler, built to WebAssembly.
 - **Limits:** the fonts have the Latin, Greek and Cyrillic scripts; a site can
   [add others](nix.md#fonts-for-typst). Slovak text is not hyphenated. There are no packages of Typst Universe.
 - **Download:** 7.5 MB, with fonts for text, code and formulas.
+
+## Diagrams
+
+<a id="dot"></a>
+### Graphviz (DOT)
+
+`dot`, `graphviz`, `gv` · Graphviz 16.1.3
+
+Graphs in the DOT language, drawn by Graphviz itself. The drawing changes as the reader types. A node or
+a cluster in it leads to its places in the text, and the one at the cursor is marked. A graph without colours of its own is
+drawn in those of the page, light or dark. One that names colours stays as Graphviz draws it, on white.
+
+- **Editor:** errors at their place, and what Graphviz warns of as it draws with the chosen layout: an unknown colour,
+  shape, style or arrow, a port that a node does not have, a label that is not correct HTML. Hover and completion of
+  attributes and their values, of colours, shapes and nodes; a new name for a node in the whole graph; fixes for `--`
+  in a directed graph and `->` in an undirected one, which can also turn one into the other.
+- **Outputs:** Drawing, with a choice of the layout: dot, neato, fdp, circo or twopi. A `layout=` in the text wins over
+  the choice.
+- **Limits:** an attribute with a misspelt name is ignored without a word, as Graphviz does. Images from files are not
+  drawn, and links in a graph cannot be followed. Only the first graph of a text is read. A layout has 10 seconds:
+  circo may need more for some hundred nodes with many edges.
+- **Download:** 0.47 MB.
 
 ## Shell, queries and configuration
 
@@ -1659,6 +1683,7 @@ under Files works on one file. Lean and Rocq with MathComp need a server of your
 | [Gleam](#gleam) | | | | | yes | |
 | [Go](#go) | yes | yes | yes | | yes | |
 | [Go (board game)](#go-game) | | | | | | |
+| [Graphviz (DOT)](#dot) | | | | | | |
 | [Haskell](#haskell) | yes | yes | | yes | yes | |
 | [HTML](#html) | | | | yes | | |
 | [Idris 2](#idris2) | yes | yes | | | | |

@@ -1,0 +1,8 @@
+// Three slips. An edge of a digraph is written ->, and the underlined place offers
+// to mend it. Then the graph is drawn, and Graphviz finds the colour too.
+digraph {
+  tea [shape=elipse]
+  cup [color=blu]
+  kettle -- tea
+  tea -> cup
+}

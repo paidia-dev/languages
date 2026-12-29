@@ -36,7 +36,7 @@ For code inside a bundled toolchain, also `dtoa` (David M. Gay's number conversi
 `ICU` (the author, 2026-12-21), `TCL`, `Apache-1.0`, `OLDAP-2.8`, `BSD-4-Clause-UC`,
 `Beerware`, `PostgreSQL`, `Brian-Gladman-3-Clause`, `bzip2-1.0.6` and Scott E. Lee's terms for
 his calendar code, `LicenseRef-Scott-E-Lee`, `Spencer-94`, `SunPro`, `Unicode-DFS-2015`,
-`Unicode-DFS-2016`, `CPL-1.0` (CSDP), `GPL-2.0-only WITH Linux-syscall-note` (the kernel's
+`Unicode-DFS-2016`, `CPL-1.0` (CSDP, and a solver inside Graphviz), `GPL-2.0-only WITH Linux-syscall-note` (the kernel's
 headers), HOL Light's old licence, `LicenseRef-HOL-Light`, `BlueOak-1.0.0`, `HPND`, `SMLNJ`,
 `Boehm-GC`, `PSF-2.0`, MIT's and Symbolics' notices on `loop`, `LicenseRef-MIT-Symbolics-Loop`,
 Boeing's on `defpackage`, `LicenseRef-Boeing-Defpackage`, the Internet Society's on RFC 3492's

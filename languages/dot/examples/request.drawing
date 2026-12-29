@@ -1,0 +1,11 @@
+A directed graph with 5 nodes and 4 edges.
+Server: proxy, cache, app
+browser: Browser
+proxy: Proxy
+cache: Cache
+app: Application
+database: Database
+browser -> proxy: GET /
+proxy -> cache: known?
+proxy -> app
+app -> database: query
