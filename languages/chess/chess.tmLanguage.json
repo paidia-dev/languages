@@ -1,0 +1,54 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "chess",
+  "scopeName": "source.chess",
+  "patterns": [
+    { "name": "comment.line.percentage.chess", "match": "^%.*$" },
+    { "name": "comment.line.semicolon.chess", "match": ";.*$" },
+    {
+      "name": "comment.block.chess",
+      "begin": "\\{",
+      "end": "\\}",
+      "patterns": [
+        {
+          "match": "(\\[)(%\\w+)\\s*([^\\]]*)(\\])",
+          "captures": {
+            "1": { "name": "punctuation.section.brackets.chess" },
+            "2": { "name": "keyword.other.command.chess" },
+            "3": { "name": "constant.other.chess" },
+            "4": { "name": "punctuation.section.brackets.chess" }
+          }
+        }
+      ]
+    },
+    {
+      "match": "(\\[)\\s*(\\w+)\\s+(\"(?:\\\\.|[^\"\\\\])*\")\\s*(\\])",
+      "captures": {
+        "1": { "name": "punctuation.section.brackets.chess" },
+        "2": { "name": "entity.name.tag.chess" },
+        "3": { "name": "string.quoted.double.chess" },
+        "4": { "name": "punctuation.section.brackets.chess" }
+      }
+    },
+    {
+      "comment": "A position in FEN: the pieces, whose turn it is, the castles left, the counts.",
+      "match": "((?:[1-8KQRBNPkqrbnp]+/){2,}[1-8KQRBNPkqrbnp]+)(?: +([wb])((?: +[-\\w]+){0,4}))?",
+      "captures": {
+        "1": { "name": "string.unquoted.chess" },
+        "2": { "name": "keyword.other.chess" },
+        "3": { "name": "constant.numeric.chess" }
+      }
+    },
+    { "name": "constant.language.chess", "match": "(?:1-0|0-1|1/2-1/2|\\*)(?![-\\w])" },
+    { "name": "constant.numeric.chess", "match": "\\b\\d+(?:(?: *[.…])+|(?=\\s|$))" },
+    { "name": "keyword.operator.chess", "match": "\\$\\d+|[!?]{1,2}" },
+    { "name": "punctuation.section.parens.chess", "match": "[()]" },
+    {
+      "match": "((?:O-O(?:-O)?|0-0(?:-0)?|--|[KQRBN]?[a-h]?[1-8]?[-x]?[a-h][1-8](?:=?[QRBN])?))([+#]?)",
+      "captures": {
+        "1": { "name": "entity.name.function.chess" },
+        "2": { "name": "keyword.operator.chess" }
+      }
+    }
+  ]
+}

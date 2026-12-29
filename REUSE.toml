@@ -369,3 +369,11 @@ path = "languages/lean/lean.tmLanguage.json"
 precedence = "override"
 SPDX-FileCopyrightText = "The vscode-lean4 authors"
 SPDX-License-Identifier = "Apache-2.0"
+
+# The pieces of the chess board, Colin M.L. Burnett's drawings (BSD-3-Clause;
+# languages/chess/pieces.LICENSE.txt).
+[[annotations]]
+path = ["languages/chess/pieces.ts", "languages/chess/pieces.LICENSE.txt"]
+precedence = "override"
+SPDX-FileCopyrightText = "Colin M.L. Burnett"
+SPDX-License-Identifier = "BSD-3-Clause"

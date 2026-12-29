@@ -6,7 +6,7 @@
 </h1>
 
 Programming languages that run in your reader's browser, for playgrounds on any website: an editor that
-knows the language, a Run button, and outputs such as a program's text, a plot or a proof. There are 67,
+knows the language, a Run button, and outputs such as a program's text, a plot or a proof. There are 68,
 from Python and C to proof assistants.
 
 Each is a package for [Paidia](https://github.com/paidia-dev/paidia), the framework that puts the
@@ -40,6 +40,7 @@ current Chrome, Edge, Firefox and Safari unless the last column says otherwise.
 | [C#](docs/languages.md#csharp) | `csharp` | Roslyn and .NET 11 | 15.5 MB | One thread |
 | [C++](docs/languages.md#cpp) | `cpp` | clang 23, C++26 | 21.3 MB | 32-bit; `import std` takes 17.1 MB more |
 | [Calculi](docs/languages.md#calculus) | `calculus` | deduxit | 2.1 MB | Natural deduction and sequent calculi as files of rules |
+| [Chess](docs/languages.md#chess) | `chess` | chess.js | 0.06 MB | Games in PGN and positions in FEN, drawn as a board; no engine |
 | [Clingo](docs/languages.md#clingo) | `clingo` | clingo | 0.7 MB | 60 seconds and 1 GB |
 | [ClojureScript](docs/languages.md#clojurescript) | `clojurescript` | ClojureScript's own compiler | 0.5 MB | Not Clojure on the JVM |
 | [Common Lisp](docs/languages.md#common-lisp) | `common-lisp` | ECL | 1.3 MB | No threads and no ASDF |

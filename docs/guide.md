@@ -293,6 +293,9 @@ This is the manifest's `editor`. Two of its fields need a decision for each lang
 - **`indentAfter`:** the texts after which the language's formatter puts the next line further in. Name none that also
   ends another line, such as Fortran's `do` in `end do`.
 
+`lineNumbers = false` leaves out the numbers beside the lines. It is for a text with numbers of its own, which these would
+be taken for: a game of chess.
+
 ### Stepping
 
 A proof assistant that checks a document in steps declares the features `steps`, `checking`, `inspect` and `viewRange` on
@@ -424,6 +427,7 @@ A server in TypeScript on a compiler or interpreter in JavaScript:
 - `sml`: SOSML
 - `clojurescript`: its own compiler, which compiles itself
 - `logo`: jslogo
+- `chess`: chess.js, with doken for the tokens
 - `html`, `css`: VS Code's two language services, with parse5, html-validate and css-tree; the browser draws the page.
   Two packages of one source, `languages/html/`
 

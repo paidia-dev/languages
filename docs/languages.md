@@ -33,6 +33,8 @@ your own, see [nix.md](nix.md).
 - [Logic and λ-calculus](#logic-and-λ-calculus):
   [logic](#logic), [linear logic](#linear-logic), [modal logic](#modal-logic), [λ-calculus](#lambda),
   [calculi](#calculus)
+- [Games](#games):
+  [Chess](#chess)
 
 Then, for all languages: [input, files, sessions and tests](#input-files-sessions-and-tests), and
 [titles in the reader's language](#in-the-readers-language).
@@ -1248,6 +1250,26 @@ Calculi that are given as files of rules: natural deduction, LK, LJ, LM and LL.
 - **Outputs:** Verdict; Proof, a tree; Step by step; Drawing; Fitch proof; Export.
 - **Download:** 2.1 MB.
 
+## Games
+
+<a id="chess"></a>
+### Chess
+
+`chess`, `pgn`, `fen` · chess.js 1.4.0
+
+A game in PGN, the usual notation for chess games, or a position in FEN, drawn as a board. The board shows the position
+at the reader's cursor, with the last move, a captured piece and a check marked. Variations and comments are read, and
+so are the squares and arrows that a comment marks as Lichess writes them (`[%csl Rf7][%cal Gc4f7]`).
+
+- **Editor:** a move that is not legal, with the reason; a move number or a result that does not fit; hover, which says a
+  move or a sign such as `?!` in words; completion of the legal moves; a fix for a missing `+`, for `0-0` in place of
+  `O-O` and for a wrong number. Move numbers may be left out, and are then shown in grey.
+- **Outputs:** Position, the board at the cursor or at the end of the game; Game, one step for each move, then the
+  variations; Moves, a table with each move in words.
+- **Limits:** the rules of standard chess only, without Chess960. There is no engine, so nothing says which move is best.
+  After an illegal move the rest of its line is not read. Game takes at least 330 half-moves, and Moves lists 1,000.
+- **Download:** 0.06 MB.
+
 ## Input, files, sessions and tests
 
 The examples are in Python. Each goes into a page as it stands, once the page
@@ -1357,6 +1379,7 @@ under Files works on one file. Lean and Rocq with MathComp need a server of your
 | [C#](#csharp) | yes | yes | | | | |
 | [C++](#cpp) | yes | yes | with JSPI | yes | | |
 | [Calculi](#calculus) | | | | | | |
+| [Chess](#chess) | | | | | | |
 | [Clingo](#clingo) | yes | yes | | | | |
 | [ClojureScript](#clojurescript) | yes | yes | | | yes | |
 | [Common Lisp](#common-lisp) | yes | yes | yes | | | |

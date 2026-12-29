@@ -1,0 +1,7 @@
+Move	In words	Comment
+1. e4	White's pawn goes from e2 to e4.	
+1... e5	Black's pawn goes from e7 to e5.	
+2. Nf3	White's knight goes from g1 to f3.	
+2... Nc6	Black's knight goes from b8 to c6.	
+3. Bb5	White's bishop goes from f1 to b5.	
+2:8 error: No black knight can go to f3.

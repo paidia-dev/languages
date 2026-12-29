@@ -1,0 +1,4 @@
+; In a comment, %csl marks squares and %cal draws arrows. The letter before a square is the colour.
+1. e4 e5 2. Nf3 {The knight attacks the pawn. [%cal Gf3e5]} Nc6
+3. Bc4 {The Italian Game: the bishop looks at f7. [%csl Rf7][%cal Gc4f7]} Bc5
+4. c3 {White prepares d4. [%csl Gd4][%cal Yc3d4,Yd2d4]} Nf6 *

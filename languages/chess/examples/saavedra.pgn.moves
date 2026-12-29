@@ -1,0 +1,17 @@
+Move	In words	Comment
+1. c7	White's pawn goes from c6 to c7.	
+1... Rd6+	Black's rook goes from d5 to d6. Check.	
+2. Kb5	White's king goes from b6 to b5.	On c5 the king would allow Rd1, then Rc1+.
+2... Rd5+	Black's rook goes from d6 to d5. Check.	
+3. Kb4	White's king goes from b5 to b4.	
+3... Rd4+	Black's rook goes from d5 to d4. Check.	
+4. Kb3	White's king goes from b4 to b3.	
+4... Rd3+	Black's rook goes from d4 to d3. Check.	
+5. Kc2	White's king goes from b3 to c2.	
+5... Rd4	Black's rook goes from d3 to d4.	A trap.
+6. c8=R!!	White's pawn goes from c7 to c8 and becomes a rook. A brilliant move.	A rook, not a queen. It threatens mate on a8.
+6... Ra4	Black's rook goes from d4 to a4.	
+7. Kb3	White's king goes from c2 to b3.	The king attacks the rook, and Rc1 would be mate.
+Variation 6. c8=Q?	White's pawn goes from c7 to c8 and becomes a queen. A mistake.	
+Variation 6... Rc4+	Black's rook goes from d4 to c4. Check.	
+Variation 7. Qxc4	White's queen goes from c8 to c4 and takes the rook. Stalemate: Black has no move, a draw.	White has won the rook, but not the game.

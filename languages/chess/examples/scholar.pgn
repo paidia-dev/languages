@@ -1,0 +1,6 @@
+[Event "Scholar's mate"]
+
+1. e4 e5 2. Qh5 ?! {The queen looks at e5 and at f7.} Nc6
+3. Bc4 Nf6 ?? {Black attacks the queen and forgets f7.}
+( 3... g6 {The pawn closes the way to f7.} 4. Qf3 Nf6 $1 )
+4. Qxf7# 1-0

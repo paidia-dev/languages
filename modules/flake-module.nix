@@ -122,6 +122,7 @@ in
         "common-lisp"
         "clojurescript"
         "logo"
+        "chess"
         "shell"
         "rocq"
         "agda"

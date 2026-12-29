@@ -61,6 +61,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Common Lisp | L59 |
 | Nix (after the split) | L44 |
 | HTML, CSS (after the split) | L68 |
+| Chess | L99 |
 
 The partition for the inputs and the engine vocabulary are D70; the split itself is D72.
 
@@ -6503,3 +6504,35 @@ each package tells it the registers and what lies in the memory.
   numbers of 4 bytes. After a copy from memory (`movdqa`) nothing tells, and it is shown in hexadecimal.
 - **What `read` gives is bytes** on x86-64, also in the output Memory: 4 bytes of input were shown as one number.
 - **An older page,** which does not list the kind, gets what changed as lines of text.
+
+### L99. Chess: a game or a position as a board (2026-12-29)
+
+The package `chess` takes PGN, one game or several, or a position in FEN. It is no programming language, and that is
+part of its use: an output that follows the cursor, a trace and a table show a text of any kind.
+
+- **chess.js decides every question about the rules:** which moves are legal, what a move is called, check, mate and
+  draws. It is under BSD-2-Clause, is maintained, and has types. The package has no rule of its own, so an illegal move is
+  told by the plain fact, "No black knight can go to f3.", and not by which piece stands in the way.
+- **doken cuts the text into tokens** (MIT). chess.js's own PGN reader gives no places and stops at the first
+  error; so do the parsers `@mliebelt/pgn-parser`, `@echecs/pgn` and `chess-moments`, which give a place
+  for an error at most. The editor needs the place of each move, and an error should not hide what follows it.
+- **The board is a drawing of the package's own.** The boards that others maintain need a page's DOM, which a
+  worker has not. The pieces are Colin M.L. Burnett's, under BSD-3-Clause, one of the licences he gives them.
+- **About 700 lines are ours,** without the grammar and the checks: variations, comments and errors (`game.ts`), the words
+  (`words.ts`), the drawing (`board.ts`) and the worker.
+- **One worker** answers the editor and the outputs. Both read the same text, and no text can keep it busy without an end.
+- **Position is asked for by Run too,** with the cursor where it stands. An editor that nobody has touched has it at the
+  very start, and a page whose results are made at its build has none. There Position shows the end of the
+  first game, since the board before the first move says nothing.
+- **Colour is never the only sign.** The square a piece left has a broken frame and the one it stands on a whole
+  one; a check has `+` or `#` beside the king; a captured piece stands small in the corner. The alternative text names
+  every piece with its square.
+- **After an illegal move its line ends,** as no position follows from it. The other variations and games are read on.
+- **The numbers of the moves are text, and may be left out.** The editor then shows them as inlay hints, by the position,
+  and a wrong one has a fix. They are not written into the text, which is the reader's. The editor has no numbers beside
+  its lines (`editor.lineNumbers` in the manifest): next to `1. e4` they read as numbers of moves.
+- **Left out:** Chess960, which chess.js does not know; an engine and any judgement of a move; formatting; signs that are
+  neither `$` numbers nor made of `!` and `?`.
+- **Sizes.** 0.06 MB to download, 0.4 MB as an npm package. Each step of a game holds its own drawing, 12 kB with all the
+  pieces, so at least 330 half-moves fit into what the framework takes for a trace. A longer game ends there with a
+  note. Moves lists the first 1,000 and says so, and Position has all of them.
