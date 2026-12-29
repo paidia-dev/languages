@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { execute, lspPosition, type PhraseReport, type Toplevel, type Verdict } from "./run.ts";
+import {
+  execute,
+  lspPosition,
+  type PhraseReport,
+  type Toplevel,
+  type Verdict,
+  worded,
+} from "./run.ts";
 
 const phrase = (over: Partial<PhraseReport>): PhraseReport => ({
   part: "code",
@@ -109,18 +116,27 @@ describe("running", () => {
         range: { start: { line: 1, character: 1 }, end: { line: 1, character: 3 } },
         severity: 1,
         source: "ocaml",
-        message: "Error: nope",
+        message: "nope",
       },
     ]);
   });
 
   it("keeps a warning as a warning, and the run ok", () => {
-    const run = execute(
-      fake([phrase({ diagnostics: [{ kind: "warning", message: "Warning 8" }] })], null),
-      D,
-    );
+    const message = "Warning 11 [redundant-case]: this match case is unused.";
+    const run = execute(fake([phrase({ diagnostics: [{ kind: "warning", message }] })], null), D);
     expect(run.status).toBe("ok");
-    expect(run.diagnostics[0]?.severity).toBe(2);
+    expect(run.diagnostics[0]).toMatchObject({
+      severity: 2,
+      message: "Warning 11: this match case is unused.",
+    });
+  });
+
+  it("words an error as the editor does, without the compiler's word for it and the columns below", () => {
+    expect(worded("Error: Not\n       included in\n         S\n\n       Why")).toBe(
+      "Not\nincluded in\n  S\n\nWhy",
+    );
+    expect(worded("Error: Not\n       found\n  Hint: a\n    b")).toBe("Not\nfound\nHint: a\n  b");
+    expect(worded("Error: Not\nHint: a\n b")).toBe("Not\nHint: a\n b");
   });
 
   it("gives the toplevel the document, and for a check the tests", () => {

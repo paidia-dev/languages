@@ -135,6 +135,23 @@ export function lspRange(
   };
 }
 
+const ERROR = "Error: ";
+
+/**
+ * A message of the compiler, as Merlin has it in the editor. The page says "Error" itself, so the word goes, and
+ * with it the columns by which the compiler indents the lines below it. A hint may stand less deep there: such lines
+ * lose what they share. A warning's number is enough without its name.
+ */
+export function worded(message: string): string {
+  if (!message.startsWith(ERROR))
+    return message.replace(/^((?:W|Error \(w)arning \d+) \[[a-z0-9-]+\]/, "$1");
+  const [first = "", ...rest] = message.slice(ERROR.length).split("\n");
+  const depth = (line: string) => line.search(/\S|$/);
+  const isOwn = (line: string) => depth(line) >= ERROR.length;
+  const others = Math.min(...rest.filter((line) => line.trim() && !isOwn(line)).map(depth));
+  return [first, ...rest.map((line) => line.slice(isOwn(line) ? ERROR.length : others))].join("\n");
+}
+
 export interface Executed {
   status: "ok" | "error";
   /** Printed answers and output, in order (`run` only). */
@@ -206,7 +223,7 @@ export function execute(
             d.line === undefined ? range : lspRange(lines, inDocument(d as Required<typeof d>)),
           severity: d.kind === "error" ? 1 : 2,
           source: language,
-          message: d.message,
+          message: worded(d.message),
         });
       }
       if (!phrase.ok) {

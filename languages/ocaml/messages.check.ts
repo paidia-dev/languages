@@ -1,9 +1,8 @@
 /**
  * A corpus of typical beginners' errors (fixtures/messages/*.ml), each given to
  * Merlin and to the toplevel, and what each says set side by side
- * (the framework's docs/plan.md D62). The table is the result: where Merlin's message and the
- * toplevel's differ, a page that shows both (the editor's underline and the
- * output) shows two wordings. The check fails only if a program is accepted by
+ * (the framework's docs/plan.md D62). The table is the result: a page shows the two as one message
+ * (the editor's underline and the output) where they differ at most in their lines, else as two. The check fails only if a program is accepted by
  * neither (the corpus must be erroneous, or warn) or a session fails. Nix's
  * `ocaml-messages` runs it:
  *
@@ -23,15 +22,6 @@ const names = (await readdir(dir)).filter((n) => n.endsWith(".ml")).sort();
 
 /** A message on one line. */
 const flat = (message: string) => message.replace(/\s+/g, " ").trim();
-
-/**
- * What the two share: without the toplevel's "Error: " and a warning's name
- * ("Warning 8 [partial-match]:" is "Warning 8:" in Merlin), which they word alone.
- */
-const words = (message: string) =>
-  flat(message)
-    .replace(/^Error: /, "")
-    .replace(/^(Warning \d+) \[[a-z0-9-]+\]:/, "$1:");
 
 interface Diagnostic {
   severity: number;
@@ -55,15 +45,13 @@ try {
       assert.ok(merlin.length + toplevel.length > 0, "neither says anything");
       const m = merlin[0];
       const t = toplevel[0];
-      const same = m && t && words(m.message) === words(t.message);
+      const same = m && t && flat(m.message) === flat(t.message);
       const verdict = !m
         ? "toplevel only"
         : !t
           ? "Merlin only"
           : same
-            ? flat(m.message) === flat(t.message)
-              ? "same"
-              : "same but the prefix"
+            ? "same"
             : m.severity !== t.severity
               ? "other severity"
               : "other words";
@@ -73,7 +61,7 @@ try {
         t ? `${sev(t)} ${where(t)}` : "-",
         verdict,
       ]);
-      if (verdict !== "same" && verdict !== "same but the prefix")
+      if (verdict !== "same")
         details.push(
           `${name}\n  Merlin:   ${m ? flat(m.message) : "-"}\n  toplevel: ${t ? flat(t.message) : "-"}`,
         );

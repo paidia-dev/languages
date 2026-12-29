@@ -6231,6 +6231,10 @@ after it, the quickest of 40 answers), `rocq-server-examples` and `rocq-examples
   TypeScript and Zig name them by themselves; the compilers of Fortran, OCaml and OxCaml do in their messages, whose lines
   about a place are taken out. A place in a header or a library is said with its file and line. Python's ty
   names none through its WebAssembly interface.
+- **An error of OCaml and OxCaml reads the same from a run and from the editor** (2026-12-29), so that a page can show the
+  two as one. A run's message had the compiler's word "Error:", which the page says itself, the indentation that goes with
+  it, and the name of a warning beside its number. The toplevel still gives them; the worker takes them out
+  (`languages/ocaml/run.ts`). Where the parsers differ ("Syntax error"), both messages stay.
 
 ### L91. The files beside the code are read in more languages (2026-12-26)
 
