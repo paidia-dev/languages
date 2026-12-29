@@ -244,26 +244,37 @@ export class Found {
   }
 
   /** What it draws of several solutions, a step for each. */
-  #steps(): Item[] {
+  #steps(): Item | undefined {
     const rows = this.#solutions.shown(this.optimizing);
-    if (rows.length < 2) return [];
+    if (rows.length < 2) return undefined;
     const each = this.#drawings.flatMap((drawing, i) => {
       const items = drawn(drawing, this.#moments(i)).each?.();
       return items ? [items] : [];
     });
-    if (each.length === 0) return [];
+    if (each.length === 0) return undefined;
     const steps = rows.map((row, i) => ({
       title: titleOf(row),
       items: each.flatMap((items) => items[i] ?? []),
     }));
-    return [traceItem(steps, rows.length < this.#total)];
+    // It opens at the best solution, or at the first of several.
+    const start = this.optimizing ? steps.length - 1 : 0;
+    return traceItem(steps, { more: rows.length < this.#total, start });
   }
 
   #drawn(why: string | undefined): Item[] {
     if (this.#total === 0) return [note(this.says(why))];
     if (this.#drawings.length === 0) return [note(NO_DRAWING)];
-    // The best solution of an optimization is there already.
-    return [...(this.optimizing ? [] : this.#pictures()), ...this.#steps()];
+    const steps = this.#steps();
+    const items = steps ? [steps] : [];
+    if (!this.optimizing) return [...this.#pictures(), ...items];
+    // The best solution is there already, and gives its place to the steps if they reach it.
+    const kept = (steps?.data as { steps: unknown[] } | undefined)?.steps.length;
+    if (kept !== this.#solutions.shown(true).length) return items;
+    const gone = this.#drawings.flatMap((drawing, i) =>
+      drawn(drawing, this.#moments(i)).each ? [i + 1] : [],
+    );
+    const clear = (i: number): Item => ({ ...note(""), id: `drawing-${i}`, op: "clear" });
+    return [...[0, ...gone].map(clear), ...items];
   }
 
   /** Whether one solution is the one to look at. */

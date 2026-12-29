@@ -323,7 +323,7 @@ describe("what a model draws with ide/vis.mzn", () => {
     });
   const LABELS = { seriesLabels: null, dataLabels: ["a", "b"] };
 
-  test("is the best solution, then a step for each, all on one scale", () => {
+  test("is the best solution, and in the end a step for each, all on one scale", () => {
     const { drawing } = shown([
       draws("mzn_vis_0", "bar", LABELS),
       MAXIMIZE,
@@ -331,20 +331,28 @@ describe("what a model draws with ide/vis.mzn", () => {
       found(2, [[2, 0]]),
       status("OPTIMAL_SOLUTION"),
     ]);
-    const [title, best, trace] = drawing;
+    const [title, best, ...rest] = drawing;
     expect(words(drawing.slice(0, 2))).toEqual([
       "Solution 2 (objective 2)\n",
       "2 values as bars.\na: 2\nb: 0",
     ]);
     expect(title?.id).not.toBe(best?.id);
-    const steps = (trace?.data as { steps: { title: string; items: Item[] }[] } | undefined)?.steps;
-    expect(steps?.map((step) => step.title)).toEqual([
-      "Solution 1 (objective 1)",
-      "Solution 2 (objective 2)",
+    // The steps take the place of both, and open at the best solution.
+    const trace = rest.pop();
+    expect(rest.map(({ id, op }) => [id, op])).toEqual([
+      [title?.id, "clear"],
+      [best?.id, "clear"],
     ]);
+    const zero = { data: expect.stringContaining("stroke=") };
+    expect(trace?.data).toMatchObject({
+      start: 1,
+      steps: [
+        { title: "Solution 1 (objective 1)" },
+        { title: "Solution 2 (objective 2)", items: [zero] },
+      ],
+    });
     // The line at zero stands where the other solution has a bar to its left.
     expect(best?.data).not.toContain("stroke=");
-    expect(steps?.[1]?.items[0]?.data).toContain("stroke=");
   });
 
   test("is words or a table where no picture is made of it, and never an error", () => {
