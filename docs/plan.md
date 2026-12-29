@@ -41,7 +41,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | RISC-V and MIPS assembly (after the split) | L49 |
 | Erlang (after the split) | L45 |
 | Elixir (after the split) | L45 |
-| C#, F# (after the split) | L53 |
+| C#, F# (after the split) | L53, references and rename L150 |
 | Scheme | D48 |
 | C, C++ (after the split) | L34, structs in memory L165 |
 | LLVM IR (after the split) | L48, steps with values and memory L166 |
@@ -3930,7 +3930,8 @@ the F# package (`fsharp`, aliases `fs` and `f-sharp`) runs F# 11 with F#'s. Both
   .NET's library (`[GeneratedRegex]`, `[JsonSerializable]`) run in C#.
 - **The editor.** C#: Roslyn's diagnostics with their codes, hover with .NET's documentation,
   completion, signature help and formatting. F#: the same from its compiler service, without
-  formatting, which the SDK does not have (Fantomas is a project of its own).
+  formatting, which the SDK does not have (Fantomas is a project of its own). References and rename
+  are in L150.
 - **Waiting on one thread** (`host/Waits.cs`). .NET's browser library refuses to wait
   (`task.Result`, `Monitor.Wait`) or stops for ever (`Async.RunSynchronously`). Here the
   waiting thread does the work it waits for: the pool's tasks and the timers that are due. A task that
@@ -7406,3 +7407,22 @@ draws them as memory cells, in a tab of its own, as for the assembly languages (
 - **What the program printed is not under the steps:** it would stand there from the first step on. Output and
   Interpreter have it.
 - **Values have no type:** the instruction above them says it. A vector, or an array of numbers, is a row of cells.
+
+### L150. C# and F#: references and rename (2026-12-29)
+
+- **References come from the last check.** The editor asks for them when the cursor rests, on the one thread that also
+  checks. So each name of the text that is written like the one at the cursor is asked for its symbol, in the compilation
+  that the check has made. In a program of 200 lines that takes 80 ms for C# after an edit and under 25 ms later, and
+  5 ms for F#. Roslyn's own search (`SymbolFinder.FindReferencesAsync`) is not used: for a `ToString` it goes through all
+  types of .NET, which took 2.4 s.
+- **An override, what it overrides and what it implements are one name,** in both languages: a rename has to change all of
+  them. So an override of a library's member has no rename, as the library keeps the name.
+- **A rename keeps what the program means, or it is refused,** as in OCaml (L126). The compiler reads the program with the
+  new name. There the name must have the same places, and the program no more errors. Roslyn solves most clashes itself
+  (`this.n = n`, `System.Random`), but it lets a local function's parameter take over a variable of the same name. In F# a
+  longer name can also move the first line of an expression away from the next ones, which counts as an error.
+- **Roslyn's rename asks where to keep an index on disk,** which needs the current process. `languages/csharp/stubs.xml`
+  has ILLink empty that initializer; nothing here reads what it sets.
+- **Without:** a definition in the library, whose sources are not in the package; the types of `var` and `let` in the text,
+  since F# shows them in the output Types; and colours by meaning, which would classify the whole text after each edit on
+  the thread that checks it.

@@ -45,6 +45,15 @@ public static partial class Server
     internal static Task<string> Definition(string text, int line, int character) => Work(() => Editor.Definition(text, line, character));
 
     [JSExport]
+    internal static Task<string> References(string text, int line, int character, bool declared) => Work(() => Editor.References(text, line, character, declared));
+
+    [JSExport]
+    internal static Task<string> PrepareRename(string text, int line, int character) => Work(() => Editor.PrepareRename(text, line, character));
+
+    [JSExport]
+    internal static Task<string> Rename(string text, int line, int character, string name) => Work(() => Editor.Rename(text, line, character, name));
+
+    [JSExport]
     internal static Task<string> Complete(string text, int line, int character) => Work(() => Editor.Complete(text, line, character));
 
     [JSExport]

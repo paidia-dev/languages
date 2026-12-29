@@ -1,0 +1,9 @@
+<linker>
+  <!-- What the trimmer empties. Where Roslyn keeps an index of a solution's symbols on disk is worked out from the
+       current process, which a page has none of. A document in memory has no such index, so nothing reads it. -->
+  <assembly fullname="Microsoft.CodeAnalysis.Workspaces">
+    <type fullname="Microsoft.CodeAnalysis.Host.DefaultPersistentStorageConfiguration">
+      <method signature="System.Void .cctor()" body="stub" />
+    </type>
+  </assembly>
+</linker>

@@ -61,6 +61,16 @@ static class Compiler
         return last = before == null ? last.AddSyntaxTrees(tree) : last.ReplaceSyntaxTree(before, tree);
     }
 
+    static SemanticModel? model;
+
+    /// <summary>What the compiler knows of the names in a document, from the check of the same text.</summary>
+    public static SemanticModel Model(string text)
+    {
+        var compilation = Compilation(text);
+        if (model?.Compilation == compilation) return model;
+        return model = compilation.GetSemanticModel(compilation.SyntaxTrees.First(tree => tree != usings));
+    }
+
     static GeneratorDriver? generators;
 
     /// <summary>The compilation with what the generators of .NET's own library add to it: the code of a

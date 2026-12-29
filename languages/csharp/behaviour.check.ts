@@ -11,7 +11,7 @@ import { lateLines } from "../late-lines.check.ts";
 
 const [dir] = process.argv.slice(2);
 if (!dir) throw new Error("usage: behaviour.check.ts <package-dir>");
-const { at, check, end, open, pkg, produce, run } = await started(dir);
+const { at, check, end, open, pkg, places, produce, renamed, run } = await started(dir);
 
 const hover = async (text: string) => JSON.stringify(await at("hover", text));
 const complete = async (text: string) =>
@@ -168,6 +168,35 @@ await check("hover, completion, signatures and formatting", async () => {
     options: { tabSize: 4, insertSpaces: true },
   })) as { newText: string }[];
   assert.ok(edits.length > 0);
+});
+
+await check("references and rename", async () => {
+  const shapes = [
+    "Console.WriteLine(new Square(2).Area() + ((IShape)new Square(1)).Area());",
+    "interface IShape { double Area(); }",
+    'record Square(double Side) : IShape { public double Ar|ea() => Side * Side; public override string ToString() => $"{Side}"; }',
+  ].join("\n");
+  const plain = shapes.replace("|", "");
+  assert.deepEqual(await places(shapes), ["0:32", "0:65", "1:26", "2:52"]);
+  assert.deepEqual(await places(shapes, false), ["0:32", "0:65"]);
+  assert.deepEqual(await places(plain.replace("new Sq", "new Sq|")), ["0:22", "0:54", "2:7"]);
+  assert.deepEqual(await places("v|ar a = 1;\nvar b = 2;\n"), []);
+  assert.equal(await renamed(shapes, "Size"), plain.replaceAll("Area", "Size"));
+  const side = plain.replace("Side", "Si|de");
+  assert.equal(await renamed(side, "Width"), plain.replaceAll("Side", "Width"));
+
+  const library = /not those of a library/;
+  assert.match(await renamed(plain.replace("ToStr", "ToStr|"), "Text"), library);
+  assert.match(await renamed("Console.Write|Line(1);", "Say"), library);
+  for (const name of ["1a", "class"]) assert.match(await renamed("int |a = 1;", name), /not allow/);
+  // What another name hides, or is hidden by: Roslyn alone would give a program that means something else.
+  const add = "int one = 1;\nint Add(int two) => one + two;\nConsole.Write(Add(2));\n";
+  assert.match(await renamed(add.replace("one", "o|ne"), "two"), /something else/);
+  assert.match(await renamed(add.replace("two", "t|wo"), "one"), /something else/);
+  assert.equal(
+    await renamed("class A { int size; void Set(int n) { si|ze = n; } }", "n"),
+    "class A { int n; void Set(int n) { this.n = n; } }",
+  );
 });
 
 await check("one that printed much and then computes shows each line as it prints it", async () => {

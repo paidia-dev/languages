@@ -23,7 +23,8 @@
 #                              build (languages/_dotnet/libraries.check.ts)
 #
 # Two workers (the framework's docs/protocol.md §3), each with a compiler of its own:
-#   lsp   diagnostics, hover, completion, signatures and formatting, by Roslyn's own services
+#   lsp   diagnostics, hover, completion, signatures, references, rename and formatting, by Roslyn's own
+#         services
 #   run   `run`, which starts a program in a .NET runtime of its own, and `il`
 # Two, not one, so that a program that never ends restarts the runner and not the editor.
 #
@@ -173,7 +174,7 @@ in
               ${pkgs.ilspycmd}/lib/ilspycmd/ICSharpCode.Decompiler.dll"
             csc -target:library -out:Server.dll -r:$host/Playground.dll $(refer $libraries) ${root + "/server"}/*.cs $shared/*.cs
           '';
-          flags = "-x ${root + "/trim.xml"} --disable-opt unusedinterfaces";
+          flags = "-x ${root + "/trim.xml"} --substitutions ${root + "/stubs.xml"} --disable-opt unusedinterfaces";
           finish = ''
             program Parts.dll ${root + "/parts"}/Parts.cs
             $sdk/dotnet Parts.dll files/Microsoft.CodeAnalysis{,.CSharp}.{Workspaces,Features}.dll > files/services.txt

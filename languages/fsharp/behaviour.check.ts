@@ -10,7 +10,7 @@ import { type Range, started } from "../_dotnet/check.ts";
 
 const [dir] = process.argv.slice(2);
 if (!dir) throw new Error("usage: behaviour.check.ts <package-dir>");
-const { at, check, end, open, pkg, produce, run } = await started(dir);
+const { at, check, end, open, pkg, places, produce, renamed, run } = await started(dir);
 
 const hover = async (text: string) => JSON.stringify(await at("hover", text));
 const complete = async (text: string) =>
@@ -117,6 +117,39 @@ await check("hover, completion and signatures", async () => {
     "System.Math.Max(1, |)",
   );
   assert.ok(help.signatures.length > 1);
+});
+
+await check("references and rename", async () => {
+  const shapes = [
+    "[<AbstractClass>]",
+    "type Shape() =",
+    "  abstract Area: unit -> float",
+    "type Square(side: float) =",
+    "  inherit Shape()",
+    "  override _.Area() = side * side",
+    '  override _.ToString() = $"{side}"',
+    "let area (shape: Shape) = shape.Area()",
+    'printfn "%f" (Square(2.0).Ar|ea() + area (Square 1.0))',
+    "",
+  ].join("\n");
+  const plain = shapes.replace("|", "");
+  // Those of the method that it overrides too, and not the function's.
+  assert.deepEqual(await places(shapes), ["2:11", "5:13", "7:32", "8:26"]);
+  assert.deepEqual(await places(shapes, false), ["7:32", "8:26"]);
+  assert.deepEqual(await places(plain.replace("Square", "Squ|are")), ["3:5", "8:14", "8:41"]);
+  assert.equal(await renamed(shapes, "Size"), plain.replaceAll("Area", "Size"));
+  const swap = "let swap (one: 'A|, two: 'A) = two, one\n";
+  assert.equal(await renamed(swap, "Item"), "let swap (one: 'Item, two: 'Item) = two, one\n");
+
+  const library = /not those of a library/;
+  assert.match(await renamed(plain.replace("ToStr", "ToStr|"), "Text"), library);
+  assert.match(await renamed('print|fn "a"', "say"), library);
+  for (const name of ["1a", "type"]) assert.match(await renamed("let |a = 1", name), /not allow/);
+  const add = 'let one = 1\nlet add two = one + two\nprintfn "%d" (add 2)\n';
+  assert.match(await renamed(add.replace("one", "o|ne"), "two"), /something else/);
+  assert.match(await renamed(add.replace("two", "t|wo"), "one"), /something else/);
+  // A longer name would leave the second line before the first one's column.
+  assert.match(await renamed("let a| = let b = 1\n        b + 1\n", "longer"), /have errors/);
 });
 
 end();

@@ -70,21 +70,28 @@ public static partial class Server
 
     /// <summary>The ranges at which the document declares the name at a place.</summary>
     [JSExport]
-    internal static async Task<string> Definition(string text, int line, int character)
+    internal static async Task<string> Definition(string text, int line, int character) =>
+        Ranges(await Compiler.definition(text, line, character));
+
+    /// <summary>The ranges at which the document has what the name at a place stands for.</summary>
+    [JSExport]
+    internal static async Task<string> References(string text, int line, int character, bool declared) =>
+        Ranges(await Compiler.uses(text, line, character, declared));
+
+    /// <summary>The range of the name at a place, or none where it cannot be renamed.</summary>
+    [JSExport]
+    internal static async Task<string> PrepareRename(string text, int line, int character) =>
+        Ranges(await Compiler.renameable(text, line, character));
+
+    [JSExport]
+    internal static async Task<string> Rename(string text, int line, int character, string name)
     {
-        var places = await Compiler.definition(text, line, character);
-        return Json.Write(json =>
-        {
-            json.WriteStartArray();
-            foreach (var place in places)
-            {
-                json.WriteStartObject();
-                json.Range("range", (place.StartLine, place.Start), (place.EndLine, place.End));
-                json.WriteEndObject();
-            }
-            json.WriteEndArray();
-        });
+        var (places, refused) = await Compiler.rename(text, line, character, name);
+        return refused == "" ? Ranges(places, name) : $"\"{refused}\"";
     }
+
+    static string Ranges(Compiler.Place[] places, string? text = null) =>
+        Json.Edits(places.Select(at => ((at.StartLine, at.Start), (at.EndLine, at.End), text)));
 
     [JSExport]
     internal static async Task<string> Complete(string text, int line, int character)

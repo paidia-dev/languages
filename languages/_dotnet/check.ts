@@ -1,10 +1,14 @@
 /** What the .NET packages' checks share: a package started as the sandbox frame starts it, and asked. */
 import { type ProduceOptions, startPackage } from "@paidia/core/conformance";
-import type { Diagnostic, Item } from "@paidia/protocol";
+import { applyChanges, type Diagnostic, type Item } from "@paidia/protocol";
 
 export interface Range {
   start: { line: number; character: number };
   end: { line: number; character: number };
+}
+
+interface Edits {
+  changes: Record<string, { range: Range; newText: string }[]>;
 }
 
 export interface Answer {
@@ -19,6 +23,24 @@ export async function started(dir: string, roles?: ("lsp" | "outputs")[]) {
   const pkg = await startPackage(dir, { variant: 0, ...(roles && { roles }) });
   let documents = 0;
   const open = (text: string) => pkg.open(text, { uri: `playground:///check/${++documents}` });
+
+  /** Asks the editor about the place of `|` in a text, which the document has without it. */
+  async function ask<T>(method: string, marked: string, more: object = {}) {
+    const place = marked.indexOf("|");
+    const before = marked.slice(0, place).split("\n");
+    const text = marked.slice(0, place) + marked.slice(place + 1);
+    const uri = open(text);
+    const position = { line: before.length - 1, character: (before.at(-1) ?? "").length };
+    const params = { textDocument: { uri }, position, ...more };
+    const answer = await pkg.request(`textDocument/${method}`, params, { timeoutMs: 120_000 });
+    return { answer: answer as T, uri, text };
+  }
+  /** A text with the edits of an answer, the last one first, so that none moves another's place. */
+  const edited = (text: string, uri: string, { changes }: Edits) =>
+    applyChanges(
+      text,
+      (changes[uri] ?? []).toReversed().map(({ range, newText }) => ({ range, text: newText })),
+    );
 
   async function produce(
     output: string,
@@ -53,13 +75,21 @@ export async function started(dir: string, roles?: ("lsp" | "outputs")[]) {
   let failed = 0;
   return {
     /** The answer of the editor for the place of `|` in a text. */
-    async at<T>(method: string, text: string): Promise<T> {
-      const place = text.indexOf("|");
-      const before = text.slice(0, place).split("\n");
-      const uri = open(text.slice(0, place) + text.slice(place + 1));
-      const position = { line: before.length - 1, character: (before.at(-1) ?? "").length };
-      const params = { textDocument: { uri }, position };
-      return (await pkg.request(`textDocument/${method}`, params, { timeoutMs: 120_000 })) as T;
+    at: async <T>(method: string, marked: string) => (await ask<T>(method, marked)).answer,
+    /** Where a text has the name at `|`, as `line:character`. */
+    async places(marked: string, includeDeclaration = true) {
+      const context = { includeDeclaration };
+      const { answer } = await ask<{ range: Range }[]>("references", marked, { context });
+      return answer.map(({ range: { start } }) => `${start.line}:${start.character}`);
+    },
+    /** A text in which the name at `|` has another one, or why the editor does not rename it. */
+    async renamed(marked: string, newName: string) {
+      try {
+        const { answer, text, uri } = await ask<Edits>("rename", marked, { newName });
+        return edited(text, uri, answer);
+      } catch (error) {
+        return error instanceof Error ? error.message : String(error);
+      }
     },
     /** One part of a check; `end` leaves with what they came to. */
     async check(name: string, test: () => Promise<void>) {

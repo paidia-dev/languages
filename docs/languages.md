@@ -151,7 +151,7 @@ Roslyn, .NET's own compiler, and .NET 11 with its whole class library, on Micros
 runtime for WebAssembly.
 
 - **Editor:** Roslyn's services: errors and warnings with their codes, hover with .NET's documentation,
-  completion, signature help, definitions of the program's own names and formatting.
+  completion, signature help, references, formatting, and definitions and rename of the program's own names.
 - **Outputs:** Output; IL, the program in .NET's intermediate language.
 - **Input:** `Console.ReadLine`; arguments in `args`.
 - **Libraries:** [NuGet packages and code of your own](nix.md#c-and-f).
@@ -529,7 +529,7 @@ the BEAM, OTP's own virtual machine. Elsewhere they run on AtomVM, a smaller one
 F#'s own compiler and core library, on the same .NET as [C#](#csharp).
 
 - **Editor:** the compiler's own service: errors and warnings with their codes, hover with types and
-  documentation, completion, signature help and definitions of the program's own names.
+  documentation, completion, signature help, references, and definitions and rename of the program's own names.
 - **Outputs:** Output; Types, those that F# infers; IL, .NET's intermediate language.
 - **Input:** `stdin.ReadLine`, `Console.ReadLine`; arguments in the argument of the `[<EntryPoint>]` function.
 - **Libraries:** [NuGet packages and code of your own](nix.md#c-and-f).

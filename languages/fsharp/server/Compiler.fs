@@ -210,55 +210,166 @@ let private documentation =
     | FSharpXmlDoc.FromXmlText doc -> doc.GetXmlText()
     | FSharpXmlDoc.None -> ""
 
-/// What the compiler says of the name at a place: its entries, and the name's own place on the line.
+/// Asks what is known of the name at a place, with the arguments that the service's own functions take: the
+/// line's number, the column behind the name, the line's text, and the parts of the name.
+let private about (text: string) line character nothing (ask: FSharpCheckFileResults -> int * int * string * string list -> 'a) =
+    async {
+        let at = lineOf text line
+
+        match! check text with
+        | _, Some results ->
+            match QuickParse.GetCompleteIdentifierIsland true at character with
+            | Some(name, last, _) -> return ask results (line + 1, last, at, List.ofArray (name.Split '.'))
+            | None -> return nothing
+        | _ -> return nothing
+    }
+
+/// What the compiler says of the name at a place: its entries.
 let hover text line character =
-    start (
-        async {
-            let at = lineOf text line
+    about text line character [||] (fun results (line, last, at, names) ->
+        let (ToolTipText elements) =
+            results.GetToolTip(line, last, at, names, FSharpTokenTag.Identifier)
 
-            match! check text with
-            | _, Some results ->
-                match QuickParse.GetCompleteIdentifierIsland true at character with
-                | Some(name, last, _) ->
-                    let names = name.Split '.' |> List.ofArray
-                    let (ToolTipText elements) =
-                        results.GetToolTip(line + 1, last, at, names, FSharpTokenTag.Identifier)
+        [| for element in elements do
+               match element with
+               | ToolTipElement.Group group ->
+                   for data in group do
+                       let types =
+                           data.TypeMapping |> List.map (fun mapping -> "\n" + mapping.Text) |> String.concat ""
 
-                    return
-                        [| for element in elements do
-                               match element with
-                               | ToolTipElement.Group group ->
-                                   for data in group do
-                                       let types =
-                                           data.TypeMapping
-                                           |> List.map (fun mapping -> "\n" + mapping.Text)
-                                           |> String.concat ""
-
-                                       { Signature = data.MainDescription.Text + types
-                                         Documentation = documentation data.XmlDoc }
-                               | _ -> () |]
-                | None -> return [||]
-            | _ -> return [||]
-        }
-    )
+                       { Signature = data.MainDescription.Text + types
+                         Documentation = documentation data.XmlDoc }
+               | _ -> () |])
+    |> start
 
 /// Where the document declares the name at a place.
 let definition text line character =
-    start (
-        async {
-            let at = lineOf text line
+    about text line character [||] (fun results (line, last, at, names) ->
+        match results.GetDeclarationLocation(line, last, at, names) with
+        | FindDeclResult.DeclFound range when range.FileName = file -> [| place range |]
+        | _ -> [||])
+    |> start
 
-            match! check text with
-            | _, Some results ->
-                match QuickParse.GetCompleteIdentifierIsland true at character with
-                | Some(name, last, _) ->
-                    match results.GetDeclarationLocation(line + 1, last, at, List.ofArray (name.Split '.')) with
-                    | FindDeclResult.DeclFound range when range.FileName = file -> return [| place range |]
-                    | _ -> return [||]
-                | None -> return [||]
-            | _ -> return [||]
-        }
-    )
+/// What tells a symbol from others: where it is declared, else its whole name. A constructor counts as its type.
+let private identity (symbol: FSharpSymbol) =
+    let symbol =
+        match symbol with
+        | :? FSharpMemberOrFunctionOrValue as it when it.IsConstructor && it.DeclaringEntity.IsSome ->
+            it.DeclaringEntity.Value :> FSharpSymbol
+        | _ -> symbol
+
+    match symbol.ImplementationLocation with
+    | Some at -> at.FileName, at.StartLine, at.StartColumn
+    | None -> symbol.FullName, 0, 0
+
+/// The name at a place, the names that stand for the same, those of them that declare it, and whether the document
+/// alone declares it.
+type private Same =
+    { Here: Place
+      Names: Set<Place>
+      Declaring: Set<Place>
+      Own: bool }
+
+let private same text line character =
+    about text line character None (fun results (_, last, _, island) ->
+        // The mark of a type's parameter is no part of its name.
+        let word = (List.last island).TrimStart('\'', '^')
+        let lines = text.Split '\n'
+
+        // The compiler's range for `area` is all of `Shapes.area`.
+        let named =
+            [| for one in results.GetAllUsesOfAllSymbolsInFile() do
+                   let range = place one.Range
+                   let at = { range with StartLine = range.EndLine; Start = range.End - word.Length }
+
+                   if
+                       at.Start >= 0
+                       && at.EndLine < lines.Length
+                       && String.CompareOrdinal(lines[at.EndLine], at.Start, word, 0, word.Length) = 0
+                   then
+                       let it = identity one.Symbol
+                       let declares = one.IsFromDefinition || it = (file, one.Range.StartLine, one.Range.StartColumn)
+                       at, it, declares |]
+
+        // The name of an override stands for itself and for what it overrides, and so joins the two.
+        let rec all known =
+            let names = set [ for at, it, _ in named do if Set.contains it known then at ]
+            let more = set [ for at, it, _ in named do if names.Contains at then it ]
+            if more = known then names, known else all more
+
+        let here = { StartLine = line; Start = last - word.Length; EndLine = line; End = last }
+        let names, known = all (set [ for at, it, _ in named do if at = here then it ])
+
+        if known.IsEmpty || word = "_" then
+            None
+        else
+            Some
+                { Here = here
+                  Names = names
+                  Declaring = names |> Set.intersect (set [ for at, _, declares in named do if declares then at ])
+                  Own = known |> Set.forall (fun (path, _, _) -> path = file) })
+
+/// Where the document has what the name at a place stands for.
+let uses text line character declared =
+    async {
+        match! same text line character with
+        | Some found -> return Set.toArray (if declared then found.Names else found.Names - found.Declaring)
+        | None -> return [||]
+    }
+    |> start
+
+/// The name at a place, if it can be renamed.
+let renameable text line character =
+    async {
+        match! same text line character with
+        | Some found when found.Own -> return [| found.Here |]
+        | _ -> return [||]
+    }
+    |> start
+
+/// How often the compiler finds the program wrong, or its lines out of line (58), which a longer name can do.
+let private faults text =
+    async {
+        let! parsed, results = check text
+
+        return
+            results
+            |> Option.fold (fun found results -> Array.append found results.Diagnostics) parsed.Diagnostics
+            |> Array.filter (fun d -> d.Severity = FSharpDiagnosticSeverity.Error || d.ErrorNumber = 58)
+            |> Array.length
+    }
+
+/// The places where the name at a place gets another one, or a word for why it does not (../../_dotnet/lsp.ts). The
+/// compiler does not say whether a name is free, so it checks the program with the new one: each name must still
+/// stand for the same.
+let rename (text: string) line character (name: string) =
+    async {
+        match! same text line character with
+        | Some found when found.Own ->
+            if FSharpKeywords.NormalizeIdentifierBackticks name <> name then
+                return [||], "identifier"
+            else
+                let! before = faults text
+                let lines = text.Split '\n'
+                let places = Set.toArray found.Names
+
+                for at in Array.rev places do
+                    lines[at.EndLine] <- lines[at.EndLine].Remove(at.Start, at.End - at.Start).Insert(at.Start, name)
+
+                // A place moves with the names before it on its line.
+                let moved (at: Place) =
+                    let before = places |> Array.filter (fun one -> one.EndLine = at.EndLine && one.Start < at.Start)
+                    let start = at.Start + (before |> Array.sumBy (fun one -> name.Length - (one.End - one.Start)))
+                    { at with Start = start; End = start + name.Length }
+
+                let text = String.concat "\n" lines
+                let! after = faults text
+                let! found = same text line (moved found.Here).Start
+                let isKept = found |> Option.exists (fun now -> now.Names = set (Array.map moved places))
+                return if isKept && after <= before then places, "" else [||], "clash"
+        | _ -> return [||], "library"
+    }
+    |> start
 
 /// LSP's kind of an item.
 let private kind =

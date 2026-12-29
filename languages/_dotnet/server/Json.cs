@@ -16,6 +16,20 @@ static class Json
         return Encoding.UTF8.GetString(stream.GetBuffer(), 0, (int)stream.Length);
     }
 
+    /// <summary>LSP's text edits, or its ranges as <c>{ range }</c> where they have no new text.</summary>
+    public static string Edits(IEnumerable<((int, int) Start, (int, int) End, string? Text)> edits) => Write(json =>
+    {
+        json.WriteStartArray();
+        foreach (var (start, end, text) in edits)
+        {
+            json.WriteStartObject();
+            json.Range("range", start, end);
+            if (text != null) json.WriteString("newText", text);
+            json.WriteEndObject();
+        }
+        json.WriteEndArray();
+    });
+
     /// <summary>An LSP range as the property <c>range</c>.</summary>
     public static void Range(this Utf8JsonWriter json, string name, (int Line, int Character) start, (int Line, int Character) end)
     {

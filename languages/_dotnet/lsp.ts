@@ -4,15 +4,31 @@
  *
  * The run worker is a separate one (./run.ts), so that compiling for a run does not hold the editor.
  */
+import { ErrorCodes } from "@paidia/protocol";
 import {
   type CompletionItem,
   type Diagnostic,
+  RpcError,
   serve,
   type Server,
   type TextDocument,
 } from "@paidia/worker";
 import { Compiler, Stopped, stoppedAt } from "./compiler.ts";
 import { type Config, compilerFiles, documentation, json, references, runtime } from "./files.ts";
+
+type Ranged = Pick<Diagnostic, "range">;
+
+interface Edit extends Ranged {
+  newText: string;
+}
+
+/** Why the servers rename nothing, by their word for it. */
+const REFUSED = {
+  library: "Only the program's own names can be renamed, not those of a library.",
+  identifier: "The language does not allow this name.",
+  clash: "With this name the program would mean something else, or have errors.",
+};
+type Refusal = keyof typeof REFUSED;
 
 /** How long after the first answer the services of an editor load, in milliseconds. */
 const WARM_MS = 200;
@@ -82,9 +98,24 @@ async function start(): Promise<Server> {
       (await ask<CompletionItem[]>("Complete", document.text, line, character)) ?? [],
     requests: {
       "textDocument/definition": async ({ position: { line, character } }, _, { uri, text }) =>
-        ((await ask<Pick<Diagnostic, "range">[]>("Definition", text, line, character)) ?? []).map(
-          ({ range }) => ({ uri, range }),
-        ),
+        ((await ask<Ranged[]>("Definition", text, line, character)) ?? []).map(({ range }) => ({
+          uri,
+          range,
+        })),
+      "textDocument/references": async ({ position, context }, _, { uri, text }) => {
+        const { line, character } = position;
+        const declared = context.includeDeclaration;
+        const found = await ask<Ranged[]>("References", text, line, character, declared);
+        return (found ?? []).map(({ range }) => ({ uri, range }));
+      },
+      "textDocument/prepareRename": async ({ position: { line, character } }, _, { text }) =>
+        (await ask<Ranged[]>("PrepareRename", text, line, character))?.[0]?.range ?? null,
+      "textDocument/rename": async ({ position, newName }, _, { uri, text }) => {
+        const { line, character } = position;
+        const edits = await ask<Edit[] | Refusal>("Rename", text, line, character, newName);
+        if (typeof edits === "string") throw new RpcError(ErrorCodes.RequestFailed, REFUSED[edits]);
+        return edits && { changes: { [uri]: edits } };
+      },
       "textDocument/signatureHelp": (params) => ask("Signature", ...about(params)),
       ...(formats
         ? {
