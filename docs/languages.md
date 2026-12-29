@@ -202,8 +202,7 @@ computes gives way to no other until it waits.
 - **Limits:** one file, no network and no modules from it. It takes about 1 GB of memory, perhaps too much for
   a phone.
 - **Download:** 27.3 MB, about 14 MB of it for the editor. Up to 13.5 MB more for packages of the standard
-  library that few programs need. jsDelivr does not serve the npm package, which is too large for it: serve
-  it from your own site.
+  library that few programs need.
 
 <a id="java"></a>
 ### Java

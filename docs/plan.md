@@ -5461,8 +5461,9 @@ package and how a page takes it from a CDN; here is what a language's own adds.
   leaves alone what is published with the same archive; `npm-staged` takes that for right too.
 - **Sizes.** jsDelivr's limit of 150 MiB is on a package's files unpacked, measured on 2026-12-25: it serves
   one of 154.7 million bytes unpacked, and answers 403 to one of 159.2 whose archive is 80.8, and to one of
-  246 whose archive is 23.7. Go has 161 MB and is the only one over it. Its README says that a site serves
-  it itself; the language is not cut for a CDN. C++ is next, at 122 MB. `npm/sizes.json` holds every size.
+  246 whose archive is 23.7. Go is the nearest to it, at 149 MB (161 MB until its release, over the limit).
+  The README of a package over it says that a site serves it itself; no language is cut for a CDN. C++ is next,
+  at 122 MB. `npm/sizes.json` holds every size.
 - **Licences.** An npm package is passed on by whoever serves it, so all it must say is in it. The check
   found what was missing, and the language packages have it now, for every site. OCaml, OxCaml, Effekt,
   Koka, Agda and Haskell lacked the texts of libraries that their compilers link: Koka's `license` named

@@ -156,8 +156,8 @@ So a site moves both in one command, which each package's README says.
 ## Size
 
 jsDelivr serves no package over 150 MiB (157 MB). What counts is the size of its files unpacked,
-not that of its archive. Go is over it, at 161 MB: its README says that a site serves it itself. npm takes
-larger packages, and unpkg serves them.
+not that of its archive. Go is the nearest to it, at 149 MB. npm takes larger packages, and unpkg serves
+them; the README of a package over the limit says by itself that a site serves it from its own server.
 
 `npm/sizes.json` holds the size of each package, and the check fails
 when one grows by more than a tenth. After a growth that is meant:

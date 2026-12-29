@@ -54,7 +54,7 @@ current Chrome, Edge, Firefox and Safari unless the last column says otherwise.
 | [Forth](docs/languages.md#forth) | `forth` | Gforth | 0.48 MB | 32-bit cells |
 | [Fortran](docs/languages.md#fortran) | `fortran` | LLVM Flang | 12.3 MB | No coarrays |
 | [Gleam](docs/languages.md#gleam) | `gleam` | Gleam's own compiler | 1.4 MB | No input |
-| [Go](docs/languages.md#go) | `go` | Go's own compiler | 27.3 MB | About 1 GB of memory; not on jsDelivr |
+| [Go](docs/languages.md#go) | `go` | Go's own compiler | 27.3 MB | About 1 GB of memory |
 | [Haskell](docs/languages.md#haskell) | `haskell` | GHC's bytecode interpreter | 36 MB | About 1 GB of memory |
 | [HTML](docs/languages.md#html) | `html` | The browser | 0.36 MB | No scripts |
 | [Idris 2](docs/languages.md#idris2) | `idris2` | Idris 2's own compiler | 7.0 MB | |
@@ -139,8 +139,7 @@ Each language that runs in the browser is an npm package, such as `@paidia/lang-
 
 Paidia's [sites.md](https://github.com/paidia-dev/paidia/blob/main/docs/sites.md) goes on from there. To take the
 packages from a CDN, with no build at all, read its
-[cdn.md](https://github.com/paidia-dev/paidia/blob/main/docs/cdn.md). jsDelivr serves all of them but Go, which is
-over its limit of 150 MiB for a package.
+[cdn.md](https://github.com/paidia-dev/paidia/blob/main/docs/cdn.md). jsDelivr serves all of them.
 
 ### With Nix
 
