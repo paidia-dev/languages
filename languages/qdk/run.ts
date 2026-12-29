@@ -12,7 +12,8 @@
  */
 import { STATE_KIND } from "@paidia/protocol";
 import { type ProduceContext, serve, type Server, traceItem } from "@paidia/worker";
-import { amplitude, bars, basis, cut, leftItems } from "./chart.ts";
+import { cut } from "../chart.ts";
+import { amplitude, bars, basis, leftItems } from "./chart.ts";
 import { circuitItems } from "./circuit.ts";
 import { errorItems, type Event, loadKit, programOf, ran, run, thrown, TIME } from "./engine.ts";
 import { note, table } from "../show.ts";

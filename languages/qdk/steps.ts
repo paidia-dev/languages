@@ -2,7 +2,8 @@
 import type { Range } from "@paidia/protocol";
 import type { TextDocument } from "@paidia/worker";
 import type { Failure } from "qsharp-lang/lib/web/qsc_wasm.js";
-import { cut, type Left } from "./chart.ts";
+import { cut } from "../chart.ts";
+import type { Left } from "./chart.ts";
 import { failuresOf, fileOf, type Kit, programOf, TIME } from "./engine.ts";
 
 /** What the debugger answers after the last statement, and where the program failed. */

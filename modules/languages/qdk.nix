@@ -388,6 +388,7 @@ in
             ../../languages/ended.ts
             ../../languages/library-text.ts
             ../../languages/areas.ts
+            ../../languages/chart.ts
             ../../languages/described.ts
             ../../languages/show.ts
             tests.shared

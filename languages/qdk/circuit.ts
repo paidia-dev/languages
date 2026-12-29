@@ -11,7 +11,7 @@ import { findOperation } from "qsharp-lang/ux/circuit-vis/utils.ts";
 import sheet from "qsharp-lang/ux/qsharp-circuit.css?inline";
 import { areasOf } from "../areas.ts";
 import { described } from "../described.ts";
-import { escaped } from "./chart.ts";
+import { escaped } from "../chart.ts";
 import { type Kit, fileOf, programOf, thrown } from "./engine.ts";
 import { count, note } from "../show.ts";
 

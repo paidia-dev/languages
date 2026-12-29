@@ -6755,7 +6755,7 @@ an exercise is tested.
   before. Bars show chances alone, so a gate that turns a sign, as the mark in Grover's search does, would seem to do
   nothing; here the amplitude is marked and its chance is not. Up to three qubits all basis states are shown, so that nothing
   moves from step to step; of more qubits those that are not zero, the 16 most likely.
-- **The results are bars, drawn here** (`chart.ts`). The framework has no kind for them.
+- **The results are bars, drawn here** (`languages/chart.ts`). The framework has no kind for them.
 - **Runs until the time is short.** One run, then nine times as many, and so on, while the next lot fits into 12 of the 30
   seconds. A state of 18 entangled qubits takes 0.3 seconds a run, one of 20 takes two.
 - **The grammars are those of Microsoft's extension for VS Code.** Two patterns of Q#'s call themselves; they are written

@@ -1,32 +1,13 @@
 /** How often each result came, as bars one below the other, and a quantum state as amplitudes and chances. */
 import { type Item, STATE_KIND, type StateCell } from "@paidia/protocol";
 import { stateChanges } from "@paidia/worker";
+import { bars as chart } from "../chart.ts";
 import { note } from "../show.ts";
 
 /** Bars of one picture, and amplitudes of one state; the rest is said in words. */
 const MOST = 16;
 const others = (all: number) =>
   all > MOST ? [note(`These are the ${MOST} most likely of ${all}.`)] : [];
-const MAX_LABEL = 26;
-const ROW = 24;
-/** A character of the labels, 13 px high. */
-const EM = 7.9;
-/** At least: a telephone's width. */
-const WIDTH = 330;
-
-/** The page's colours, and others for a page without the framework's sheet. */
-const [INK, TRACK, MUTED] = [
-  "var(--pg-accent, #0b6fb8)",
-  "var(--pg-code-bg, #8883)",
-  "var(--pg-muted, currentColor)",
-];
-
-/** A text as a part of an SVG. */
-export const escaped = (text: string) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
-export const cut = (text: string, length: number) => {
-  const signs = [...text];
-  return signs.length > length ? `${signs.slice(0, length - 1).join("")}…` : text;
-};
 const percent = (share: number) => {
   const shown = Math.round(share * 1000) / 10;
   return `${shown === 0 && share > 0 ? "<0.1" : shown} %`;
@@ -39,37 +20,15 @@ export function bars(counts: Map<string, number>, runs: number): Item[] {
     .sort(([, a], [, b]) => b - a)
     .slice(0, MOST)
     .sort(([a], [b]) => a.localeCompare(b, "en", { numeric: true }));
-  const width = (texts: string[]) => Math.max(...texts.map((text) => [...text].length)) * EM;
-  const labels = shown.map(([label]) => cut(label, MAX_LABEL));
-  const left = width(labels) + 10;
-  const right = width(shown.map(([, count]) => `${count}`));
-  const bar = Math.max(60, WIDTH - left - 56 - right);
-  const drawn = shown.map(([, count], i) => {
+  const rows = shown.map(([label, count]) => {
     const share = count / runs;
-    const [y, end] = [(i + 1) * ROW + 6, left + bar + 50];
-    const long = Math.max(share * bar, 2);
-    const round = Math.min(4, long);
-    return [
-      `<text x='0' y='${y + 14}'>${escaped(labels[i] ?? "")}</text>`,
-      `<path fill='${TRACK}' d='M${left} ${y + 3}h${bar}v12h-${bar}z'/>`,
-      `<path fill='${INK}' d='M${left} ${y + 3}h${long - round}q${round} 0 ${round} ${round}v${12 - 2 * round}q0 ${round}-${round} ${round}h-${long - round}z'/>`,
-      `<text x='${end}' y='${y + 14}' text-anchor='end'>${percent(share)}</text>`,
-      `<text x='${end + right + 6}' y='${y + 14}' text-anchor='end' fill='${MUTED}'>${count}</text>`,
-    ].join("");
+    return { label, value: share, words: [percent(share), `${count}`] };
   });
   const words = shown.map(([label, count]) => `${label} ${percent(count / runs)} (${count})`);
-  const total = Math.ceil(left + bar + 56 + right);
-  const high = (shown.length + 1) * ROW + 12;
   return [
     {
       kind: "image/svg+xml",
-      data: [
-        `<svg xmlns='http://www.w3.org/2000/svg' width='${total}' height='${high}' viewBox='0 0 ${total} ${high}' font-family='ui-monospace, Menlo, Consolas, monospace' font-size='13' fill='currentColor'>`,
-        `<title>${escaped(cut(`${what}: ${words.join(", ")}`, 300))}</title>`,
-        `<text x='0' y='18' fill='${MUTED}' font-family='sans-serif'>${what}</text>`,
-        ...drawn,
-        "</svg>",
-      ].join(""),
+      data: chart(`${what}: ${words.join(", ")}`, rows, { heading: what, scale: [0, 1] }),
       text: `${what}\n${words.join("\n")}\n`,
     },
     ...others(counts.size),

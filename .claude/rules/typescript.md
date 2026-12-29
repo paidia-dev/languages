@@ -37,6 +37,7 @@ Look here before you write a helper. All are in `languages/`, and each header sa
 |---|---|
 | an item to show: a table, a note, code | `show.ts` |
 | the words of a picture, for whoever does not see it | `described.ts`. They are the item's `text`. Beside a picture stands only what it does not show |
+| a chart that a package draws itself: bars, an axis, letters with their width | `chart.ts` |
 | the parts of a picture that lead to the text | `areas.ts` |
 | the sentence that says how a program ended, or that it has no input | `ended.ts`. The page itself says "Nothing to show." for a run that gave nothing |
 | places counted in bytes of UTF-8 as LSP positions | `text.ts` |
