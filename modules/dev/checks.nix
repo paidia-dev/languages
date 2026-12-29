@@ -149,6 +149,7 @@
                 "haskell"
                 "idris2"
                 "javascript"
+                "koka"
                 "logo"
                 "lua"
                 "ocaml"

@@ -45,6 +45,7 @@
       "id": "run",
       "title": "Output",
       "triggers": ["run"],
+      "takes": ["stdin"],
       "kinds": ["text/x-ansi", "application/vnd.playground.diagnostics+json"],
       "timeoutMs": 20000
     },
@@ -58,6 +59,12 @@
   ],
   "examples": [
     { "name": "Hello", "path": "examples/hello.kk", "expected": "examples/hello.expected" },
+    {
+      "name": "Input",
+      "path": "examples/input.kk",
+      "expected": "examples/input.expected",
+      "stdin": "examples/input.stdin"
+    },
     {
       "name": "An effect handler",
       "path": "examples/handler.kk",

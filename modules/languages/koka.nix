@@ -74,9 +74,10 @@
 # dropped. It and the language server count columns alike (_koka/columns.patch),
 # so that both read the same layout. The library is patched (_koka/library.patch)
 # so that `trace' writes to stderr, a line of its own, that no message holds the
-# frames of generated files, that a file, a directory, a process and stdin say that
-# a playground has none, and that std/num/random finds the browser's random numbers
-# in a worker too.
+# frames of generated files, that a file, a directory and a process say that
+# a playground has none, that `readline' takes the next line from `prompt', the
+# browser's own function for one, which the worker gives the program, and that
+# std/num/random finds the browser's random numbers in a worker too.
 #
 # To move to a newer commit of Koka: change koka-dev's rev in flake.nix and
 # `nix flake lock', adjust _koka/hackage.nix to what its koka.cabal needs (the
@@ -191,7 +192,7 @@ let
           }
         } $out/koka.SOURCE.txt
         cp ${koka-licences}/* $out/
-        cp ${../../languages/koka/examples}/*.{kk,expected} $out/examples/
+        cp ${../../languages/koka/examples}/*.{kk,stdin,expected} $out/examples/
       '';
     in
     cp.mkLanguage pkgs {
@@ -258,6 +259,7 @@ in
           name = "koka-workers";
           files = [
             (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) ../../languages/koka)
+            ../../languages/ended.ts
             ../../languages/timers.ts
           ];
           script = ''

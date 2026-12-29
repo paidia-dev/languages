@@ -18,6 +18,7 @@
  */
 import type { Diagnostic, Item } from "@paidia/protocol";
 import { serve } from "@paidia/worker";
+import { withoutInput } from "../ended.ts";
 import { type Bundle, Compiler, filesOf, MAIN_FILE, Modules, run } from "./engine.ts";
 import { type Message, toMessage, withoutModule } from "./messages.ts";
 
@@ -93,8 +94,16 @@ function start(module: WebAssembly.Module, bundle: Bundle) {
           items.push({ kind: "application/vnd.playground.diagnostics+json", data: diagnostics });
         return { status: compiled.success ? "ok" : "error", items };
       },
-      run: async ({ document, print, signal }) => {
-        const outcome = await run(compiler, modules, document.text, print, signal);
+      run: async ({ document, stdin, print, emit, signal }) => {
+        const lines = (stdin ?? "").split("\n");
+        // What stands after the last line end is no line if it is empty.
+        if (lines.at(-1) === "") lines.pop();
+        const atEnd = withoutInput({ stdin, emit });
+        const readline = () => {
+          if (lines.length === 0) atEnd();
+          return lines.shift() ?? null;
+        };
+        const outcome = await run(compiler, modules, document.text, print, readline, signal);
         const diagnostics = outcome.messages.map((m) => toDiagnostic(m, document.text));
         const items: Item[] =
           diagnostics.length === 0

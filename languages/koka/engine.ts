@@ -348,7 +348,8 @@ export interface Outcome {
 /**
  * Compile and run a program. `print` receives what it prints, as it prints it: Koka's console
  * writes a string through `console.log`, line ends included, and its `trace` a line through
- * `console.error` or `console.info` (modules/languages/_koka/library.patch). The run lasts until
+ * `console.error` or `console.info` (modules/languages/_koka/library.patch). `readline` gives the
+ * program the next line of its input, null after the last. The run lasts until
  * the program waits for no timer (`std/async`), or `signal` ends it.
  */
 export async function run(
@@ -356,6 +357,7 @@ export async function run(
   evaluated: Modules,
   code: string,
   print: (stream: "stdout" | "stderr", text: string) => void,
+  readline: () => string | null,
   signal: AbortSignal,
 ): Promise<Outcome> {
   const source = withoutModule(code);
@@ -396,7 +398,7 @@ export async function run(
   });
   const { over, stop, ...timers } = programTimers(signal);
   const { setTimeout, clearTimeout } = globalThis;
-  Object.assign(globalThis, timers);
+  Object.assign(globalThis, timers, { prompt: readline });
   try {
     await evaluated.evaluate(modules, entry);
     await over();

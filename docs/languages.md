@@ -589,6 +589,7 @@ marked `fip` or `fbip` that is not.
 
 - **Editor:** Koka's own language server: the compiler's errors and warnings, hover and completion.
 - **Outputs:** Output; Compiler, its own messages.
+- **Input:** `readline` of `std/os/readline`.
 - **Libraries:** [modules of your own](nix.md#koka-and-effekt).
 - **Limits:** a known mistake of the compiler puts wrong JavaScript in place of some self tail calls. Run
   refuses such a program, and says so.
@@ -1812,7 +1813,7 @@ under Files works on one file. Lean and Rocq with MathComp need a server of your
 | [Java](#java) | yes | yes | yes | yes | yes | |
 | [JavaScript](#javascript) | yes | yes | | yes | yes | |
 | [jq](#jq) | yes | yes | | | | |
-| [Koka](#koka) | | | | | | |
+| [Koka](#koka) | yes | | | | | |
 | [Lean 4](#lean) | yes | yes | | | yes | |
 | [Linear logic](#linear-logic) | | | | | | |
 | [LLVM IR](#llvm-ir) | yes | yes | with JSPI | | yes | |

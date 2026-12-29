@@ -98,12 +98,14 @@
  }
 --- a/lib/std/os/readline-inline.js
 +++ b/lib/std/os/readline-inline.js
-@@ -7,7 +7,7 @@
+@@ -7,7 +7,9 @@
  ---------------------------------------------------------------------------*/
  
  var sync_readline_err = function(){ 
 -  return $std_core_exn._error_from_exception(new Error("readline is not supported")); 
-+  return $std_core_exn._error_from_exception(new Error("a playground has no standard input")); 
++  const line = prompt();
++  if (line !== null) return $std_core_types.Ok( line );
++  return $std_core_exn._error_from_exception(new Error("the standard input is at its end")); 
  }
  
  if ($std_core.host()=="node")

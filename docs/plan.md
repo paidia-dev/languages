@@ -377,7 +377,8 @@ none of the old ones is kept. What changed here:
   | Java | `stdin`, `argv` | `Scanner`, `IO.readln`, `System.in`, which also ask during the run; `main`'s `String[]` (L38) |
   | OCaml, OxCaml | `stdin`, `argv` | `read_line` and the rest of `stdin`; `Sys.argv` after `main.ml` (L90) |
   | JavaScript, TypeScript | `stdin`, `argv` | `prompt`, which gives the next line; `process.argv` from the third on, as in Node.js (L90) |
-  | Koka, Effekt, Gleam | none | the program runs as generated JavaScript: each needs a shim for its own standard input and arguments (Gleam's stdlib has none) |
+  | Koka | `stdin` | `readline` of `std/os/readline`, which `_koka/library.patch` lets ask `prompt`; the library reads arguments only from the `process` of Node.js |
+  | Effekt, Gleam | none | the program runs as generated JavaScript: each needs a shim for its own standard input and arguments (Gleam's stdlib has none) |
   | Haskell | `stdin`, `argv` | `getLine`, `getContents`, `interact`; `getArgs` (L90) |
   | Standard ML | `stdin` | `TextIO.stdIn` (`inputLine`, `inputAll`, `input1`), which this package adds to SOSML; there is no `CommandLine` for arguments |
   | Scala | `argv` | the parameters of a `@main` method, or `main`'s `Array[String]` (L83). Standard input: the fork's run replays the program from its start with each new line, and echoes the line into the output: not a terminal |
@@ -5762,7 +5763,7 @@ with a library whose notice was missing, and most of those with a `license` that
   run. Without them it holds after 200 runs what it held after 100 (`koka-examples`). The precompiled modules have a later time than any other file: without times
   the compiler took them for outdated once it had copied them, and checked the core library from its source.
 - **What a Koka program says of itself.** `trace` prints a line to stderr. An assertion names its line there
-  and as a diagnostic. Files, stdin and a recursion too deep each get a sentence, and no message holds
+  and as a diagnostic. Files, an input at its end and a recursion too deep each get a sentence, and no message holds
   frames of generated files or the package's directories. `std/num/random` works: it looked for `window`,
   which a worker lacks (`_koka/library.patch`, about 30 lines).
 - **Koka's columns are UTF-16 units**, in the compiler and in the language server (`_koka/columns.patch`, one

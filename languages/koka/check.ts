@@ -6,19 +6,21 @@
  *   node languages/koka/check.ts <package-dir> <examples-dir> [<verdicts-dir> <package-with-sources>]
  *
  * Every `<name>.kk` of the examples directory runs twice (a second run shows
- * that runs do not affect each other). A program that compiles prints its
- * text, which must equal `<name>.expected`. A name ending in `error` must
- * fail to compile instead: its `.expected` lists the diagnostics, one per
- * line, as `line:column severity: first line of the message`. (The
- * conformance kit takes only examples that run, so these are checked here.)
+ * that runs do not affect each other), with `<name>.stdin` as its input if there
+ * is one. A program that compiles prints its text, which must equal
+ * `<name>.expected`. A name ending in `error` must fail to compile instead: its
+ * `.expected` lists the diagnostics, one per line, as `line:column severity:
+ * first line of the message`. (The conformance kit takes only examples that run,
+ * so these are checked here.)
  * An example with a `<name>.diagnostics` file also has its diagnostics (any
  * severity, same format) compared, and one with a `<name>.compile` file has the
  * `compile` output's text compared (the compiler's own rendering of its messages).
  * The fixed programs after that cover warnings, an exception the program does
  * not handle, a program that waits, one without `main`, `trace`, what a
- * playground lacks (files, stdin), how a failure at run time reads, that a
- * program finds nothing of the one before, the memory of 200 runs, and the
- * language server's diagnostics for a `fip` function that is not one.
+ * playground lacks (files, processes), the end of the input, how a failure at
+ * run time reads, that a program finds nothing of the one before, the memory of
+ * 200 runs, and the language server's diagnostics for a `fip` function that is
+ * not one.
  *
  * With a third argument, the verdicts directory: every `<name>.kk` in it runs
  * and is compared with `<name>.native`, what native Koka 3.2.9 made of it
@@ -57,10 +59,15 @@ const exists = (path: string) =>
   );
 
 let count = 0;
-async function run(code: string, output = "run"): Promise<Run> {
+async function run(code: string, output = "run", stdin?: string): Promise<Run> {
   const uri = pkg.open(code, { uri: `playground:///check/p${++count}.kk` });
   const { status, items } = await pkg.produce(
-    { output, textDocument: { uri }, trigger: output === "run" ? "run" : "demand" },
+    {
+      output,
+      textDocument: { uri },
+      trigger: output === "run" ? "run" : "demand",
+      ...(stdin !== undefined && { stdin }),
+    },
     { timeoutMs: 120_000 },
   );
   const diagnostics = items
@@ -106,8 +113,10 @@ for (const name of names.sort()) {
   const code = await readFile(join(examples, `${name}.kk`), "utf8");
   const expected = await readFile(join(examples, `${name}.expected`), "utf8");
   const fails = name.endsWith("error");
+  const input = join(examples, `${name}.stdin`);
+  const stdin = (await exists(input)) ? await readFile(input, "utf8") : undefined;
   for (const round of [1, 2]) {
-    const got = await run(code);
+    const got = await run(code, "run", stdin);
     const shown = fails ? `${got.diagnostics.join("\n")}\n` : got.text;
     expect(
       `examples/${name} (run ${round})`,
@@ -219,10 +228,10 @@ const RUNTIME: [
     ["2:3 error: f: pattern match failure"],
   ],
   [
-    "stdin is read",
+    "a line is read, and there is none",
     "import std/os/readline\n\nfun main()\n  println(readline())\n",
     "ok",
-    "uncaught exception: unable to read from stdin: a playground has no standard input\n",
+    "The program runs without input.\nuncaught exception: unable to read from stdin: the standard input is at its end\n",
   ],
   [
     "a recursion deeper than the stack",
