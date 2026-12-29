@@ -123,6 +123,7 @@ in
         "clojurescript"
         "logo"
         "chess"
+        "ink"
         "cedar"
         "sparql"
         "openqasm"

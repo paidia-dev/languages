@@ -6,8 +6,9 @@
 </h1>
 
 Programming languages that run in your reader's browser, for playgrounds on any website: an editor that
-knows the language, a Run button, and outputs such as a program's text, a plot or a proof. There are 83,
-from Python and C to proof assistants, the board games chess and Go, and sheet music.
+knows the language, a Run button, and outputs such as a program's text, a plot or a proof. There are 84,
+from Python and C to proof assistants, and among them notations that are no programs: chess and Go, formulas,
+molecules, sheet music, stories.
 
 Each is a package for [Paidia](https://github.com/paidia-dev/paidia), the framework that puts the
 playground on the page. Paidia's own documentation covers the page, its look and its security. Here
@@ -69,6 +70,7 @@ current Chrome, Edge, Firefox and Safari unless the last column says otherwise.
 | [Haskell](docs/languages.md#haskell) | `haskell` | GHC's bytecode interpreter | 36 MB | About 1 GB of memory |
 | [HTML](docs/languages.md#html) | `html` | The browser | 0.36 MB | No scripts |
 | [Idris 2](docs/languages.md#idris2) | `idris2` | Idris 2's own compiler | 7.0 MB | |
+| [Ink](docs/languages.md#ink) | `ink` | inkjs | 0.09 MB | Branching stories, played with a button for each choice |
 | [Java](docs/languages.md#java) | `java` | javac 25 and TeaVM | 4.3 MB | No thread pools or virtual threads |
 | [JavaScript](docs/languages.md#javascript) | `javascript` | The browser's engine | 1.2 MB | No DOM |
 | [jq](docs/languages.md#jq) | `jq` | jq | 0.3 MB | The code is the filter |

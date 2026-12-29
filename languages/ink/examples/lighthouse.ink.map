@@ -1,0 +1,8 @@
+Start -> path
+path -> door
+path -> boats
+boats -> door
+door -> light
+door -> boats
+light -> END
+95 words, 4 knots, 5 choices

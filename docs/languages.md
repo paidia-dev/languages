@@ -38,7 +38,7 @@ your own, see [nix.md](nix.md).
 - [Games](#games):
   [chess](#chess), [Go](#go-game)
 - [Music, stories and prose](#music-stories-and-prose):
-  [AlphaTex](#alphatex)
+  [AlphaTex](#alphatex), [Ink](#ink)
 - [Science and formulas](#science-and-formulas):
   [Formulas (LaTeX)](#latex-math), [Molecules (SMILES)](#smiles), [OpenQASM](#openqasm), [Q#](#qsharp)
 - [Data, rules and messages](#data-rules-and-messages):
@@ -1386,6 +1386,24 @@ its place in the text.
   stays](https://alphatab.net/docs/attribution).
 - **Download:** 0.76 MB, 0.3 MB of it the instruments, which come with the first sound.
 
+<a id="ink"></a>
+### Ink
+
+`ink`, `inkle` · inkjs 2.4.1
+
+A branching story in ink, inkle's language for them. The reader plays it in the result: each open choice is a button, and
+the story goes on below.
+
+- **Editor:** errors, warnings and TODO notes; hover, which shows where an arrow leads or how a variable is declared;
+  completion of the knots after an arrow, and of variables and functions; definitions. Long lines wrap.
+- **Outputs:** Story, the text so far with the choices, a step back, a new start and the values of the variables; Map, a
+  graph of the knots, with an arrow from each to those that it leads to.
+- **Files:** `INCLUDE cave.ink`.
+- **Limits:** the buttons work on a story as it was run, so after an edit the reader runs it again. The first play has the
+  same chance at every run, and Start again draws anew. Tags are shown as text. A function that a game would give
+  (`EXTERNAL`) works only with a fallback written in ink. A story ends with a message after 500 lines without a choice.
+- **Download:** 0.09 MB.
+
 ## Science and formulas
 
 <a id="latex-math"></a>
@@ -1758,6 +1776,7 @@ under Files works on one file. Lean and Rocq with MathComp need a server of your
 | [Haskell](#haskell) | yes | yes | | yes | yes | |
 | [HTML](#html) | | | | yes | | |
 | [Idris 2](#idris2) | yes | yes | | | | |
+| [Ink](#ink) | | | | yes | | |
 | [Java](#java) | yes | yes | yes | yes | yes | |
 | [JavaScript](#javascript) | yes | yes | | yes | yes | |
 | [jq](#jq) | yes | yes | | | | |

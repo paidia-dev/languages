@@ -1,0 +1,5 @@
+Start -> throw
+throw -> won
+throw -> throw
+won -> END
+40 words, 2 knots, 1 choice

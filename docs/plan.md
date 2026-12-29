@@ -68,6 +68,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Formulas (LaTeX) | L103 |
 | Molecules (SMILES) | L104 |
 | OpenQASM, Q# | L105 |
+| Ink | L106 |
 | SPARQL | L108 |
 | Cedar | L109 |
 | Graphviz | L110 |
@@ -6741,6 +6742,29 @@ an exercise is tested.
 - **Left out:** resource estimates; layouts for machines of neutral atoms; projects of several files; a value for an
   OpenQASM `input`; steps that follow the editor's cursor.
 - **Sizes.** 1.8 MB to download and 8 MB as an npm package, each.
+
+### L106. Ink: a story that the reader plays (2026-12-29)
+
+The package `ink` takes a branching story in ink, inkle's language. `inkle` is a second name of it, after the studio.
+
+- **inkjs does the work:** compiler and engine in one library of 0.06 MB (MIT), ported from inkle's own and with the same
+  features. It gives the tree of a story with exact places, and the place of each piece of text that it tells. The grammar is
+  inkle's own for TextMate (MIT), turned from a property list into JSON.
+- **The choices are buttons of the last line** (`actions`, `playground/action`). A button holds the whole way to where it
+  leads: the choices taken and the seed of chance. The worker plays the story from its start each time, which takes some
+  milliseconds. So a button works after the worker was started again, a step back is a play without the last choice, and
+  nothing in the worker can disagree with what the page shows.
+- **Run always draws the same.** An author sees what the readers will see, and a page that is built ahead fits its first run.
+  Start again draws anew.
+- **A turn has limits:** 500 lines, and 1.5 seconds for one line, since a story can go in a circle without a choice. inkjs
+  can stop in the middle of a line, but cannot be set back from there, so the story is compiled again after that.
+- **An error has a line and no column in inkjs.** The diagnostic underlines what the message quotes, if the line has that
+  once, and else the line.
+- **The variables stand below the story,** in the same output, because a button changes only the output that it is in.
+- **The map has no words on its arrows.** With the text of the choices it was too wide for a phone. An arrow whose target is
+  a variable is left out.
+- **Left out:** tests of an exercise, which would need a notation of our own for a play and its outcome; a story's JSON for a
+  game; functions from outside; and any meaning of a tag, which each game gives its own.
 
 ### L108. SPARQL: queries over a graph beside them (2026-12-29)
 
