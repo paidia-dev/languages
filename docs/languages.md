@@ -906,7 +906,8 @@ database in memory and shows each query's result as a table.
 
 - **Editor:** SQLite's own parser, with each error at the token that SQLite names; hover, completion and
   definitions from the tables that the script creates.
-- **Outputs:** Output; Schema, the tables with their columns, and where foreign keys join them a diagram.
+- **Outputs:** Output, in which `EXPLAIN QUERY PLAN` gives a tree; Schema, the tables with their columns, and where
+  foreign keys join them a diagram.
 - **Libraries:** [databases of your own](nix.md#sql), to give the reader a table to query.
 - **Limits:** what the program `sqlite3` adds, such as `.tables` or `generate_series`, is not here.
 - **Download:** 0.44 MB.

@@ -7158,7 +7158,7 @@ A model draws its solutions with the functions of `ide/vis.mzn`, a part of MiniZ
 - **Columns lie down.** `vis_column` gives the same bars as `vis_bar`: a name then has room at any width.
 - **Without places in the code.** The data name no line of the model, so nothing in a picture leads there.
 
-### L131. SQL: tables joined by foreign keys are a diagram (2026-12-29)
+### L131. SQL: tables joined by foreign keys are a diagram, a query's plan is a tree (2026-12-29)
 
 - **The framework's kind for a graph,** and not Graphviz, which DBML draws with (L112): the page lays it out in its own
   colours, a press on a table leads to its statement, and the package grows by less than two kilobytes.
@@ -7166,3 +7166,6 @@ A model draws its solutions with the functions of `ide/vis.mzn`, a part of MiniZ
   adds is there, and one whose table does not exist is not.
 - **The diagram has the names, the types and the primary key.** The tree below it has the rest: defaults, `NOT NULL`,
   views, indexes and triggers. Without a foreign key, or with more than 40 tables, there is the tree alone.
+- **`EXPLAIN QUERY PLAN` gives the tree that the program `sqlite3` prints.** The rows that SQLite answers name their
+  parents by number, which a table leaves to the reader. SQLite tells which statement it is (`sqlite3_stmt_isexplain`).
+  A plain `EXPLAIN`, a list of instructions, stays a table.

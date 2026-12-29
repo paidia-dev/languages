@@ -2,12 +2,13 @@
  * The run worker of the SQL package: serves the outputs. `run` executes the
  * whole script in a fresh in-memory SQLite database, statement by
  * statement, and streams what each statement gives: a table for one that
- * returns rows, a line for the rows an INSERT, UPDATE or DELETE changed. It
- * stops at the first error (status `error`, SQLite's message, linked to the
- * statement). `schema` shows the tables and their columns the script creates,
- * each linked to its CREATE statement; it runs only the schema statements, and
- * answers status `error` with the problems when a statement is rejected, so that a
- * host keeps the last good schema while the script is half typed (schema.ts).
+ * returns rows, a tree for an EXPLAIN QUERY PLAN (plan.ts), a line for the
+ * rows an INSERT, UPDATE or DELETE changed. It stops at the first error
+ * (status `error`, SQLite's message, linked to the statement). `schema` shows
+ * the tables and their columns the script creates, each linked to its CREATE
+ * statement; it runs only the schema statements, and answers status `error`
+ * with the problems when a statement is rejected, so that a host keeps the
+ * last good schema while the script is half typed (schema.ts).
  *
  * A statement that never ends is the host's timeout, which restarts the
  * worker (the framework's docs/protocol.md §4.4). Every run opens a new database, and a copy of
@@ -18,6 +19,7 @@ import { serve, type Server } from "@paidia/worker";
 import { analyze, locate } from "./analysis.ts";
 import { attach, type Databases, loadDatabases, refused } from "./databases.ts";
 import { Connection, load, type Sqlite, type Value } from "./engine.ts";
+import { planOf } from "./plan.ts";
 import { eachStatement, isDml, messageOf, significant } from "./script.ts";
 import { schemaOutput } from "./schema.ts";
 import { rangeAt } from "./text.ts";
@@ -93,6 +95,10 @@ function start(sqlite: Sqlite, databases: Databases): Server {
                 return false;
               }
               if (attach(db, source, tokens, databases)) return undefined;
+              if (statement.asksForPlan) {
+                print([planOf(statement, range)]);
+                return undefined;
+              }
               const columns = statement.columnNames();
               const dml = isDml(tokens);
               if (columns.length > 0) {

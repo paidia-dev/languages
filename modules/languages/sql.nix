@@ -28,7 +28,8 @@
 #         scratch database; everything else is prepared, never stepped.
 #   run   the `run` output (the script, in a fresh in-memory database, with
 #         fresh copies of the site's own that it attaches; a table
-#         for each statement that returns rows) and the `schema` output.
+#         for each statement that returns rows, a tree for an EXPLAIN QUERY
+#         PLAN) and the `schema` output.
 # The policy is `wasm`: sqlite3.js compiles WebAssembly and evaluates no JavaScript.
 #
 # The build is upstream's, as its ext/wasm/README.md and GNUmakefile give it:
@@ -79,6 +80,7 @@ let
       kinds = [
         "text/x-ansi"
         "application/vnd.playground.table+json"
+        "application/vnd.playground.tree+json"
       ];
       timeoutMs = 20000;
     }
@@ -110,6 +112,10 @@ let
     {
       name = "Full-text search";
       file = "fts";
+    }
+    {
+      name = "How SQLite finds the rows";
+      file = "plan";
     }
     {
       name = "A syntax error";

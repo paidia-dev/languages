@@ -1,0 +1,11 @@
+QUERY PLAN
+  SCAN books
+  LIST SUBQUERY 1
+    SCAN authors
+    CREATE BLOOM FILTER
+  USE TEMP B-TREE FOR ORDER BY
+QUERY PLAN
+  SEARCH books USING INDEX books_by_author (author_id=?)
+  LIST SUBQUERY 1
+    SEARCH authors USING COVERING INDEX authors_by_name (name>? AND name<?)
+  USE TEMP B-TREE FOR ORDER BY

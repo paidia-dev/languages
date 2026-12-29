@@ -87,6 +87,11 @@ export class Statement {
     return Array.from({ length: n }, (_, i) => capi.sqlite3_column_name(this.pointer, i));
   }
 
+  /** Whether it is an `EXPLAIN QUERY PLAN`. */
+  get asksForPlan(): boolean {
+    return this.#sqlite.capi.sqlite3_stmt_isexplain(this.pointer) === 2;
+  }
+
   /** Runs one step; true while it has a row. */
   step(): boolean {
     const { capi } = this.#sqlite;
