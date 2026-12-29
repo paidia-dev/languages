@@ -6,7 +6,8 @@
  *
  *   node languages/agda/lsp.check.ts <package-dir> <examples-dir>
  *
- * Both: how soon a second hover answers, the names in scope that it completes, and that what it asks
+ * Both: how soon a second hover answers, the names in scope that it completes, what it says of each
+ * name in a text (colours, definitions, references), and that what it asks
  * for them delays no diagnostics (a text that does not load, one with a type that computes to ten
  * thousand constructors, one with hundreds of variables). The one that stays: each text of a series
  * gets the diagnostics of a fresh Agda, the first text of a worker of its own, and a text whose check
@@ -18,6 +19,7 @@ import { join } from "node:path";
 import { startPackage } from "@paidia/core/conformance";
 import type { Range } from "@paidia/protocol";
 import { expecting, select } from "./expect.ts";
+import { TOKEN_TYPES } from "./highlighting.ts";
 
 const [dir, examples] = process.argv.slice(2);
 if (!dir || !examples) throw new Error("usage: lsp.check.ts <package-dir> <examples-dir>");
@@ -72,6 +74,77 @@ expect("a second hover, in under 0.3 s", shown.includes("ℕ : Set") && took < 3
       module.includes("suc") &&
       !module.includes("swap"),
     () => JSON.stringify({ names, module }),
+  );
+}
+
+{
+  const text = `module Names where
+open import Data.Nat using (ℕ; suc) renaming (_+_ to _⊕_)
+variable 𝔸 : Set
+keep : 𝔸 → ℕ → ℕ
+keep 𝕩 n = suc (n ⊕ n)
+wrong : Set
+wrong = keep
+`;
+  const { uri } = await check(text);
+  const lines = text.split("\n");
+  const shown = ({ start, end }: Range) =>
+    `${start.line}:${lines[start.line]?.slice(start.character, end.character)}`;
+  const colours = async () => {
+    const answer = (await lsp.request("textDocument/semanticTokens/full", {
+      textDocument: { uri },
+    })) as { data: number[] } | null;
+    let line = 0;
+    let character = 0;
+    return Array.from({ length: (answer?.data.length ?? 0) / 5 }, (_, i) => {
+      const [down = 0, right = 0, length = 0, type = 0] = answer?.data.slice(5 * i) ?? [];
+      line += down;
+      character = down === 0 ? character + right : right;
+      const range = { start: { line, character }, end: { line, character: character + length } };
+      return `${shown(range)} ${TOKEN_TYPES[type]}`;
+    });
+  };
+  const got = await colours();
+  expect(
+    "the colours of names, also where a type is wrong and beside letters of two UTF-16 units",
+    got.slice(6, 19).join() ===
+      "2:𝔸 variable,3:keep function,3:𝔸 variable,3:ℕ type,3:ℕ type,4:keep function,4:𝕩 variable,4:n variable,4:suc enumMember,4:n variable,4:⊕ function,4:n variable,5:wrong function",
+    () => got.join(),
+  );
+  type Place = { uri: string; range: Range };
+  const ask = async (method: string, needle: string, context = {}) => {
+    const position = select(text, needle).start;
+    const answer = await lsp.request(method, { textDocument: { uri }, position, ...context });
+    return [answer ?? []].flat() as Place[];
+  };
+  const own = await ask("textDocument/definition", "⊕ n");
+  const uses = await ask("textDocument/references", "_⊕_", {
+    context: { includeDeclaration: true },
+  });
+  const others = await ask("textDocument/references", "n ⊕", {
+    context: { includeDeclaration: false },
+  });
+  const [suc] = await ask("textDocument/definition", "suc (");
+  const library = (await lsp.request("workspace/textDocumentContent", { uri: suc?.uri })) as {
+    text: string;
+  } | null;
+  const there = library?.text.split("\n")[suc?.range.start.line ?? 0] ?? "";
+  expect(
+    "a name's definition, also in a library's file, and its references",
+    own.map(({ range }) => shown(range)).join() === "1:_⊕_" &&
+      uses.map(({ range }) => shown(range)).join() === "1:_⊕_,4:⊕" &&
+      others.map(({ range }) => `${shown(range)}${range.start.character}`).join() ===
+        "4:n17,4:n21" &&
+      suc?.uri === "playground://outside/Agda/Builtin/Nat.agda" &&
+      there.slice(suc.range.start.character, suc.range.end.character) === "suc",
+    () => JSON.stringify({ own, uses, others, suc, there }),
+  );
+  lsp.open(`${text}(`, { uri });
+  const none = await lsp.request("textDocument/semanticTokens/full", { textDocument: { uri } });
+  expect(
+    "no colours for a text that does not parse: the editor keeps those it has",
+    none === null,
+    () => JSON.stringify(none),
   );
 }
 

@@ -7,6 +7,8 @@
 export const HOME = "/home/playground";
 /** Where the standard library is. */
 export const STD = "/std";
+/** What stands before a module's path in a file of the standard library, or of Agda's own modules. */
+export const LIBRARIES = /^\/(?:std\/src|share\/[^/]+\/lib\/prim)\//;
 
 /** Where a document goes: Agda wants a module `A.B` in `A/B.agda`. */
 export function documentPath(text: string): { module: string; path: string } {
@@ -20,9 +22,13 @@ export function documentPath(text: string): { module: string; path: string } {
   return { module, path: `${HOME}/${module.replaceAll(".", "/")}.agda` };
 }
 
-/** One command for the interaction loop. */
-export function command(file: string, body: string): string {
-  return `IOTCM ${JSON.stringify(file)} None Direct (${body})`;
+/** One command for the interaction loop; `highlighting` says whether Agda also tells what each name is. */
+export function command(
+  file: string,
+  body: string,
+  highlighting: "None" | "NonInteractive" = "None",
+): string {
+  return `IOTCM ${JSON.stringify(file)} ${highlighting} Direct (${body})`;
 }
 
 /** A Haskell string literal; JSON's escapes are Haskell's, apart from `\u`, which Haskell has no use for. */
@@ -38,6 +44,9 @@ export type Form = "Normalised" | "AsIs";
 
 export const commands = {
   load: (file: string) => command(file, `Cmd_load ${haskellString(file)} []`),
+  /** The same, with what each name of the text is and where it is bound (`Response.highlighting`). */
+  loadNames: (file: string) =>
+    command(file, `Cmd_load ${haskellString(file)} []`, "NonInteractive"),
   goalContext: (file: string, id: number, form: Form = "Normalised") =>
     command(file, `Cmd_goal_type_context ${form} ${id} noRange ""`),
   /** The type of an expression in a goal's context. */

@@ -33,9 +33,11 @@
 #          (the selection's normal form). Agda checks a module whole: no steps.
 #          Each may take 120 s: the example that imports from the
 #          standard library takes about 8 s on a laptop, and a phone is slower.
-#   lsp    diagnostics, hover (the type of the name, or a goal's context) and
-#          completion. It is a small server of our own around Agda, because the
-#          Agda Language Server needs a blocking stdin (see below).
+#   lsp    diagnostics, hover (the type of the name, or a goal's context),
+#          completion, and from Agda's own highlighting the names' colours,
+#          definitions and references (docs/plan.md L125). It is a small server
+#          of our own around Agda, because the Agda Language Server needs a
+#          blocking stdin (see below).
 #
 # Agda's `--interaction-json` reads its commands from stdin and blocks for more,
 # which a worker can do only with SharedArrayBuffer (D7). Where the browser can
@@ -309,6 +311,7 @@ in
           name = "agda-workers";
           files = [
             (lib.fileset.fileFilter (f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name) ../../languages/agda)
+            ../../languages/library-text.ts
             ../../languages/pack.ts
           ];
           script = ''
@@ -363,6 +366,7 @@ in
           full = true;
           files = [
             (../../languages/agda + "/lsp.check.ts")
+            (../../languages/agda + "/highlighting.ts")
             (../../languages/agda + "/expect.ts")
             (../../languages/agda + "/examples")
           ];

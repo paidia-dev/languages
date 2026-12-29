@@ -1179,8 +1179,9 @@ Agda, built to WebAssembly, with part of its standard library, version 2.4.1. Ch
 Where the browser has [JSPI](#browsers-and-phones), Agda stays loaded between checks, so a mistake is marked in under a second.
 Elsewhere each check starts Agda anew, which takes some seconds.
 
-- **Editor:** Agda itself: errors, types and completion. The symbols are typed by name, as in Agda's extension for VS
-  Code: `\to` gives `→`, and a `\` shows them all.
+- **Editor:** Agda itself: errors, types, completion, the colours of names, references, and definitions, also in the
+  standard library. The symbols are typed by name, as in Agda's extension for VS Code: `\to` gives `→`, and a `\`
+  shows them all.
 - **Outputs:** Check; Goals, a hole's goal and context after a check, each name with its type and where it is
   bound; Normal form, of an expression.
 - **Libraries:** [other modules of the standard library, or none](nix.md#agda).

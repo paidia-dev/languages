@@ -330,8 +330,7 @@ What a site can add to each language is in [nix.md](nix.md#add-libraries). To gi
 - `modules/languages/_libraries-check.nix` makes `checks.<id>-libraries`. It runs a program with one library and one source,
   asks the editor about both, and builds one that must fail. It also tells `cache-push` what to push for the language. A
   check of another shape names two packages with libraries in `passthru.sites` for that.
-- A worker opens the text of a definition only in its language's standard library, so far Go's and Dart's
-  (`languages/library-text.ts`).
+- A worker opens the text of a definition only in its language's standard library (`languages/library-text.ts`).
 
 Python and R differ: each of Python's wheels and R's packages comes when a program first needs it. Python installs what the
 program imports with Pyodide's `loadPackagesFromImports`, from the package's own files (`packages/`), which are fetched by the

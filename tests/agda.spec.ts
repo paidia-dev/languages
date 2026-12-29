@@ -30,6 +30,9 @@ test("Agda checks a module, and shows a diagnostic", async ({ page }) => {
   const ran = JSON.parse((await editor.getAttribute("data-ran")) ?? "{}") as { status: string };
   expect(ran.status).toBe("ok");
 
+  // Agda says what a name is, which the grammar cannot: here a constructor.
+  await expect(editor.locator(".pg-t-constant", { hasText: /^s$/ })).toBeAttached();
+
   // An error: Agda's diagnostic under the text.
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.insertText("\nbad : N\nbad = nothing\n");

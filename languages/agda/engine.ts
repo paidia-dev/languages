@@ -55,9 +55,11 @@ const encoder = new TextEncoder();
 /** The project a document is in. */
 const PROJECT = encoder.encode("name: playground\ninclude: .\n");
 
+type Tree = Map<string, File | Directory>;
+
 /** A directory tree from a map of paths ("a/b.agda") to contents, under `prefix`. */
-function tree(files: Files, prefix: string): Map<string, File | Directory> {
-  const root = new Map<string, File | Directory>();
+function tree(files: Files, prefix: string): Tree {
+  const root: Tree = new Map();
   for (const [path, content] of files) {
     const parts = `${prefix}/${path}`.split("/").filter(Boolean);
     let dir = root;
@@ -67,7 +69,7 @@ function tree(files: Files, prefix: string): Map<string, File | Directory> {
         next = new Directory(new Map());
         dir.set(part, next);
       }
-      dir = next.contents as Map<string, File | Directory>;
+      dir = next.contents as Tree;
     }
     const name = parts.at(-1);
     if (name !== undefined) dir.set(name, new File(content));
@@ -85,6 +87,14 @@ export function filesUnder(dir: Directory, prefix = "", out: Files = new Map()):
   return out;
 }
 
+/** The text of a file, by its absolute path; undefined if there is none. */
+export function textOf(root: Tree, path: string): string | undefined {
+  let found: File | Directory | undefined = new Directory(root);
+  for (const part of path.split("/").filter(Boolean))
+    found = found instanceof Directory ? (found.contents as Tree).get(part) : undefined;
+  return found instanceof File ? new TextDecoder().decode(found.data) : undefined;
+}
+
 export interface Run {
   /** The document's path, as Agda names it. */
   file: string;
@@ -94,6 +104,8 @@ export interface Run {
   /** The program's error stream, and a crash, if there was one. */
   log: string[];
   crash?: string;
+  /** The files that Agda has, the library's and its own among them (`textOf`). */
+  root: Tree;
 }
 
 /**
@@ -142,7 +154,7 @@ export class Talk {
 
   constructor(text: string, commands: Commands) {
     const { path, module } = documentPath(text);
-    this.run = { file: path, module, responses: [], log: [] };
+    this.run = { file: path, module, responses: [], log: [], root: new Map() };
     this.#commands = commands(path)[Symbol.iterator]();
   }
 
@@ -167,7 +179,7 @@ export class Talk {
 /** An Agda that has not started: `polls` is called whenever it polls its stdin. */
 export class Process {
   readonly instance: WebAssembly.Instance;
-  readonly root: Map<string, File | Directory>;
+  readonly #root: Tree;
   readonly #wasi: WASI;
   readonly #home = new Directory(new Map());
   readonly #stdin = new Stdin();
@@ -185,10 +197,10 @@ export class Process {
     polls: (waits: boolean) => Promise<void> | undefined,
     suspending: (poll: (...args: number[]) => unknown) => unknown = (poll) => poll,
   ) {
-    this.root = tree(std, STD);
-    this.root.set("share", new Directory(new Map()));
+    this.#root = tree(std, STD);
+    this.#root.set("share", new Directory(new Map()));
     const [, parent = "", name = ""] = HOME.split("/");
-    this.root.set(parent, new Directory(new Map([[name, this.#home]])));
+    this.#root.set(parent, new Directory(new Map([[name, this.#home]])));
     this.#wasi = new WASI(
       [
         "agda",
@@ -204,7 +216,7 @@ export class Process {
         this.#stdin,
         ConsoleStdout.lineBuffered((line) => this.#lines.push(line)),
         ConsoleStdout.lineBuffered((line) => this.#log.push(line)),
-        new PreopenDirectory("/", this.root),
+        new PreopenDirectory("/", this.#root),
       ],
       { debug: false },
     );
@@ -282,6 +294,7 @@ export class Process {
     for (const [path, entry] of home) this.#home.contents.set(path, entry);
     this.#lines = [];
     this.#log = log;
+    talk.run.root = this.#root;
   }
 }
 
@@ -296,7 +309,7 @@ export function runAgda(
   text: string,
   commands: Commands,
   limit: (load: number) => number = () => Infinity,
-): Run & { root: Map<string, File | Directory> } {
+): Run {
   const talk = new Talk(text, commands);
   const started = performance.now();
   let until = Infinity;
@@ -316,5 +329,5 @@ export function runAgda(
     const crash = crashOf(error);
     if (crash !== undefined) talk.run.crash = crash;
   }
-  return { ...talk.run, root: agda.root };
+  return talk.run;
 }

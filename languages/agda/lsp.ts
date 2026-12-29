@@ -1,13 +1,13 @@
 /**
- * The language-server worker of the Agda package: diagnostics, hover and
- * completion. Agda has no server that needs no blocking stdin (the Agda
+ * The language-server worker of the Agda package: diagnostics, hover, completion,
+ * the names' colours, definitions and references. Agda has no server that needs no blocking stdin (the Agda
  * Language Server reads stdin like Agda's own interaction mode, which here
  * would need SharedArrayBuffer: the framework's docs/plan.md D7), so this is a small one
  * around Agda itself. A check loads the document in Agda (./load.ts) and, if it
  * loads, asks for all that the editor may want of it: the names in scope with
  * their types and the goals' contexts (docs/plan.md L81), as they are written.
- * Diagnostics and hover answer from that check until the text changes;
- * completion offers the names in scope at the last load that worked. A classic
+ * Everything answers from that check until the text changes, but for completion, which
+ * offers the names in scope at the last load that worked. A classic
  * worker (a module worker made from a blob: URL does not start in Chromium
  * inside the frame's opaque origin).
  *
@@ -19,9 +19,20 @@
  */
 import { ErrorCodes } from "@paidia/protocol";
 import { RpcError, serve } from "@paidia/worker";
-import type { CompletionItem, Diagnostic, TextDocument } from "@paidia/worker";
+import type { CompletionItem, TextDocument } from "@paidia/worker";
+import { CONTENT, libraryPath, libraryUri } from "../library-text.ts";
 import { contains, diagnosticsOf, stoppedDiagnostic } from "./convert.ts";
-import { commands } from "./commands.ts";
+import { commands, documentPath, LIBRARIES } from "./commands.ts";
+import { type Run, textOf } from "./engine.ts";
+import {
+  boundAt,
+  type Name,
+  namesOf,
+  nameUnder,
+  sameAs,
+  TOKEN_TYPES,
+  tokens,
+} from "./highlighting.ts";
 import { type Agda, loadAgda, run } from "./load.ts";
 import { KEYWORDS, nameAt, nameOpened, namesIn, openings, unlisted } from "./names.ts";
 import type { Goal, GoalContext, Response } from "./messages.ts";
@@ -47,8 +58,10 @@ interface Check {
   text: string;
   /** Aborted once a newer text of the document came. */
   stop: AbortController;
-  diagnostics: Promise<Diagnostic[]>;
+  /** What Agda says of the text itself, or why it says nothing. */
+  loaded: Promise<Response | string>;
   known: Promise<Known>;
+  ran: Promise<Run>;
 }
 
 /** Why a check has no answer: `serve()` publishes nothing then. */
@@ -98,14 +111,14 @@ function start(agda: Agda) {
     const opened = openings(text);
     const contents = new Map<string, Response["contents"]>();
     const known: Known = { types: new Map(), goals: [] };
-    let say: (diagnostics: Diagnostic[]) => void = () => {};
-    const said = new Promise<Diagnostic[]>((resolve) => {
+    let say: (answer: Response) => void = () => {};
+    const said = new Promise<Response>((resolve) => {
       say = resolve;
     });
 
     const questions = function* (file: string): Generator<string, void, Response> {
-      const answer = yield commands.load(file);
-      say(diagnosticsOf(text, answer));
+      const answer = yield commands.loadNames(file);
+      say(answer);
       known.goals = answer.goals.map((goal) => ({ goal, context: undefined }));
       naming = true;
       for (const module of new Set(["", ...opened.map((o) => o.module)]))
@@ -131,24 +144,46 @@ function start(agda: Agda) {
             known.types.set(module === "" ? label : `${module}.${label}`, detail);
     };
     const ran = run(agda, text, questions, agdaStops.signal, LIMIT).finally(keep);
-    const diagnostics = Promise.race([
+    const loaded = Promise.race<Response | string>([
       said,
       // Agda ended, or gave up, before it answered.
-      ran.then(({ responses, crash }) =>
-        responses.length > 0 ? said : [stoppedDiagnostic(crash ?? "no answer")],
+      ran.then<Response | string>(({ responses, crash }) =>
+        responses.length > 0 ? said : (crash ?? "no answer"),
       ),
     ]);
     // A hover may ask for the check, and leave the diagnostics to nobody.
-    diagnostics.catch(() => {});
-    return { text, stop, diagnostics, known: ran.then(() => known) };
+    loaded.catch(() => {});
+    return { text, stop, loaded, known: ran.then(() => known), ran };
   }
+
+  /** The names of a text; none if Agda does not know what they all mean. */
+  const names = async (document: TextDocument): Promise<Name[]> => {
+    const loaded = await check(document).loaded;
+    return typeof loaded === "string" ? [] : namesOf(document.text, loaded.highlighting);
+  };
+  /** The files of the libraries that a definition led to, by the path that the page has for them. */
+  const files = new Map<string, string>();
 
   serve({
     name: "agda",
     version: "2.9.0",
-    capabilities: { completionProvider: { triggerCharacters: ["."] } },
+    capabilities: {
+      completionProvider: { triggerCharacters: ["."] },
+      definitionProvider: true,
+      referencesProvider: true,
+      semanticTokensProvider: {
+        legend: { tokenTypes: TOKEN_TYPES, tokenModifiers: [] },
+        full: true,
+      },
+      workspace: { textDocumentContent: { schemes: ["playground"] } },
+    },
     diagnoseAfter: 250,
-    diagnose: (document, signal) => check(document, signal).diagnostics,
+    diagnose: async (document, signal) => {
+      const loaded = await check(document, signal).loaded;
+      return typeof loaded === "string"
+        ? [stoppedDiagnostic(loaded)]
+        : diagnosticsOf(document.text, loaded);
+    },
 
     hover: async (document, position) => {
       const line = document.text.split("\n")[position.line] ?? "";
@@ -183,6 +218,40 @@ function start(agda: Agda) {
           .filter((name) => !labels.has(name))
           .map((label) => ({ label, kind: 6 })),
       ];
+    },
+
+    requests: {
+      // Without an answer the editor keeps the colours it has: most texts on the way to one that loads have no names.
+      "textDocument/semanticTokens/full": async (_params, _signal, document) => {
+        const data = tokens(await names(document));
+        return data.length === 0 ? null : { data };
+      },
+      "textDocument/definition": async ({ position }, _signal, document) => {
+        const bound = nameUnder(await names(document), position)?.bound;
+        if (bound === undefined) return null;
+        if (bound.file === documentPath(document.text).path)
+          return { uri: document.uri, range: boundAt(document.text, bound.at) };
+        const { root } = await check(document).ran;
+        const uri = libraryUri(bound.file.replace(LIBRARIES, "/"), "/");
+        const text = textOf(root, bound.file);
+        if (uri === undefined || text === undefined) return null;
+        files.set(libraryPath(uri) ?? "", text);
+        return { uri, range: boundAt(text, bound.at) };
+      },
+      "textDocument/references": async ({ position, context }, _signal, document) => {
+        const all = await names(document);
+        const name = nameUnder(all, position);
+        if (name === undefined) return null;
+        const { path } = documentPath(document.text);
+        return sameAs(name, all, path, context.includeDeclaration).map(({ range }) => ({
+          uri: document.uri,
+          range,
+        }));
+      },
+      [CONTENT]: ({ uri }) => {
+        const text = files.get(libraryPath(uri) ?? "");
+        return text === undefined ? null : { text };
+      },
     },
   });
 }

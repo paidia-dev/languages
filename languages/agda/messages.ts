@@ -1,9 +1,9 @@
 /**
  * What Agda prints in `--interaction-json` mode, as the workers need it. Agda
  * reads one command per line and answers each with a batch of JSON values, one
- * per line, the first line of a batch after a `JSON> ` prompt. Most of a
- * batch is highlighting and progress that nothing here uses; `parseResponse`
- * keeps the errors, warnings, goals and answers.
+ * per line, the first line of a batch after a `JSON> ` prompt. `parseResponse`
+ * keeps the errors, warnings, goals and answers, and the highlighting where a
+ * load asked for it (./highlighting.ts reads that); the rest is progress.
  *
  * Agda's positions are 1-based lines and 1-based columns counted in Unicode
  * code points. `toPosition` turns one into the UTF-16 position that LSP and the
@@ -45,6 +45,17 @@ export interface GoalContext {
   entries: { name: string; type: string; inScope: boolean }[];
 }
 
+/** What Agda says of a part of the document. Its places count the code points of a file from 1. */
+export interface Highlight {
+  from: number;
+  /** The first place after it. */
+  to: number;
+  /** Agda's words for what it is: `["function", "operator"]`, `["error"]`. */
+  atoms: string[];
+  /** Where the name is bound, if Agda tells: the file by Agda's path, and the place in it. */
+  bound?: { file: string; at: number };
+}
+
 /** Agda's answer to one command. */
 export interface Response {
   /** After a load: whether Agda holds the module, perhaps with errors in it. */
@@ -57,6 +68,8 @@ export interface Response {
   invisibleGoals: { name: string; type: string; range?: SourceRange }[];
   /** The modules a load checked (not the ones it read from interfaces), in order. */
   checked: string[];
+  /** After a load that asked for it: what Agda said of the text's parts, in order. Of one it may say more later. */
+  highlighting: Highlight[];
   context?: GoalContext;
   /** The answer of `Cmd_infer*`. */
   inferred?: string;
@@ -178,6 +191,15 @@ function goalOf(entry: unknown): Goal | undefined {
   return { id: object["id"], range, type: str(entry["type"]) };
 }
 
+function highlightOf(entry: unknown): Highlight[] {
+  if (!isObject(entry)) return [];
+  const [from, to] = list(entry["range"]);
+  if (typeof from !== "number" || typeof to !== "number") return [];
+  const site = entry["definitionSite"];
+  const bound = isObject(site) && { file: str(site["filepath"]), at: Number(site["position"]) };
+  return [{ from, to, atoms: list(entry["atoms"]).map(str), ...(bound ? { bound } : {}) }];
+}
+
 const text = (value: unknown): string =>
   typeof value === "string" ? value : str((value as Json | undefined)?.["message"]);
 
@@ -265,6 +287,7 @@ export function parseResponse(lines: readonly string[], file: string): Response 
     goals: [],
     invisibleGoals: [],
     checked: [],
+    highlighting: [],
     other: [],
   };
   for (const raw of lines) {
@@ -283,6 +306,8 @@ export function parseResponse(lines: readonly string[], file: string): Response 
       if (m?.[1] !== undefined) response.checked.push(m[1]);
     } else if (value["kind"] === "DisplayInfo" && isObject(value["info"])) {
       display(value["info"], file, response);
+    } else if (value["kind"] === "HighlightingInfo" && isObject(value["info"])) {
+      response.highlighting.push(...list(value["info"]["payload"]).flatMap(highlightOf));
     }
   }
   return response;

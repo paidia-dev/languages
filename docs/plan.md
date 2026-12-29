@@ -20,7 +20,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | JavaScript, TypeScript | D27, JavaScript's errors in the editor L118 |
 | Python | D28, Pyodide's packages L28, bytecode and syntax tree L119 |
 | Rocq | D29; 9.3 with MathComp, on a remote L46 |
-| Agda | D30, Agda 2.9.0 built from its release and staying between texts L27, answers from the last check L81 |
+| Agda | D30, Agda 2.9.0 built from its release and staying between texts L27, answers from the last check L81, colours and places of names L125 |
 | Abella, Elpi (after the split) | L56 |
 | Rust (check only) | D31 |
 | Logic, linear logic, modal logic, λ-calculus, calculi (deduxit) | D37, the evidence in panes D56 |
@@ -7103,3 +7103,21 @@ places, so a page's program may need a new word:
 
 - The module `exception` has `throw` in place of `raise`. It takes the exception alone, without a message.
 - A handler names the types of an operation that has some: `def choose[A](x, y) = …`.
+
+### L125. Agda says what each name is and where it is bound (2026-12-29)
+
+A load can give Agda's highlighting beside its errors and goals: for each name of the text its kind, and the file and
+place where it is bound. The editor's worker asks for it with its first load, and makes from it the colours of names,
+definitions and references. Agda's own editors work with the same answer.
+
+- **Only names are coloured so.** Keywords, symbols, literals and the sorts stay the grammar's, which needs no Agda. A
+  field has the colour of a function, since it is used as one (`right p`).
+- **It comes once Agda knows what every name means,** also if a type is wrong after that. For a text that does not get so
+  far the answer to the page is `null`, and the page keeps the colours that it has.
+- **A definition in the standard library or in one of Agda's own modules opens there,** as in Go and Rust. The files are in
+  the worker already.
+- **A name that `renaming` gives** has no place in Agda's answer. Its place is then the one where it is given.
+- **There is no rename.** An Agda name can be written in parts (`if_then_else_`), and Agda does not say which part of a use
+  belongs to which part of the name.
+- **What it costs:** 4 of Agda's 180 ms for an example, and nothing that can be measured where the time goes into the
+  standard library. A text of 400 lines with 200 lemmas takes 0.97 s in place of 0.85.
