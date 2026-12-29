@@ -1,8 +1,8 @@
 /**
  * The language worker of the BQN package: diagnostics from CBQN's compiler, which it asks to
  * compile the document and never to run it; hover with the help pages of BQN's own project;
- * completion of glyphs after `\`, of system values and of the document's names; and a formatter that puts
- * the glyph for each `\` and key (input.ts).
+ * completion of system values and of the document's names; and a formatter that puts the glyph for each `\`
+ * and key of a program that has them (input.ts). What the reader types so, the editor itself replaces.
  *
  * The run worker is a separate one (run.ts), so that a program that never ends restarts the
  * runner and not the editor.
@@ -18,12 +18,9 @@ import {
 } from "@paidia/worker";
 import { loadEngine } from "./engine.ts";
 import type { Reference } from "./help.ts";
-import { glyphCompletion, toGlyphs } from "./input.ts";
+import { toGlyphs } from "./input.ts";
 import { diagnostic, rangeAt } from "./places.ts";
-import { plain, statements, type Token, tokens } from "./tokens.ts";
-
-/** Text as Markdown code, whatever backquotes it holds. */
-const code = (text: string) => (text.includes("`") ? `\`\` ${text} \`\`` : `\`${text}\``);
+import { plain, statements, tokens } from "./tokens.ts";
 
 async function start(): Promise<Server> {
   const [engine, reference] = await Promise.all([
@@ -31,7 +28,6 @@ async function start(): Promise<Server> {
     fetch("reference.json").then((r) => r.json() as Promise<Reference>),
   ]);
   const { keys, glyphs, system } = reference;
-  const keyOf = new Map(Object.entries(keys).map(([key, glyph]) => [glyph, key]));
   const systemNames = new Map(Object.keys(system).map((name) => [plain(name), name]));
   const texts = new Map<string, string>();
 
@@ -39,18 +35,13 @@ async function start(): Promise<Server> {
     const offset = offsetAt(text, position);
     const token = tokens(text).find((t) => t.start <= offset && offset < t.start + t.text.length);
     const page = token && token.type !== "string" ? glyphs[token.text] : undefined;
-    if (page) {
-      const key = keyOf.get((token as Token).text);
-      return key === undefined ? page.help : `${page.help}\n\nTyped as ${code(`\\${key}`)}.`;
-    }
+    if (page) return page.help;
     const name = token?.type === "name" ? systemNames.get(plain(token.text)) : undefined;
     return name === undefined ? null : `\`${name}\`\n\n${system[name]}`;
   };
 
   const completion = ({ text }: TextDocument, position: Position): CompletionItem[] => {
     const before = (text.split("\n")[position.line] ?? "").slice(0, position.character);
-    const glyphItems = glyphCompletion(before, position, reference);
-    if (glyphItems) return glyphItems;
     const word = /•?[A-Za-z0-9_]*$/u.exec(before)?.[0] ?? "";
     if (word === "") return [];
     const range = {
@@ -92,12 +83,8 @@ async function start(): Promise<Server> {
   return {
     name: "bqn",
     version: __CBQN_VERSION__,
-    capabilities: {
-      // `\` and the key after it, `•`, and no letters: the editor asks for those itself.
-      completionProvider: {
-        triggerCharacters: ["\\", "•", ...Object.keys(keys).filter((k) => !/[A-Za-z0-9]/.test(k))],
-      },
-    },
+    // No letters: the editor asks for those itself.
+    capabilities: { completionProvider: { triggerCharacters: ["•"] } },
     diagnose: async (document: TextDocument): Promise<Diagnostic[]> => {
       texts.set(document.uri, document.text);
       // CBQN calls a text without a statement an error, which it is only to run.

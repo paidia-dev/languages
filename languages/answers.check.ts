@@ -40,7 +40,7 @@ const QUESTIONS: Record<string, Question[]> = {
       says: ["nat -> nat -> prop"],
     },
   ],
-  bqn: [{ ask: "hover", text: "2‿3⥊↕6\n", at: "⥊", says: ["Deshape", "\\z"] }],
+  bqn: [{ ask: "hover", text: "2‿3⥊↕6\n", at: "⥊", says: ["Deshape", "Reshape"] }],
   clingo: [
     { ask: "hover", text: "seen(1).\nleft(X) :- seen(X).\n", at: "seen", says: ["seen/1"] },
     { ask: "completion", text: "seen(1).\n#ext", says: ["#external"] },

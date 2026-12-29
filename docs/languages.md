@@ -679,8 +679,10 @@ SOSML, an interpreter in JavaScript. It shows each declaration's bindings as a t
 
 CBQN, built to WebAssembly. A run shows what the program prints, then the value of its last line.
 
-- **Editor:** errors from CBQN's own compiler; hover with the help of BQN's project; completion of a glyph by `\`
-  and its key, or by name; formatting, which puts the glyph for each `\` and key.
+- **Editor:** errors from CBQN's own compiler; hover with the help of BQN's project; formatting, which puts the glyph
+  for each `\` and key in a pasted program.
+- **Glyphs:** `\` and a key, as BQN's own editors have them: `\r` becomes `↑`. The list after `\` says what each glyph
+  does, and Ctrl+Space after a word such as `take` finds it.
 - **Outputs:** Output; Explain, a drawing of how each statement is parsed.
 - **Input:** `•GetLine`, `•term`; arguments in `•args`.
 - **Limits:** no files of the reader's, no processes and no network. Glyphs are drawn in the reader's fonts.

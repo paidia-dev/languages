@@ -1,15 +1,16 @@
 /**
- * Writes the package's `reference.json` (help.ts) from the sources of BQN and of CBQN. Run by
+ * Writes the package's `reference.json` (help.ts) and `symbols.json`, the glyphs that the editor puts in place
+ * of `\` and a key (the framework's D260), from the sources of BQN and of CBQN. Run by
  * modules/languages/bqn.nix.
  *
- *   node languages/bqn/reference.ts <mlochbaum/BQN> <dzaima/CBQN> <out.json>
+ *   node languages/bqn/reference.ts <mlochbaum/BQN> <dzaima/CBQN> <out directory>
  */
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type Glyph, helpPage, keyMap, type Reference, systemValues, withCases } from "./help.ts";
 
 const [bqn, cbqn, out] = process.argv.slice(2);
-if (!bqn || !cbqn || !out) throw new Error("usage: reference.ts <BQN> <CBQN> <out.json>");
+if (!bqn || !cbqn || !out) throw new Error("usage: reference.ts <BQN> <CBQN> <out directory>");
 const read = (...path: string[]) => readFile(join(...path), "utf8");
 
 const pages: Record<string, Glyph> = {};
@@ -30,4 +31,9 @@ const reference: Reference = {
     ["•SH", "•FFI"],
   ),
 };
-await writeFile(out, JSON.stringify(reference));
+await writeFile(join(out, "reference.json"), JSON.stringify(reference));
+const symbols = Object.entries(reference.keys).map(([key, symbol]) => {
+  const title = glyphs[symbol]?.names.join(", ");
+  return [key, title ? { symbol, title } : symbol];
+});
+await writeFile(join(out, "symbols.json"), JSON.stringify(Object.fromEntries(symbols)));

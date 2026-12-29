@@ -4,11 +4,12 @@
 #   packages.bqn            the package directory: manifest.json, the two workers, CBQN, the
 #                           editor's reference, the grammar and the examples, with their licences
 #   packages.bqn-wasm       cbqn.js and cbqn.wasm (_bqn/cbqn.nix)
-#   packages.bqn-workers    lsp.js and run.js, the two workers bundled, and reference.json: the
-#                           help pages, the key map and the system values, from the sources of
-#                           BQN and CBQN (languages/bqn/reference.ts)
-#   checks.bqn-conformance  the conformance kit: an error, hover, completion of a glyph by its
-#                           key, every example
+#   packages.bqn-workers    lsp.js and run.js, the two workers bundled, reference.json (the help
+#                           pages, the key map and the system values) and symbols.json (the glyphs by
+#                           their keys, for the editor), from the sources of BQN and CBQN
+#                           (languages/bqn/reference.ts)
+#   checks.bqn-conformance  the conformance kit: an error, hover, completion of a system value, the
+#                           table of glyphs, every example
 #   checks.bqn-input        a stdin line and an argument reach the program, `•Exit' ends it, the
 #                           editor runs nothing, and CBQN has every system value the editor offers
 #                           (languages/bqn/input.check.ts)
@@ -101,6 +102,7 @@ let
             "'"
           ];
           indentUnit = "  ";
+          abbreviations.path = "symbols.json";
         };
         workers = [
           {
@@ -190,7 +192,7 @@ let
             at the end of cbqn.SOURCE.txt.
             Parts of it have their own licences: the sort MIT, the number printing (Ryu) the
             Boost Software License 1.0. The compiler and runtime inside it, and the texts of
-            reference.json, are BQN's (https://github.com/mlochbaum/BQN), under the ISC licence, as
+            reference.json and symbols.json, are BQN's (https://github.com/mlochbaum/BQN), under the ISC licence, as
             is Singeli (https://github.com/mlochbaum/Singeli), whose library is in some of the C.
             Emscripten built it and links in its own runtime and musl, the C library, both MIT.
           ''}
@@ -236,7 +238,7 @@ in
             mkdir $TMPDIR/workers
             node languages/bqn/build.ts ${config.packages.bqn-wasm.version} $TMPDIR/workers
             node languages/bqn/reference.ts ${pkgs.mbqn.src} ${config.packages.bqn-wasm.src} \
-              $TMPDIR/workers/reference.json
+              $TMPDIR/workers
           '';
           installPhase = "cp -r $TMPDIR/workers $out";
         };
@@ -253,10 +255,10 @@ in
             contains = "Reverse";
           };
           completion = {
-            text = "\\r";
+            text = "•Sh";
             line = 0;
-            character = 2;
-            label = "r ↑";
+            character = 3;
+            label = "Show";
           };
         };
 

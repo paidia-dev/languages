@@ -78,7 +78,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Catala | L113 |
 | Beancount | L114; the expenses as bars L146 |
 | AlphaTex, sheet music | L115 |
-| Symbols by name: Agda, Lean, Rzk | L116 |
+| Symbols by name: Agda, BQN, Lean, Rzk | L116 |
 | The state of an assembly program | L98, L117 |
 | The steps of a run: Forth | L140 |
 
@@ -2630,12 +2630,10 @@ Each package here wires in what the language's own project already runs in the b
   one run. The build has no `•SH` and no `•FFI`, and there is no `/dev/tty`: Emscripten's is the
   browser's console, so CBQN says that it cannot write to it.
 - **The editor compiles and never runs the document,** with the same CBQN. Hover shows the help
-  page of a glyph and the key that types it, both read at build time from BQN's own repository.
-- **Glyphs.** BQN is typed with a prefix: `\` and a key (`\r` gives `↑`). A package cannot change
-  what a key press does: the framework had no input method a package can declare (L116 says what
-  the present one lacks), and asks a server for no `onTypeFormatting`. So `\` opens a completion with every key and its glyph, narrowed
-  by the key or by a name (`\reverse`), and Format puts the glyph for each `\` and key in the
-  document. `\` means nothing else in BQN, so neither touches a program that has none.
+  page of a glyph, read at build time from BQN's own repository.
+- **Glyphs.** BQN is typed with a prefix: `\` and a key (`\r` gives `↑`). The keys are the package's table of
+  symbols (L116), each with the names that BQN's help has for its glyph. Format puts the glyph for each `\` and
+  key in the document, for a program that was pasted. `\` means nothing else in BQN.
 - **Calls nest 1024 deep,** not CBQN's 4096, which no browser's worker holds. Chromium's stack may
   end before that, from 230 to 700 calls through modifiers such as `¨`: the error is the same, but
   `⎊` cannot catch it.
@@ -7061,7 +7059,7 @@ in the text and in the score. The sound is the framework's `audio/wav`.
   marked places with the text. It also looks where in the piece each instrument is heard.
 - **Size.** 0.76 MB (brotli), 0.3 MB of it the instruments, and 2.6 MB as an npm package.
 
-### L116. Agda, Lean and Rzk: symbols by the names of their own editors (2026-12-29)
+### L116. Agda, BQN, Lean and Rzk: symbols by the names of their own editors (2026-12-29)
 
 The reader types `\to` and gets `→`: the framework's `editor.abbreviations` (D260), with a table in the package.
 
@@ -7078,8 +7076,9 @@ The reader types `\to` and gets `→`: the framework's `editor.abbreviations` (D
   function `\(x : A) → x`. Marks that only change the letter before them are left out too, and names with a space.
 - **Rocq has no table.** In its text a `\` ends `/\`, and a name follows at once in `A/\forall x, B`: that would become
   `A/∀ x, B`. coq-lsp's own symbols stay, which come only where the reader chooses one.
-- **BQN waits for the framework's next version.** One of its keys is the space, which is no name in this one. So
-  L41's completion stays until then.
+- **BQN has its keys as names,** `\r` for `↑`, from its own project (ISC). A key says nothing of what its glyph does, so
+  each has a title from BQN's help: the list shows `↑ \r Prefixes, Take`, and Ctrl+Space after `take` finds it. This needs
+  Paidia 1.3.0.
 
 ### L118. The editor and the run say what they know (2026-12-29)
 
