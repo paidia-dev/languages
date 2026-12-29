@@ -1556,15 +1556,15 @@ implementation of Beancount in Rust, holds that they cancel out.
 - **Editor:** an entry that does not balance, an account that was never opened, a balance that the ledger does not
   reach; hover; completion of accounts, currencies, payees and, in a query, of BQL; definitions and references of accounts
   and currencies. rustledger formats.
-- **Outputs:** Balances, each account under the one that it belongs to, with a column for each currency; Journal, the
-  entries of the account in the cursor's line with the balance after each, or all entries; Query, the answers to the
-  ledger's own `query` lines.
+- **Outputs:** Balances, each account under the one that it belongs to, with a column for each currency; Expenses, what
+  was spent as bars, the largest first, a picture for each currency; Journal, the entries of the account in the cursor's
+  line with the balance after each, or all entries; Query, the answers to the ledger's own `query` lines. Pointing at a bar
+  marks the entries that it adds up.
 - **A query of the page's own** is the parameter `query` of the output Query. A script sets it with
   [`args`](https://github.com/paidia-dev/paidia/blob/main/docs/model.md#run-stop-and-end), and the attribute
   [`inputs`](https://github.com/paidia-dev/paidia/blob/main/docs/playgrounds.md#input) gives the reader a field for it.
 - **Limits:** one file, without `include`. The plugins that rustledger has run, those written in Python do not. Nothing is
-  imported from a bank, no price is fetched, and nothing is drawn. If an entry cannot be read, the outputs show its error
-  alone.
+  imported from a bank, and no price is fetched. If an entry cannot be read, the outputs show its error alone.
 - **Download:** 1.6 MB.
 
 <a id="catala"></a>

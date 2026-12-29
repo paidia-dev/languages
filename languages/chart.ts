@@ -3,6 +3,8 @@
  * width, the marks of an axis, and bars. The words of a picture are described.ts's.
  */
 
+import type { PictureArea } from "@paidia/protocol";
+
 /** The page's colours, and others for a page without the framework's sheet. */
 export const [INK, TRACK, LINE, MUTED] = [
   "var(--pg-accent, #0b6fb8)",
@@ -59,14 +61,16 @@ export function marks(from: number, to: number, most: number): number[] {
 /** A row of a chart of bars, or without a value only words. */
 export interface Bar {
   label: string;
-  /** Whether it belongs to the words above it. */
-  inner?: boolean;
+  /** How far it is set in: what belongs to a row above it stands one further. */
+  depth?: number;
   value?: number;
   /** What stands at its end, in columns: the value first. */
   words?: string[];
 }
 
 const MAX_LABEL = 26;
+/** A shorter scale does not tell bars apart, so a chart with long words is wider than `WIDTH`. */
+const MIN_ACROSS = 80;
 
 interface Look {
   /** What the bars are, above them. */
@@ -88,10 +92,10 @@ export function bars(
   const widths = Array.from({ length: columns }, (_, i) =>
     wide(rows.map(({ words = [] }) => words[i] ?? "")),
   );
-  const labelAt = rows.map(({ inner }) => (inner ? 14 : 0));
+  const labelAt = rows.map(({ depth = 0 }) => depth * 14);
   const left = Math.max(0, ...labels.map((label, i) => wide([label]) + (labelAt[i] ?? 0))) + 10;
   const right = widths.reduce((sum, width) => sum + width + 10, 0);
-  const across = Math.max(60, WIDTH - left - right);
+  const across = Math.max(MIN_ACROSS, WIDTH - left - right);
   const x = (value: number) => left + ((value - from) / (to - from || 1)) * across;
   const top = heading === "" ? 0 : ROW;
   const bottom = top + rows.length * ROW;
@@ -119,6 +123,9 @@ export function bars(
     ...(from < 0 ? [zero] : []),
   ]);
 }
+
+/** Where a row is in the picture, counted with the heading, for an area: the page cuts it off at the picture's end. */
+export const rowBox = (row: number): PictureArea["box"] => [0, row * ROW, 10_000, ROW];
 
 /** One bar from zero to its value, round at that end. */
 function bar(zero: number, end: number, y: number): string {

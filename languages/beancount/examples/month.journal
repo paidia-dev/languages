@@ -7,6 +7,12 @@ date	payee	narration	account	position
 2026-09-04		Cash machine	Assets:Bank	-80.00 EUR
 2026-09-05	Corner Shop	Bread, rice and apples	Expenses:Food:Groceries	23.45 EUR
 2026-09-05	Corner Shop	Bread, rice and apples	Assets:Wallet	-23.45 EUR
+2026-09-08	City Transport	Ticket for September	Expenses:Transport	29.00 EUR
+2026-09-08	City Transport	Ticket for September	Assets:Bank	-29.00 EUR
+2026-09-12	Corner Shop	Vegetables and cheese	Expenses:Food:Groceries	31.80 EUR
+2026-09-12	Corner Shop	Vegetables and cheese	Assets:Wallet	-31.80 EUR
+2026-09-15	Sun and Wind	Electricity	Expenses:Electricity	38.60 EUR
+2026-09-15	Sun and Wind	Electricity	Assets:Bank	-38.60 EUR
 2026-09-19	Noodle Bar	Dinner with Boris	Expenses:Food:Eating-Out	14.50 EUR
 2026-09-19	Noodle Bar	Dinner with Boris	Assets:Wallet	-14.50 EUR
 2026-09-30	Sunrise Bakery	Wages	Assets:Bank	512.75 EUR

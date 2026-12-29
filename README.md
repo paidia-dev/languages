@@ -37,7 +37,7 @@ current Chrome, Edge, Firefox and Safari unless the last column says otherwise.
 | [Agda](docs/languages.md#agda) | `agda` | Agda 2.9 | 6.5 MB | Check, not stepping; 16.2 MB more with the standard library |
 | [AlphaTex](docs/languages.md#alphatex) | `alphatex` | alphaTab | 0.76 MB | Sheet music and guitar tab, drawn and played |
 | [ARM assembly (A64)](docs/languages.md#arm64) | `arm64` | LLVM's assembler, the simulator ASim | 1.0 MB | No floating point; shows registers and memory |
-| [Beancount](docs/languages.md#beancount) | `beancount` | rustledger | 1.6 MB | Plain-text accounting: balances, a journal and queries; no Python plugins |
+| [Beancount](docs/languages.md#beancount) | `beancount` | rustledger | 1.6 MB | Plain-text accounting: balances, expenses as bars, a journal and queries; no Python plugins |
 | [BQN](docs/languages.md#bqn) | `bqn` | CBQN | 0.4 MB | |
 | [C](docs/languages.md#c) | `c` | clang 23, C23 | 20.2 MB | 32-bit |
 | [C#](docs/languages.md#csharp) | `csharp` | Roslyn and .NET 11 | 15.5 MB | One thread |

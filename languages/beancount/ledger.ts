@@ -36,7 +36,7 @@ const table = (columns: string[], rows: { cells: Cell[]; range: Range | null }[]
 });
 
 /** The place of a line: the whole of it, without the spaces before. */
-function lineOf(lines: readonly string[], line: number): Range {
+export function lineOf(lines: readonly string[], line: number): Range {
   const words = lines[line] ?? "";
   return {
     start: { line, character: words.length - words.trimStart().length },
@@ -71,31 +71,45 @@ export function named(text: string, ledger: ParsedLedger): Map<string, Range> {
   );
 }
 
-/** Each account and those above it, with what they hold: a column for each currency. */
-export function balances(text: string, ledger: ParsedLedger): Item {
-  const lines = named(text, ledger);
-  const rows = new Map<string, { account: string; held: Map<string, string> }>();
+export interface Account {
+  account: string;
+  /** What it holds with those below it, by the currency. */
+  held: Map<string, string>;
+}
+
+/** Each account and those above it, by keys that stand in the order of Beancount: Assets first, Expenses last. */
+export function accounts(ledger: ParsedLedger): Map<string, Account> {
+  const all = new Map<string, Account>();
   for (let depth = 1, deeper = true; deeper; depth++) {
     deeper = false;
     const { rows: level } = ledger.query(
       `SELECT account_sortkey(root(account, ${depth})) AS key, root(account, ${depth}) AS name, units(sum(position)) GROUP BY key, name`,
     );
     for (const [key, account, sum] of level as [string, string, { positions: Position[] }][]) {
-      if (rows.has(key)) continue;
+      if (all.has(key)) continue;
       deeper = true;
       const held = sum.positions.map(({ units }) => [units.currency, units.number] as const);
-      rows.set(key, { account, held: new Map(held) });
+      all.set(key, { account, held: new Map(held) });
     }
   }
-  const currencies = [
-    ...new Set([
-      ...ledger.getOptions().operating_currencies,
-      ...[...rows.values()].flatMap(({ held }) => [...held.keys()]),
-    ]),
-  ].filter((currency) => [...rows.values()].some(({ held }) => held.has(currency)));
+  return all;
+}
+
+/** The currencies that these accounts hold, those of the option `operating_currency` first. */
+export function currenciesOf(ledger: ParsedLedger, all: readonly Account[]): string[] {
+  const held = new Set(all.flatMap((one) => [...one.held.keys()]));
+  const first = ledger.getOptions().operating_currencies.filter((currency) => held.has(currency));
+  return [...new Set([...first, ...held])];
+}
+
+/** Each account under the one above it, with what it holds: a column for each currency. */
+export function balances(text: string, ledger: ParsedLedger): Item {
+  const lines = named(text, ledger);
+  const all = accounts(ledger);
+  const currencies = currenciesOf(ledger, [...all.values()]);
   // An account stands before those below it, whatever sign their names have.
   const order = (key: string) => key.replaceAll(":", "\0");
-  const sorted = [...rows].sort(([a], [b]) => (order(a) < order(b) ? -1 : 1));
+  const sorted = [...all].sort(([a], [b]) => (order(a) < order(b) ? -1 : 1));
   return table(
     ["account", ...currencies],
     sorted.map(([, { account, held }]) => {

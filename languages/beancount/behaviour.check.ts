@@ -72,6 +72,53 @@ Income\t-1000.00
 __Café\t-1000.00
 `,
 );
+const SPENT = `2026-01-01 open Assets:Bank
+2026-01-01 open Expenses:Food:Fruit
+2026-01-01 open Expenses:Home:Lamp
+2026-01-01 open Expenses:Home:Chair
+
+2026-01-02 *
+  Expenses:Food:Fruit  5 EUR
+  Assets:Bank
+2026-01-03 *
+  Expenses:Food:Fruit  4 CHF
+  Assets:Bank
+2026-01-04 * "A refund as large as the new lamp"
+  Expenses:Home:Lamp   9 EUR
+  Expenses:Home:Chair -9 EUR
+`;
+const drawn = await pkg.produce({
+  textDocument: { uri: pkg.open(SPENT) },
+  output: "expenses",
+  trigger: "run",
+});
+expect(
+  "a bar of the expenses, a picture for each currency, marks the account and what was booked to it and below",
+  drawn.items.map((item) =>
+    ("areas" in item ? (item.areas ?? []) : []).map(({ label, ranges }) => [
+      label,
+      ranges.map(({ start }) => start.line),
+    ]),
+  ),
+  [
+    [
+      ["Expenses:Food: 4 CHF", [9]],
+      ["Expenses:Food:Fruit: 4 CHF", [1, 9]],
+    ],
+    [
+      ["Expenses:Food: 5 EUR", [6]],
+      ["Expenses:Food:Fruit: 5 EUR", [1, 6]],
+      ["Expenses:Home: 0 EUR", [12, 13]],
+      ["Expenses:Home:Lamp: 9 EUR", [2, 12]],
+      ["Expenses:Home:Chair: -9 EUR", [3, 13]],
+    ],
+  ],
+);
+expect(
+  "a ledger that has only income",
+  await shown(LEDGER, { output: "expenses" }),
+  "The ledger has no expenses.\n",
+);
 const OF_THE_BANK = `Assets:Bank
 date\tpayee\tnarration\tposition\tbalance
 2026-01-02\tCafé Süd\tWages\t1000.00_EUR\t1000.00_EUR

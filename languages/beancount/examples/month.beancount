@@ -10,6 +10,8 @@ option "operating_currency" "EUR"
 2026-09-01 open Expenses:Rent EUR
 2026-09-01 open Expenses:Food:Groceries EUR
 2026-09-01 open Expenses:Food:Eating-Out EUR
+2026-09-01 open Expenses:Electricity EUR
+2026-09-01 open Expenses:Transport EUR
 2026-09-01 open Equity:Opening-Balances EUR
 
 2026-09-01 * "What there was at the start"
@@ -28,6 +30,18 @@ option "operating_currency" "EUR"
   Expenses:Food:Groceries    23.45 EUR
   Assets:Wallet
 
+2026-09-08 * "City Transport" "Ticket for September"
+  Expenses:Transport         29.00 EUR
+  Assets:Bank
+
+2026-09-12 * "Corner Shop" "Vegetables and cheese"
+  Expenses:Food:Groceries    31.80 EUR
+  Assets:Wallet
+
+2026-09-15 * "Sun and Wind" "Electricity"
+  Expenses:Electricity       38.60 EUR
+  Assets:Bank
+
 2026-09-19 * "Noodle Bar" "Dinner with Boris"
   Expenses:Food:Eating-Out   14.50 EUR
   Assets:Wallet
@@ -37,4 +51,4 @@ option "operating_currency" "EUR"
   Income:Bakery
 
 ; What the bank says. If the ledger says otherwise, this line is an error.
-2026-10-01 balance Assets:Bank 652.75 EUR
+2026-10-01 balance Assets:Bank 585.15 EUR

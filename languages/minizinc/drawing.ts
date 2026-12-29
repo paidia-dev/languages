@@ -275,7 +275,7 @@ function values({ seriesLabels, dataLabels }: Values, all: number[][][]) {
       seriesLabels
         ? [
             { label: name },
-            ...seriesLabels.map((series, j) => ({ ...bar(series, j, i), inner: true })),
+            ...seriesLabels.map((series, j) => ({ ...bar(series, j, i), depth: 1 })),
           ]
         : [bar(name, 0, i)],
     );

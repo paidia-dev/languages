@@ -1,0 +1,6 @@
+Expenses, 36.90 EUR in all.
+Expenses:Books: 24.90 EUR
+Expenses:Telephone: 12.00 EUR
+14:1 error: Transaction does not balance: residual -4.50 EUR
+20:3 error: Account Expenses:Telephone was never opened
+24:1 error: Balance failed for Assets:Bank: expected 253.10 EUR, got 258.60 EUR

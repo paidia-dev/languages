@@ -7,7 +7,8 @@
 #   packages.beancount-notices     the licences of the crates in the module
 #   checks.beancount-conformance   the conformance kit: an error, hover, completion, every example
 #   checks.beancount-behaviour     the places of the errors, the account at the cursor, a page's own query,
-#                                  completion in a query, Format (languages/beancount/behaviour.check.ts)
+#                                  completion in a query, Format, the entries that a bar of the expenses marks
+#                                  (languages/beancount/behaviour.check.ts)
 #
 # One worker answers the editor and the outputs: it reads a ledger once for both, and nothing in it can run
 # without an end. `journal' has three triggers: Run, an edit, and the cursor. A run has no cursor in a page
@@ -50,6 +51,19 @@ let
       ];
       kinds = [
         table
+        diagnostics
+      ];
+    }
+    {
+      id = "expenses";
+      title = "Expenses";
+      triggers = [
+        "run"
+        "change"
+      ];
+      kinds = [
+        "image/svg+xml"
+        "text/plain"
         diagnostics
       ];
     }
@@ -101,7 +115,7 @@ let
     {
       inherit name;
       path = "examples/${file}.beancount";
-      expected = lib.genAttrs [ "balances" "journal" "query" ] (output: "examples/${file}.${output}");
+      expected = lib.genAttrs (map (output: output.id) outputs) (output: "examples/${file}.${output}");
     }
     // lib.optionalAttrs (status != null) { inherit status; };
 
@@ -136,7 +150,7 @@ let
       '';
       source = {
         name = "Beancount";
-        description = "Plain-text accounting in the format of Beancount, by rustledger ${version}: each entry is checked as you type, with the balances of the accounts, the journal of the account at the cursor, and queries in BQL. One file: no plugin in Python, no import from a bank, and no charts.";
+        description = "Plain-text accounting in the format of Beancount, by rustledger ${version}: each entry is checked as you type, with the balances of the accounts, the expenses as bars, the journal of the account at the cursor, and queries in BQL. One file: no plugin in Python, and no import from a bank.";
         aliases = [ "bean" ];
         extensions = [
           ".beancount"
@@ -239,7 +253,10 @@ in
             (lib.fileset.fileFilter (
               f: f.hasExt "ts" && !lib.hasSuffix ".test.ts" f.name && !lib.hasSuffix ".check.ts" f.name
             ) root)
+            ../../languages/areas.ts
+            ../../languages/chart.ts
             ../../languages/columns.ts
+            ../../languages/described.ts
             ../../languages/show.ts
           ];
           script = ''

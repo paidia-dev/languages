@@ -76,7 +76,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | D2 | L111 |
 | DBML | L112 |
 | Catala | L113 |
-| Beancount | L114 |
+| Beancount | L114; the expenses as bars L146 |
 | AlphaTex, sheet music | L115 |
 | Symbols by name: Agda, Lean, Rzk | L116 |
 
@@ -6986,7 +6986,7 @@ is the way back: which article gave a value. So its second output is that, besid
 - **Its module is taken as it is,** from npm by hash. The module's licences and the places of its source are made from the source of the same
   release, since npm's archive names none of the crates.
 - **rustledger computes every number.** The balances are one query in BQL for each level of the accounts, and the journal is
-  another. About 330 lines are ours: they set what it answers into tables, and find the place of an error.
+  another. About 440 lines are ours: they set what it answers into tables and bars, and find the place of an error.
 - **One worker** reads a ledger once for the editor and the outputs. Nothing in it runs without an end.
 - **Balances first,** since a first look at a ledger is what each account holds. It is a table with the accounts set in by
   their depth, not a tree item: a tree has no columns, and amounts are read down a column.
@@ -6998,7 +6998,7 @@ is the way back: which article gave a value. So its second output is that, besid
   parameter of the output, so a reader can have a field for it.
 - **An error stands where the mistake is:** at the account, where it names one, or else at the first line of its entry.
   rustledger gives the whole entry, with the empty lines behind it.
-- **Left out:** `include`, since the package takes one file; charts, which rustledger does not draw; hover on tags and
+- **Left out:** `include`, since the package takes one file; hover on tags and
   payees, and errors in a query before a run, which it does not give. Plugins in Python cannot run, and a line that names one
   is an error. Those that rustledger has are run.
 - **Sizes.** 1.6 MB to download, 6.9 MB as an npm package.
@@ -7183,3 +7183,18 @@ A model draws its solutions with the functions of `ide/vis.mzn`, a part of MiniZ
 - **The tree stands in the place of the term's text,** which says the same in brackets. That text is the picture's own, for
   who does not see it and for a copy. An answer's other values stand before it as a table.
 - **Limits.** 20 answers are drawn, and the table has the others. A term of more than 300 names stays text.
+
+### L146. Beancount: the expenses as bars (2026-12-29)
+
+- **The expenses alone.** After what each account holds, the first question to a ledger is where the money went. What the
+  other accounts hold is one number each, which the table has. A line over time needs many months, a long ledger for a
+  page.
+- **Bars, not a ring or a treemap:** lengths from one line are read exactly, small amounts keep their name, and a
+  refund, which is below zero, has its place. The accounts are set in by their depth as in Balances, but the largest stands
+  first, since that is what one looks for.
+- **A picture for each currency.** Amounts in two of them have no common scale. A ledger may name a price, but not for each
+  day, so nothing is converted.
+- **Amounts are as rustledger writes them.** Only the length of a bar is a number of JavaScript.
+- **A bar leads to its entries:** the line that opens the account, and each posting to it and to the accounts below it in this
+  currency.
+- **The chart is `languages/chart.ts`,** which now sets a row in by any depth.

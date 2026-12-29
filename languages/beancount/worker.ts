@@ -13,6 +13,7 @@ import {
 } from "@paidia/worker";
 import { bqlCompletions, initSync, ParsedLedger, type Place } from "@rustledger/wasm";
 import { note } from "../show.ts";
+import { expenses } from "./expenses.ts";
 import { answer, balances, diagnostics, journal, named } from "./ledger.ts";
 
 const DIAGNOSTICS = "application/vnd.playground.diagnostics+json";
@@ -147,6 +148,7 @@ const server: Server = {
   },
   produce: {
     balances: (ctx) => produce(ctx, (text, ledger) => [balances(text, ledger)]),
+    expenses: (ctx) => produce(ctx, expenses),
     journal: (ctx) => produce(ctx, (text, ledger) => journal(text, ledger, ctx.range?.start)),
     query: (ctx) =>
       produce(ctx, (text, ledger) =>
