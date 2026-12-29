@@ -602,7 +602,8 @@ marked `fip` or `fbip` that is not.
 OCaml's toplevel, compiled to WebAssembly, or to JavaScript for a browser without WebAssembly's garbage
 collector. It has effect handlers, files in memory, and the libraries Check and QCheck.
 
-- **Editor:** Merlin: types, errors, completion, and definitions of the program's own names.
+- **Editor:** Merlin: types, errors, completion, signature help, and a code action that writes the cases of a match;
+  definitions, references and rename of the program's own names.
 - **Outputs:** Output, with the toplevel's answers.
 - **Input:** `read_line`, `stdin`; arguments in `Sys.argv`.
 - **Tests:** `Check.equal`, `Check.holds`, and `Check.property` with QCheck.
@@ -619,7 +620,7 @@ collector. It has effect handlers, files in memory, and the libraries Check and 
 
 As [OCaml](#ocaml), with OxCaml's modes and unboxed types, `Stdlib_stable` and `Stdlib_upstream_compatible`.
 
-- **Editor:** Merlin, with modes, and definitions of the program's own names.
+- **Editor:** Merlin, as for OCaml, with modes.
 - **Outputs:** Output, with the toplevel's answers.
 - **Input:** `read_line`, `stdin`; arguments in `Sys.argv`.
 - **Tests:** `Check.equal`, `Check.holds`, and `Check.property` with QCheck.

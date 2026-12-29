@@ -24,6 +24,14 @@
      OxCaml), and its doc comment if it has one;
    - textDocument/definition: where the document binds the name under the
      position;
+   - textDocument/references: the places in the document of what that name
+     means, also of a library's;
+   - textDocument/prepareRename and rename: another name for what the document
+     binds, unless the program would then mean something else;
+   - textDocument/codeAction: a match on a value with a case for each of its
+     constructors, or the cases that a match lacks;
+   - textDocument/signatureHelp: the type of the function whose next argument
+     is being written, and which one that is;
    - textDocument/inlayHint: the type of each top-level [let] binding's value
      after its name;
    - textDocument/completion: the values, constructors, fields, modules,
@@ -115,6 +123,16 @@ let utf8_width c =
   else if c < 0xf0 then (3, 1)
   else (4, 2)
 
+(* The UTF-16 code units of [s] from one byte offset to another. *)
+let units s from upto =
+  let rec go i acc =
+    if i >= upto then acc
+    else
+      let bytes, w = utf8_width s.[i] in
+      go (i + bytes) (acc + w)
+  in
+  go from 0
+
 (* The byte offset of an LSP position (line, UTF-16 column), clamped to its
    line. *)
 let offset_of_position line character =
@@ -143,13 +161,7 @@ let position_of_offset offset =
       if starts.(mid) <= offset then find mid hi else find lo (mid - 1)
   in
   let line = find 0 (Array.length starts - 1) in
-  let rec units i acc =
-    if i >= offset then acc
-    else
-      let bytes, w = utf8_width s.[i] in
-      units (i + bytes) (acc + w)
-  in
-  (line, units starts.(line) 0)
+  (line, units s starts.(line) offset)
 
 (* What Merlin reads: the document with each directive line blanked, byte
    for byte, so that offsets stay the same. *)
@@ -227,13 +239,20 @@ let loc_range (loc : Location.t) =
   let start = offset loc.loc_start and stop = offset loc.loc_end in
   range_json start (max start stop)
 
+let position_offset position =
+  match (to_int (position / "line"), to_int (position / "character")) with
+  | Some line, Some character -> Some (offset_of_position line character)
+  | _ -> None
+
 (* The offset of a request's [params.position]. *)
 let request_offset params =
-  match
-    (to_int (params / "position" / "line"), to_int (params / "position" / "character"))
-  with
-  | Some line, Some character -> offset_of_position line character
-  | _ -> 0
+  Option.value ~default:0 (position_offset (params / "position"))
+
+(* The offsets that a range is between, if there is one. *)
+let range_offsets range =
+  match (position_offset (range / "start"), position_offset (range / "end")) with
+  | Some start, Some stop -> Some (start, stop)
+  | _ -> None
 
 (* Diagnostics. *)
 
@@ -539,30 +558,214 @@ let hover offset =
               ]
         | _ -> null)
 
-(* Definitions: where the document itself binds the name at an offset. The
-   package holds no sources of the libraries, so their names have no answer. *)
+(* Names in the document: where one is bound, its other places, and a new
+   name for it. The package holds no sources of the libraries, so it does not
+   say where their names are bound. *)
 
-let definition offset =
-  let s = !text in
-  let n = String.length s in
-  let in_name i = i >= 0 && i < n && is_ident_char s.[i] && s.[i] <> '.' in
-  let at start =
-    let rec stop i = if in_name i then stop (i + 1) else i in
-    obj [ ("uri", str !uri); ("range", range_json start (max (start + 1) (stop start))) ]
-  in
+let in_name i =
+  i >= 0
+  && i < String.length !text
+  && is_ident_char !text.[i]
+  && !text.[i] <> '.'
+
+let rec name_start i = if in_name (i - 1) then name_start (i - 1) else i
+let rec name_stop i = if in_name i then name_stop (i + 1) else i
+
+(* The offset at which the document binds the name at [offset]. *)
+let bound_at offset =
   with_pipeline (fun pipeline ->
-      match
-        Lsp_toolchain.locate pipeline offset
-      with
+      match Lsp_toolchain.locate pipeline offset with
       | `Found (file, (pos : Lexing.position))
         when Option.fold ~none:true
                ~some:(fun f -> Filename.basename f = config.query.filename)
                file ->
-          at pos.pos_cnum
-      | `At_origin ->
-          let rec back i = if in_name (i - 1) then back (i - 1) else i in
-          at (back offset)
-      | _ -> null)
+          Some pos.pos_cnum
+      | `At_origin -> Some (name_start offset)
+      | _ -> None)
+
+let location start stop =
+  obj [ ("uri", str !uri); ("range", range_json start stop) ]
+
+let definition offset =
+  match bound_at offset with
+  | Some start -> location start (max (start + 1) (name_stop start))
+  | None -> null
+
+(* Where the document has what the name at [offset] means, in order: from where
+   to where, without the modules before it ([x] of [M.x]). *)
+let places offset =
+  let place ({ loc; _ } : Query_protocol.occurrence) =
+    let first = loc.loc_start.pos_cnum and stop = loc.loc_end.pos_cnum in
+    let start = max first (name_start stop) in
+    let start = if start = stop then first (* an operator *) else start in
+    (start, stop)
+  in
+  let found, _ =
+    with_pipeline (fun pipeline ->
+        Query_commands.dispatch pipeline
+          (Query_protocol.Occurrences (`Ident_at (`Offset offset), `Buffer)))
+  in
+  List.sort_uniq compare (List.map place found)
+
+let references offset with_declaration =
+  let left_out = if with_declaration then None else bound_at offset in
+  places offset
+  |> List.filter (fun (start, _) -> Some start <> left_out)
+  |> List.map (fun (start, stop) -> location start stop)
+
+(* Where the fields are declared, and where those end that a record has
+   without a value: [{ x }]. *)
+let fields_and_puns () =
+  let declared = ref [] and ends = ref [] in
+  let fields l =
+    List.iter
+      (fun ((label : Longident.t Location.loc), _) ->
+        if label.loc.loc_ghost then
+          ends := label.loc.loc_end.pos_cnum :: !ends)
+      l
+  in
+  let default = Ast_iterator.default_iterator in
+  let expr it (e : Parsetree.expression) =
+    (match e.pexp_desc with Pexp_record (l, _) -> fields l | _ -> ());
+    default.expr it e
+  and pat it (p : Parsetree.pattern) =
+    (match p.ppat_desc with Ppat_record (l, _) -> fields l | _ -> ());
+    default.pat it p
+  in
+  let label_declaration it (l : Parsetree.label_declaration) =
+    declared := l.pld_name.loc.loc_start.pos_cnum :: !declared;
+    default.label_declaration it l
+  in
+  let it = { default with expr; pat; label_declaration } in
+  with_pipeline (fun pipeline ->
+      match Mpipeline.reader_parsetree pipeline with
+      | `Implementation structure -> it.structure it structure
+      | `Interface _ -> ());
+  (!declared, !ends)
+
+(* The edits that give the name at [offset] another one, each a place, the
+   text before the new name and the text after it. Where one name stands for
+   two, as in [{ x }] and [f ~x], the other one stays. *)
+let renaming offset =
+  let s = !text and found = places offset in
+  let fields, puns = fields_and_puns () in
+  let is_field = List.exists (fun (start, _) -> List.mem start fields) found in
+  let edit (start, stop) =
+    let was = String.sub s start (stop - start) in
+    let labelled i = i > 0 && (s.[i - 1] = '~' || s.[i - 1] = '?') in
+    if List.mem stop puns then
+      if is_field then (start, stop, "", " = " ^ was)
+      else (start, stop, was ^ " = ", "")
+    else if labelled start then (start, stop, was ^ ":", "")
+    else if start > 0 && s.[start - 1] = '(' && labelled (start - 1) then
+      (start - 1, stop, was ^ ":(", "")
+    else (start, stop, "", "")
+  in
+  List.map edit found
+
+(* Whether the program means the same after a renaming: it has no more errors
+   than before, and the new name as many places as the old one had. *)
+let means_the_same edits name =
+  let mistakes () =
+    errors ()
+    |> List.filter (fun (e : Location.error) -> e.source <> Warning)
+    |> List.length
+  in
+  let before = mistakes () and s = !text in
+  let b = Buffer.create (String.length s) in
+  let from =
+    List.fold_left
+      (fun from (start, stop, left, right) ->
+        Buffer.add_substring b s from (start - from);
+        List.iter (fun part -> Buffer.add_string b part) [ left; name; right ];
+        stop)
+      0 edits
+  in
+  Buffer.add_substring b s from (String.length s - from);
+  set_text (Buffer.contents b);
+  Fun.protect ~finally:(fun () -> set_text s) @@ fun () ->
+  match edits with
+  | [] -> false
+  | (start, _, left, _) :: _ -> (
+      try
+        List.compare_lengths (places (start + String.length left)) edits = 0
+        && mistakes () <= before
+      with _ -> (* Merlin finds no place of a name such as [né]. *) false)
+
+let edit_json start stop new_text =
+  obj [ ("range", range_json start stop); ("newText", str new_text) ]
+
+let workspace_edit edits = obj [ ("changes", obj [ (!uri, arr edits) ]) ]
+
+let rename offset name =
+  let is_name = String.for_all (fun c -> is_ident_char c && c <> '.') name in
+  let edits = if bound_at offset = None then [] else renaming offset in
+  if name <> "" && is_name && means_the_same edits name then
+    let edit (start, stop, left, right) =
+      edit_json start stop (left ^ name ^ right)
+    in
+    workspace_edit (List.map edit edits)
+  else null
+
+let prepare_rename offset =
+  let start = name_start offset and stop = name_stop offset in
+  if start < stop && bound_at offset <> None then range_json start stop
+  else null
+
+(* Signature help: a function's type, and the parameter that the next argument
+   is for. Merlin's places in the type are bytes, LSP's UTF-16 units. *)
+let signature_help offset =
+  let query : Query_protocol.signature_help =
+    {
+      position = `Offset offset;
+      trigger_kind = None;
+      is_retrigger = false;
+      active_signature_help = None;
+    }
+  in
+  match
+    with_pipeline (fun pipeline ->
+        Query_commands.dispatch pipeline (Query_protocol.Signature_help query))
+  with
+  | None -> null
+  | Some { label; parameters; active_param; _ } ->
+      let parameter (p : Query_protocol.signature_help_param) =
+        let place = List.map (units label 0) [ p.label_start; p.label_end ] in
+        obj [ ("label", arr (List.map int place)) ]
+      in
+      let signature =
+        obj
+          [
+            ("label", str label);
+            ("parameters", arr (List.map parameter parameters));
+          ]
+      in
+      obj
+        [
+          ("signatures", arr [ signature ]);
+          ("activeSignature", int 0);
+          ("activeParameter", int active_param);
+        ]
+
+(* What Merlin offers for a value or a pattern: a match with a case for each
+   constructor, or the cases that a match lacks, [_] where the reader writes. *)
+let code_actions (start, stop) =
+  match
+    with_pipeline (fun pipeline ->
+        Query_commands.dispatch pipeline
+          (Query_protocol.Case_analysis (`Offset start, `Offset stop)))
+  with
+  | exception _ -> (* No value with cases. *) []
+  | loc, cases ->
+      let edit = edit_json loc.loc_start.pos_cnum loc.loc_end.pos_cnum cases in
+      [
+        obj
+          [
+            ("title", str "Case analysis");
+            ("kind", str "refactor.rewrite");
+            ("edit", workspace_edit [ edit ]);
+          ];
+      ]
 
 (* Completion. *)
 
@@ -662,15 +865,7 @@ let inlay_hints () =
 (* The hints inside the request's range, if it has one. *)
 let inlay_hints_in params =
   let from, upto =
-    match
-      ( to_int (params / "range" / "start" / "line"),
-        to_int (params / "range" / "start" / "character"),
-        to_int (params / "range" / "end" / "line"),
-        to_int (params / "range" / "end" / "character") )
-    with
-    | Some l1, Some c1, Some l2, Some c2 ->
-        (offset_of_position l1 c1, offset_of_position l2 c2)
-    | _ -> (0, String.length !text)
+    Option.value ~default:(0, String.length !text) (range_offsets (params / "range"))
   in
   arr
     (List.filter_map
@@ -696,6 +891,11 @@ let capabilities =
         obj [ ("openClose", bool true); ("change", int 1) ] );
       ("hoverProvider", bool true);
       ("definitionProvider", bool true);
+      ("referencesProvider", bool true);
+      ("codeActionProvider", bool true);
+      ("renameProvider", obj [ ("prepareProvider", bool true) ]);
+      ( "signatureHelpProvider",
+        obj [ ("triggerCharacters", arr [ str " "; str "~"; str "(" ]) ] );
       ("inlayHintProvider", bool true);
       ( "completionProvider",
         obj
@@ -718,19 +918,12 @@ let server_info =
 
 let apply_change (change : json) =
   let new_text = Option.value ~default:"" (to_string (Some change / "text")) in
-  let range = Some change / "range" in
-  match
-    ( to_int (range / "start" / "line"),
-      to_int (range / "start" / "character"),
-      to_int (range / "end" / "line"),
-      to_int (range / "end" / "character") )
-  with
-  | Some l1, Some c1, Some l2, Some c2 ->
-      let a = offset_of_position l1 c1 and b = offset_of_position l2 c2 in
+  match range_offsets (Some change / "range") with
+  | Some (a, b) ->
       let s = !text in
       set_text
         (String.sub s 0 a ^ new_text ^ String.sub s b (String.length s - b))
-  | _ -> set_text new_text
+  | None -> set_text new_text
 
 let respond id result = send (obj [ ("id", id); ("result", result) ])
 
@@ -763,6 +956,32 @@ let handle (message : json) =
   | Some "textDocument/definition", Some id ->
       respond id
         (if select_request params then definition (request_offset params) else null)
+  | Some "textDocument/references", Some id ->
+      let declaration =
+        match params / "context" / "includeDeclaration" with
+        | Some v -> Js.to_bool (cast v)
+        | None -> true
+      in
+      respond id
+        (if select_request params then
+           arr (references (request_offset params) declaration)
+         else null)
+  | Some "textDocument/prepareRename", Some id ->
+      respond id
+        (if select_request params then prepare_rename (request_offset params)
+         else null)
+  | Some "textDocument/rename", Some id ->
+      let name = Option.value ~default:"" (to_string (params / "newName")) in
+      respond id
+        (if select_request params then rename (request_offset params) name
+         else null)
+  | Some "textDocument/codeAction", Some id ->
+      let range = if select_request params then range_offsets (params / "range") else None in
+      respond id (arr (Option.fold ~none:[] ~some:code_actions range))
+  | Some "textDocument/signatureHelp", Some id ->
+      respond id
+        (if select_request params then signature_help (request_offset params)
+         else null)
   | Some "textDocument/completion", Some id ->
       respond id
         (if select_request params then completion (request_offset params)

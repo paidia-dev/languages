@@ -12,10 +12,10 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 
 | Language | Decision |
 |---|---|
-| OCaml | D22, several engines and steps D62, the Check library D60 |
+| OCaml | D22, several engines and steps D62, the Check library D60, references, rename and signatures L126 |
 | Koka | D23, fip diagnostics and wrong JavaScript refused D59 |
 | Effekt | D24, 0.89.0 L25, 0.90.0 L81, 0.91.0 L120 |
-| OxCaml | D25 |
+| OxCaml | D25; the editor as for OCaml L126 |
 | Haskell | D26, local packages, a Compile output and the native GHC D58; Stop L63 |
 | JavaScript, TypeScript | D27, JavaScript's errors in the editor L118 |
 | Python | D28, Pyodide's packages L28, bytecode and syntax tree L119 |
@@ -7121,3 +7121,18 @@ definitions and references. Agda's own editors work with the same answer.
   belongs to which part of the name.
 - **What it costs:** 4 of Agda's 180 ms for an example, and nothing that can be measured where the time goes into the
   standard library. A text of 400 lines with 200 lemmas takes 0.97 s in place of 0.85.
+
+### L126. OCaml and OxCaml: references, rename, signature help and case analysis (2026-12-29)
+
+Merlin answers all four, and the two languages share the code (`languages/ocaml/lsp/lsp.ml`): these queries are the same
+in OxCaml's Merlin.
+
+- **A rename keeps what the program means, or it is refused.** The server types the renamed text before it answers. There
+  the new name must have as many places as the old one had, and the program no more errors. So `x` does not become the
+  name of another variable that would hide it.
+- **Where one name stands for two, the other stays.** `{ x }` becomes `{ x = z }` or `{ z = x }`, and the parameter `~x`
+  becomes `~x:z`. A label itself has no rename, since Merlin does not find its places.
+- **A library's name** has its uses in the program as references, and no definition or rename: the package has no sources
+  of the libraries.
+- **Case analysis** is Merlin's own: on a value it writes a match with a case for each constructor, and on a match the
+  cases that it lacks. It leaves a `_` where the reader writes.

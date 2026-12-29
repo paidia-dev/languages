@@ -8,7 +8,7 @@
  *   node languages/ocaml/behaviour.check.ts <built package>
  */
 import assert from "node:assert/strict";
-import { checker, checkScanf, loadPackage, session } from "./harness.ts";
+import { checker, checkMerlin, checkScanf, loadPackage, session } from "./harness.ts";
 
 const { packageDir, manifest } = await loadPackage(process.argv[2], "behaviour.check.ts");
 
@@ -395,6 +395,11 @@ for (let i = 0; i < count; i++) {
         [": int -> int"],
       );
     });
+
+    await check(
+      `${label}: Merlin finds a name's places, renames it, and helps to write a call and a match`,
+      () => checkMerlin(s),
+    );
 
     await check(`${label}: Merlin knows no module the run does not`, async () => {
       // QCheck needs unix, which the toplevel does not give a program.

@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { startPackage } from "@paidia/core/conformance";
-import type { Item, Manifest } from "@paidia/protocol";
+import { applyChanges, type Item, type Manifest, type Range } from "@paidia/protocol";
 
 /** The built package in `dir`, as its manifest and path. */
 export async function loadPackage(dir: string | undefined, script: string) {
@@ -72,6 +72,77 @@ export async function checkScanf({ produce, text }: Awaited<ReturnType<typeof se
     failed,
     failed,
   ]);
+}
+
+/**
+ * Merlin's references tell a name from another one that hides it, a rename keeps what the program means or is
+ * refused, and there is help with a call's next argument and a match's missing cases.
+ */
+export async function checkMerlin({ open, request }: Awaited<ReturnType<typeof session>>) {
+  const text =
+    "type t = { x : int }\nlet x = 1\nlet f ~x = { x }\nlet a = f ~x\nlet y = x + List.length []\n";
+  const at = (text: string, line: number, character: number) => ({
+    textDocument: { uri: open(text) },
+    position: { line, character },
+  });
+  const places = async (includeDeclaration: boolean) =>
+    (
+      (await request("textDocument/references", {
+        ...at(text, 4, 8),
+        context: { includeDeclaration },
+      })) as { range: Range }[]
+    ).map(({ range: { start } }) => `${start.line}:${start.character}`);
+  // Neither the parameter that hides it nor the field.
+  assert.deepEqual(await places(true), ["1:4", "3:11", "4:8"]);
+  assert.deepEqual(await places(false), ["3:11", "4:8"]);
+
+  const renamed = async (line: number, character: number, newName: string) => {
+    const place = at(text, line, character);
+    const answer = (await request("textDocument/rename", { ...place, newName })) as {
+      changes: Record<string, { range: Range; newText: string }[]>;
+    } | null;
+    // From the last to the first, so that no change moves the next one's place.
+    const edits = answer?.changes[place.textDocument.uri]?.toReversed();
+    return edits
+      ? applyChanges(
+          text,
+          edits.map(({ range, newText }) => ({ range, text: newText })),
+        )
+      : null;
+  };
+  // The parameter: its label and the field keep their name. Then the field: the parameter keeps its.
+  assert.equal(await renamed(2, 7, "z"), text.replace("~x = { x }", "~x:z = { x = z }"));
+  assert.equal(
+    await renamed(0, 11, "z"),
+    text.replace("{ x : int }", "{ z : int }").replace("{ x }", "{ z = x }"),
+  );
+  // One that a later definition would hide, two that cannot stand there, and a library's function.
+  for (const [line, character, name] of [
+    [1, 4, "f"],
+    [1, 4, "let"],
+    [0, 11, "X"],
+    [4, 17, "size"],
+  ] as const)
+    assert.equal(await renamed(line, character, name), null, name);
+
+  const call = "let a = List.map succ ";
+  const help = (await request("textDocument/signatureHelp", at(call, 0, call.length))) as {
+    signatures: { label: string; parameters: { label: [number, number] }[] }[];
+    activeParameter: number;
+  } | null;
+  const signature = help?.signatures[0];
+  assert.equal(signature?.label, "List.map : (int -> int) -> int list -> int list");
+  const next = signature.parameters[help?.activeParameter ?? -1];
+  assert.equal(signature.label.slice(...(next?.label ?? [0, 0])), "int list");
+
+  const { textDocument, position } = at("let f l = match l with [] -> 0\n", 0, 23);
+  const actions = (await request("textDocument/codeAction", {
+    textDocument,
+    range: { start: position, end: position },
+    context: { diagnostics: [] },
+  })) as { edit: { changes: Record<string, { newText: string }[]> } }[];
+  const [cases] = actions[0]?.edit.changes[textDocument.uri] ?? [];
+  assert.equal(cases?.newText.trim(), "| _::_ -> _");
 }
 
 /** A session on the package with the toplevel variant `variantIndex` (the last one if fewer). */

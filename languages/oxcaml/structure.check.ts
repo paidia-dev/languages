@@ -10,7 +10,7 @@
  *   node languages/oxcaml/structure.check.ts <built package>
  */
 import assert from "node:assert/strict";
-import { checker, checkScanf, loadPackage, session } from "../ocaml/harness.ts";
+import { checker, checkMerlin, checkScanf, loadPackage, session } from "../ocaml/harness.ts";
 
 const { packageDir, manifest } = await loadPackage(process.argv[2], "structure.check.ts");
 
@@ -60,6 +60,10 @@ for (let i = 0; i < count; i++) {
     (s.diagnosticsItem(items) ?? []).map((d) => d.message);
   try {
     await check(`${label}: Scanf reads each run's own input, from its start`, () => checkScanf(s));
+    await check(
+      `${label}: Merlin finds a name's places, renames it, and helps to write a call and a match`,
+      () => checkMerlin(s),
+    );
 
     await check(`${label}: a parameter that is local once because of a later use`, async () => {
       const run = await s.produce("run", onceFromUse);
