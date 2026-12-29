@@ -249,6 +249,7 @@
                 "php"
                 "prolog"
                 "python"
+                "qsharp"
                 "r"
                 "riscv"
                 "ruby"

@@ -123,6 +123,8 @@ in
         "clojurescript"
         "logo"
         "chess"
+        "openqasm"
+        "qsharp"
         "latex-math"
         "smiles"
         "shell"

@@ -1,0 +1,47 @@
+Step 1 of 4: qubit[2] q;
+Amplitudes
+|00⟩: 1
+|01⟩: 0
+|10⟩: 0
+|11⟩: 0
+Chances
+|00⟩: 100 %
+|01⟩: 0 %
+|10⟩: 0 %
+|11⟩: 0 %
+Step 2 of 4: h q[0];
+Amplitudes
+|00⟩: 0.7071, was 1
+|01⟩: 0
+|10⟩: 0.7071, was 0
+|11⟩: 0
+Chances
+|00⟩: 50 %, was 100 %
+|01⟩: 0 %
+|10⟩: 50 %, was 0 %
+|11⟩: 0 %
+Step 3 of 4: cx q[0], q[1];
+Amplitudes
+|00⟩: 0.7071
+|01⟩: 0
+|10⟩: 0, was 0.7071
+|11⟩: 0.7071, was 0
+Chances
+|00⟩: 50 %
+|01⟩: 0 %
+|10⟩: 0 %, was 50 %
+|11⟩: 50 %, was 0 %
+Step 4 of 4: bit[2] c = measure q;
+Amplitudes
+|00⟩: 0, was 0.7071
+|01⟩: 0
+|10⟩: 0
+|11⟩: 1, was 0.7071
+Chances
+|00⟩: 0 %, was 50 %
+|01⟩: 0 %
+|10⟩: 0 %
+|11⟩: 100 %, was 50 %
+Variables
+c: [One, One], new
+Result: |11⟩

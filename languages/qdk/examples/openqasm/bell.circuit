@@ -1,0 +1,5 @@
+Gate	Qubits	Controlled by
+H	0	
+X	1	0
+measure	0	
+measure	1	

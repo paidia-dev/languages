@@ -111,6 +111,12 @@ again:  li $a0, 1
   // SWI-Prolog refuses a repeat count this large: 1024 writes.
   prolog: `?- forall(between(1, 1024, _), format("~*c", [${LONG / 1024}, 0'x])).\n`,
   python: `print("x" * ${LONG})\n`,
+  qsharp: `operation Main() : Unit {
+    mutable text = "${SEED}";
+    for _ in 1..20 { set text = text + text; }
+    Message(text);
+}
+`,
   r: `cat(strrep("x", ${LONG}), "\\n")\n`,
   riscv: `        .data
 x:      .space 4096

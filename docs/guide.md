@@ -416,6 +416,8 @@ A server in TypeScript on a Rust crate built by wasm-bindgen:
 - `shell`'s runner: Bashkit
 - `uiua`: the interpreter, compiler and formatter
 - `egglog`: its engine, parser and type checker
+- `openqasm`, `qsharp`: Microsoft's Quantum Development Kit, whose build is its npm package. Two packages of one source,
+  `languages/qdk/`
 
 A server in TypeScript on GHC's WebAssembly backend:
 

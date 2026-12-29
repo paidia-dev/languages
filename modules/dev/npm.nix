@@ -35,6 +35,8 @@ let
     css = "html";
     riscv = "mars";
     mips = "mars";
+    openqasm = "qdk";
+    qsharp = "qdk";
     x86-64-gas = "x86-64";
     linear-logic = "logic";
     modal-logic = "logic";

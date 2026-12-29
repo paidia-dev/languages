@@ -1,0 +1,14 @@
+Before the measurement:
+Amplitudes
+|00⟩: 0.7071
+|01⟩: 0
+|10⟩: 0
+|11⟩: 0.7071
+Chances
+|00⟩: 50 %
+|01⟩: 0 %
+|10⟩: 0 %
+|11⟩: 50 %
+The results of 100 runs
+|00⟩ 55 % (55)
+|11⟩ 45 % (45)

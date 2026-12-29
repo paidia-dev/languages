@@ -96,7 +96,7 @@ What one file holds is in its header comment.
 
 | Path | What |
 |---|---|
-| `languages/<id>/` | one language's sources: workers, grammar, examples, checks. The directory has another name for `c` and `cpp` (`cc`), `css` (`html`), `riscv` and `mips` (`mars`), `x86-64-gas` (`x86-64`) and the five logic packages (`logic`). `languages/_remote/` holds what the workers on a remote share. The files beside the directories are shared by all (`.claude/rules/typescript.md` lists them) |
+| `languages/<id>/` | one language's sources: workers, grammar, examples, checks. The directory has another name for `c` and `cpp` (`cc`), `css` (`html`), `riscv` and `mips` (`mars`), `openqasm` and `qsharp` (`qdk`), `x86-64-gas` (`x86-64`) and the five logic packages (`logic`). `languages/_remote/` holds what the workers on a remote share. The files beside the directories are shared by all (`.claude/rules/typescript.md` lists them) |
 | `modules/` | the flake, one concern per module. The files directly in it need only nixpkgs, flake-parts and the framework; the two directories below are the partition `full` |
 | `modules/languages/` | each language's Nix module, under the same name, with its helpers under `_<name>/`; the files that start with `_` are shared |
 | `modules/dev/` | the dev shell, the formatter, the checks, the site, the browser tests |

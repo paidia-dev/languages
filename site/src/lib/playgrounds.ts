@@ -84,6 +84,8 @@ const SERVER_REQUESTS: Record<string, string> = {
   koka: "code-actions",
   "llvm-ir": "code-actions",
   messageformat: "format",
+  openqasm: "format rename",
+  qsharp: "format rename code-actions",
   rocq: "code-actions",
   rzk: "format",
   shell: "code-actions",

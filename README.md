@@ -6,7 +6,7 @@
 </h1>
 
 Programming languages that run in your reader's browser, for playgrounds on any website: an editor that
-knows the language, a Run button, and outputs such as a program's text, a plot or a proof. There are 73,
+knows the language, a Run button, and outputs such as a program's text, a plot or a proof. There are 75,
 from Python and C to proof assistants and the board games chess and Go.
 
 Each is a package for [Paidia](https://github.com/paidia-dev/paidia), the framework that puts the
@@ -79,10 +79,12 @@ current Chrome, Edge, Firefox and Safari unless the last column says otherwise.
 | [Molecules (SMILES)](docs/languages.md#smiles) | `smiles` | RDKit | 1.8 MB | Draws structural formulas and counts properties; no reactions |
 | [Nix](docs/languages.md#nix) | `nix` | Nix's own evaluator | 2.2 MB | Nothing is built; only `lib` of nixpkgs |
 | [OCaml](docs/languages.md#ocaml) | `ocaml` | OCaml's toplevel | 4.6 MB | 31-bit `int`; sessions, as in a notebook |
+| [OpenQASM](docs/languages.md#openqasm) | `openqasm` | Microsoft's Quantum Development Kit | 1.8 MB | Quantum circuits, simulated and drawn |
 | [OxCaml](docs/languages.md#oxcaml) | `oxcaml` | OxCaml's toplevel | 7.4 MB | As OCaml |
 | [PHP](docs/languages.md#php) | `php` | PHP | 3.5 MB | No gd, intl or curl |
 | [Prolog](docs/languages.md#prolog) | `prolog` | SWI-Prolog | 2.3 MB | Draws proof trees |
 | [Python](docs/languages.md#python) | `python` | CPython 3.14 (Pyodide) | 10.1 MB | No threads; numpy and others [with Nix](docs/nix.md#python) |
+| [Q#](docs/languages.md#qsharp) | `qsharp` | Microsoft's Quantum Development Kit | 1.8 MB | Quantum programs, simulated; draws the circuit |
 | [R](docs/languages.md#r) | `r` | R | 16.2 MB | Plots as pictures; CRAN's packages [with Nix](docs/nix.md#r) |
 | [RISC-V assembly](docs/languages.md#riscv) | `riscv` | RARS | 0.25 MB | RV32 and RV64; shows registers and memory |
 | [Rocq](docs/languages.md#rocq) | `rocq` | Rocq with its Standard Library | 10.2 MB | Step through a proof; 17 MB more at the first `Require` |

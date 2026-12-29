@@ -36,7 +36,7 @@ your own, see [nix.md](nix.md).
 - [Games](#games):
   [chess](#chess), [Go](#go-game)
 - [Science and formulas](#science-and-formulas):
-  [Formulas (LaTeX)](#latex-math), [Molecules (SMILES)](#smiles)
+  [Formulas (LaTeX)](#latex-math), [Molecules (SMILES)](#smiles), [OpenQASM](#openqasm), [Q#](#qsharp)
 - [Data, rules and messages](#data-rules-and-messages):
   [GitHub Actions](#github-actions), [MessageFormat 2](#messageformat)
 
@@ -1348,6 +1348,50 @@ use, reads, draws and computes.
   hydrogen cyanide is CHN.
 - **Download:** 1.8 MB.
 
+<a id="openqasm"></a>
+### OpenQASM
+
+`openqasm`, `qasm` · Quantum Development Kit 1.35.0
+
+Quantum circuits as text, in OpenQASM 3 or 2, compiled and simulated by Microsoft's Quantum Development Kit. A run shows
+how often each result came in 100 runs. The random numbers start at the same place each time, so a page shows the same
+results until the reader asks for new ones.
+
+- **Editor:** the kit's own compiler and language service: errors and advice, hover, completion, definitions, references,
+  rename, formatting.
+- **Outputs:** Output; Circuit, drawn by Microsoft's own code, with a table of its gates, both of which lead to the
+  statements; Steps, the first 500 statements, each with the quantum state and the variables after it and what of them
+  it changed. A state is shown as the amplitudes and the chances of its basis states, the 16 most likely.
+- **Parameters:** `shots`, how many runs, up to 10,000; `noise`, how likely a gate goes wrong, in percent; `seed`, a number
+  that the random numbers follow from, or 0 for new ones each time. A script sets them with
+  [`args`](https://github.com/paidia-dev/paidia/blob/main/docs/model.md#run-stop-and-end), and the attribute
+  [`inputs`](https://github.com/paidia-dev/paidia/blob/main/docs/playgrounds.md#input) gives the reader a field for each.
+- **Tests:** a program that makes the right state, which the reader's must match up to a global phase. The states before
+  the first measurement are compared, so other gates that do the same pass. Its first line, a comment, names the test.
+- **Limits:** a simulator: no quantum computer runs the program. 100 runs of 16 qubits that are all entangled take some 5
+  seconds. Of more qubits fewer runs fit into the time, and the output says how many; 22 are about the most. A state of
+  many qubits that is mostly zero, such as a Bell pair's, is fast. A program with an `input` does not run. There are no
+  pulses (`defcal`) and no `delay`. Steps end where a state has more than 4,096 amplitudes, and after 12 seconds.
+- **Download:** 1.8 MB.
+
+<a id="qsharp"></a>
+### Q#
+
+`qsharp`, `qs` · Quantum Development Kit 1.35.0
+
+Microsoft's language for quantum programs, with the compiler, the library and the simulator of its Quantum Development
+Kit. A run shows what the program prints, a state that it dumps, and how often each result came in 100 runs, with the same
+random numbers each time.
+
+- **Editor:** the kit's own language service: errors and advice, hover, completion with the import that a name needs,
+  signature help, definitions also in the library, references, rename, formatting, and fixes.
+- **Outputs:** Output, Circuit and Steps, as those of [OpenQASM](#openqasm), with the same parameters.
+- **Tests:** operations with `@Test()`, as Q#'s own test runner has them; a test fails when it ends with an error, for
+  example by `Fact(got == 3, "three is right")`.
+- **Limits:** a simulator, as for OpenQASM. One file, without other packages than the standard library. No resource
+  estimates.
+- **Download:** 1.8 MB.
+
 ## Data, rules and messages
 
 <a id="github-actions"></a>
@@ -1544,10 +1588,12 @@ under Files works on one file. Lean and Rocq with MathComp need a server of your
 | [Molecules (SMILES)](#smiles) | | | | | yes | |
 | [Nix](#nix) | yes | yes | | yes | yes | |
 | [OCaml](#ocaml) | yes | yes | | | yes | yes |
+| [OpenQASM](#openqasm) | | | | | yes | |
 | [OxCaml](#oxcaml) | yes | yes | | | yes | yes |
 | [PHP](#php) | yes | yes | | | | |
 | [Prolog](#prolog) | yes | yes | | | yes | |
 | [Python](#python) | yes | yes | with JSPI | yes | yes | yes |
+| [Q#](#qsharp) | | | | | yes | |
 | [R](#r) | yes | yes | | yes | | |
 | [RISC-V assembly](#riscv) | yes | yes | yes | | yes | |
 | [Rocq](#rocq) | | | | | yes | |

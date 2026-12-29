@@ -1,0 +1,3 @@
+5:1 error: A standard gate was called but not included
+
+help: Did you mean to include the standard gate library 'stdgates.inc'?

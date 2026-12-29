@@ -67,6 +67,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | MessageFormat 2 | L102 |
 | Formulas (LaTeX) | L103 |
 | Molecules (SMILES) | L104 |
+| OpenQASM, Q# | L105 |
 
 The partition for the inputs and the engine vocabulary are D70; the split itself is D72.
 
@@ -6688,3 +6689,47 @@ them.
   need a canvas; formatting, as the canonical SMILES in Properties would throw away how the reader wrote it.
 - **Sizes.** 1.8 MB to download, 8.1 MB as an npm package. A molecule is drawn in some milliseconds, one of 1,200 atoms in five
   seconds.
+
+### L105. OpenQASM and Q#: Microsoft's Quantum Development Kit, whole (2026-12-29)
+
+Two packages of one source, `languages/qdk/`, on the npm package `qsharp-lang`, Microsoft's own WebAssembly build of its
+compiler, simulator, debugger and language service (MIT). The two languages differ in the grammar, the examples and the way
+an exercise is tested.
+
+- **Why this kit.** It has all that a playground asks, in one module of 1.6 MB compressed, and it takes both languages.
+- **The page's worker loads the module, not the package.** The package's own entry starts a worker of its own and is made
+  for a bundler. The glue under it (`lib/web/qsc_wasm.js`) is bundled as a function, so that each output has an instance of
+  its own.
+- **A seed by way of the browser's random numbers.** The kit takes none, but asks the browser for 32 bytes, once in an
+  instance. The glue sees a `crypto` that gives the seed. So a page shows the same histogram each time, and one that is
+  built ahead shows what a run does.
+- **The shots, the noise and the seed are parameters** (the framework's D255) with bounds: a lesson asks for 500 shots
+  or 3 % of noise, which no short list of choices has. The noise is in percent. The seed 0 gives new random numbers each
+  time, so one field says both. Its title has "random numbers" for a reader who has never met a seed.
+- **The circuit is Microsoft's drawing,** and each gate in it leads to its statement (the framework's D268): the kit
+  says where a gate comes from, and its box is around the lines and circles that are drawn for it. The drawing writes
+  elements of a page. A stand-in of 50 lines for the few methods it uses gives the SVG as text, and its sheet gets the
+  page's colours. The circuit is that of the program as a machine would run it, with both sides of a measurement;
+  where no machine can, that of one run, and the output says so. The table beside it is the picture's alternative and
+  links each gate to its place. The empty room above and below it is cut off.
+- **Steps are the debugger's,** at the places where a statement begins. A step's state is that at the next stop. An empty
+  statement goes after an OpenQASM program, which would give its qubits back with the last one.
+- **A quantum state is the framework's kind for a state** (its D256), in a step and where a Q# program dumps one: the
+  amplitudes, the chances and the program's variables, each a group. A step marks what the statement changed, with the value
+  before. Bars show chances alone, so a gate that turns a sign, as the mark in Grover's search does, would seem to do
+  nothing; here the amplitude is marked and its chance is not. Up to three qubits all basis states are shown, so that nothing
+  moves from step to step; of more qubits those that are not zero, the 16 most likely.
+- **The results are bars, drawn here** (`chart.ts`). The framework has no kind for them.
+- **Runs until the time is short.** One run, then nine times as many, and so on, while the next lot fits into 12 of the 30
+  seconds. A state of 18 entangled qubits takes 0.3 seconds a run, one of 20 takes two.
+- **The grammars are those of Microsoft's extension for VS Code.** Two patterns of Q#'s call themselves; they are written
+  another way, for type arguments three deep, so that a page loads the compiled grammar (L73).
+- **An exercise in Q# has `@Test()` operations,** as the kit's own test runner takes them. In OpenQASM, which has no
+  tests, it has a program: the two quantum states before the first measurement are compared, but for a global phase. The
+  kit's `check_exercise_solution` was not taken: it asks for an operation with a fixed name, as Microsoft's own
+  course has them, and answers yes or no.
+- **About 830 lines are ours,** without the checks, comments and types, for both packages: the kit's drawing, debugger,
+  simulator and language service each have an interface of their own.
+- **Left out:** resource estimates; layouts for machines of neutral atoms; projects of several files; a value for an
+  OpenQASM `input`; steps that follow the editor's cursor.
+- **Sizes.** 1.8 MB to download and 8 MB as an npm package, each.
