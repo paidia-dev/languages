@@ -808,8 +808,9 @@ that names colours or a theme of its own stays as D2 draws it.
 - **Outputs:** Drawing, with a choice of the layout: dagre, ELK or TALA. A `layout-engine` in the text holds until the reader
   chooses another. A text with layers, scenarios or steps has a drawing for each board, under a slider.
 - **Files:** `other: @greet` imports `greet.d2`, a file beside the code. An error in it stands at the import.
-- **Limits:** icons and images from the web are not loaded, and links and tooltips in a diagram do nothing. A layout
-  has 10 seconds: TALA, the slowest, takes about 2 for 100 connections.
+- **Limits:** icons and images from the web are not loaded, and links in a diagram do nothing, nor does D2's sign for a
+  tooltip. The words of a tooltip are part of the shape's description. A layout has 10 seconds: TALA, the slowest,
+  takes about 2 for 100 connections.
 - **Download:** 4.8 MB, 14 MB unpacked.
 
 <a id="dbml"></a>

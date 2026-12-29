@@ -6867,6 +6867,7 @@ that of the language, which other tools read too.
 - **The drawing and the text lead to each other** (the framework's D268). The boxes come from Graphviz itself, in the output
   `json0`; the places of a node are its own statements first, then its edges. A cluster has the place of its name only,
   so that a cursor in one of its nodes marks that node alone. A drawing that lies on its side (`rotate=90`) has no such parts.
+  A `tooltip` in the text is part of what its node is called there and in the words of the drawing.
 - **Licences.** Graphviz is EPL-2.0 and unmodified. Its files name other licences for some parts, all in the package's
   notices. The text beside ColorBrewer's colour schemes is an older one of their authors, who now give them under Apache-2.0.
 - **Left out:** images from files, several graphs in one text, formatting (no maintained formatter was found).
@@ -6886,6 +6887,8 @@ The package `d2` takes the language D2, in the WebAssembly that D2's authors pub
   diagram with a colour or a theme of its own keeps D2's, on D2's white. D2's own dark theme follows the system, not the page.
 - **The drawing and the text lead to each other** (the framework's D268). The boxes are those of D2's layout, the places come from
   its syntax tree. A step that takes shapes over from the one before leads to where they were first written.
+  A `tooltip` in the text is part of what its shape is called there and in the words of the drawing. The sign that D2
+  draws for it does nothing, since a picture in a page answers no pointer.
 - **Licences.** D2 and TALA are MPL-2.0, ELK is EPL-2.0. The notices in the npm package leave out the Go modules, so `d2-notices`
   asks Go which ones are linked and gathers their texts.
 - **Left out:** D2's drawing in characters, which loses Markdown, formulas and code; renaming a shape and hover, for which D2

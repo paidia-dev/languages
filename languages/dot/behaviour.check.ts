@@ -94,6 +94,13 @@ try {
       ["b: B b", ['b [label="B\\nb"]', "b", "b"]],
     ],
   );
+  // A tooltip of the author's is part of what a node is called; the others have none by it.
+  const tips = await draw('digraph { a [tooltip="the\\nfirst"]; b [label=B, tooltip=" "] }');
+  assert.deepEqual(
+    tips.parts.map(({ label }) => label),
+    ["a: the first", "b: B"],
+  );
+  assert.match(tips.text, /\na: the first\nb: B/);
   // Their boxes are where Graphviz has drawn, also in a drawing that was made smaller.
   for (const more of ["", 'size="1,1"', "dpi=200", "pad=1"]) {
     const one = await draw(`digraph { ${more}; a -> b }`);

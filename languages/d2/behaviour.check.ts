@@ -83,6 +83,14 @@ try {
     Number(height),
   ]);
 
+  // A tooltip of the author's is part of what a shape is called.
+  const tips = await draw("x: {tooltip: The first}\ny: Why {tooltip: The last}");
+  assert.deepEqual(
+    tips.parts.map(([label]) => label),
+    ["x: The first", "y: Why: The last"],
+  );
+  assert.match(tips.text, /\nx: The first\ny: Why: The last/);
+
   // The boards, each with the places of its shapes; one that is empty is left out.
   const boards = await draw(
     "a\nlayers: {in: {b; steps: {\n1: {c}}}; none: {}}\nscenarios: {other: {a.style.fill: red}}",

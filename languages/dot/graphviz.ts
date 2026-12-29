@@ -17,6 +17,7 @@ interface Graph {
   objects?: {
     name: string;
     label?: string;
+    tooltip?: string;
     nodes?: number[];
     style?: string;
     /** A node's middle in points, from below, and its size in inches. */
@@ -150,7 +151,7 @@ export function parts({ svg, graph }: Drawn): (Omit<PictureArea, "ranges"> & { n
   const [scale = 1, left = 0, top = 0] = (moved ?? []).slice(1).map(Number);
   const numbers = (list = "") => list.split(",").map(Number);
   return (moved ? (graph.objects ?? []) : []).flatMap(
-    ({ name, label, style = "", pos, width, height, bb }) => {
+    ({ name, label, tooltip, style = "", pos, width, height, bb }) => {
       if (!(pos || bb) || /\binvis\b/.test(style)) return [];
       const [x = 0, y = 0] = numbers(pos);
       const [w, h] = [36 * Number(width), 36 * Number(height)];
@@ -158,15 +159,15 @@ export function parts({ svg, graph }: Drawn): (Omit<PictureArea, "ranges"> & { n
       return {
         name,
         box: [scale * (x1 + left), scale * (top - y2), scale * (x2 - x1), scale * (y2 - y1)],
-        label: `${name}${own(label)}` || "a node",
+        label: `${name}${own(label)}${own(tooltip)}` || "a node",
       };
     },
   );
 }
 
-/** The label of a node or an edge, where it is not the name; `\n`, `\l` and `\r` end a line of it. */
-const own = (label: string | undefined) =>
-  label && label !== "\\N" ? `: ${label.replace(/\\[nlr]/g, " ").trim()}` : "";
+/** The label or the tooltip of a node or an edge, where it is not the name; `\n`, `\l` and `\r` end a line of it. */
+const own = (text: string | undefined) =>
+  text?.trim() && text !== "\\N" ? `: ${text.replace(/\\[nlr]/g, " ").trim()}` : "";
 
 /** The graph for whoever does not see it: a title, then its groups, labels and edges a line each. */
 export function inWords(graph: Graph): { title: string; text: string } {
@@ -184,7 +185,9 @@ export function inWords(graph: Graph): { title: string; text: string } {
         ({ name, label, nodes = [] }) =>
           `${label || name}: ${nodes.map((id) => objects[id]?.name).join(", ")}`,
       ),
-    ...nodes.filter(({ label }) => own(label)).map(({ name, label }) => `${name}${own(label)}`),
+    ...nodes
+      .filter(({ label, tooltip }) => own(label) || own(tooltip))
+      .map(({ name, label, tooltip }) => `${name}${own(label)}${own(tooltip)}`),
     ...edges.map(
       ({ tail, head, label }) =>
         `${name(tail)} ${directed ? "->" : "--"} ${name(head)}${own(label)}`,

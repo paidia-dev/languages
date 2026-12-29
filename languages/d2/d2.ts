@@ -21,6 +21,7 @@ interface Shape {
   id: string;
   type: string;
   label: string;
+  tooltip?: string;
   pos: { x: number; y: number };
   width: number;
   height: number;
@@ -175,8 +176,11 @@ const rangesIn = (text: string, places: [start: number, end: number][]): Range[]
     end: positionAt(text, end),
   }));
 
-const called = ({ id, label }: Shape) =>
-  `${id}${label && label !== id.split(".").at(-1) ? `: ${label.trim()}` : ""}`;
+const called = ({ id, label, tooltip }: Shape) =>
+  [id, label === id.split(".").at(-1) ? "" : label, tooltip]
+    .map((words) => words?.trim())
+    .filter(Boolean)
+    .join(": ");
 
 /** Where each shape stands in the drawing, and in the text. */
 export function shapesIn(svg: string, board: Board, text: string): PictureArea[] {
