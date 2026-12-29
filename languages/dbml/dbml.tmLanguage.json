@@ -1,0 +1,64 @@
+{
+  "$comment": "Written for this package. Words as on https://dbml.dbdiagram.io/docs/ (2026-12-29).",
+  "name": "DBML",
+  "scopeName": "source.dbml",
+  "patterns": [{ "include": "#comments" }, { "include": "#element" }, { "include": "#body" }],
+  "repository": {
+    "comments": {
+      "patterns": [
+        { "name": "comment.line.double-slash.dbml", "match": "//.*$" },
+        { "name": "comment.block.dbml", "begin": "/\\*", "end": "\\*/" }
+      ]
+    },
+    "element": {
+      "match": "(?i)^\\s*(TablePartial|TableGroup|Table|Enum|Ref|Dep|Project|Records|Note|DiagramView|Metadata|indexes|checks|use|reuse)\\b(?=[^:.]*(?:[{\\[:]|$))",
+      "captures": { "1": { "name": "keyword.other.dbml" } }
+    },
+    "body": {
+      "patterns": [
+        { "include": "#comments" },
+        {
+          "name": "string.quoted.triple.dbml",
+          "begin": "'''",
+          "end": "'''",
+          "patterns": [{ "include": "#escape" }]
+        },
+        {
+          "name": "string.quoted.single.dbml",
+          "begin": "'",
+          "end": "'|$",
+          "patterns": [{ "include": "#escape" }]
+        },
+        { "name": "variable.other.dbml", "match": "\"[^\"]*\"" },
+        { "name": "string.interpolated.dbml", "match": "`[^`]*`" },
+        { "name": "constant.other.color.dbml", "match": "#[0-9A-Fa-f]{3,8}\\b" },
+        {
+          "begin": "\\[",
+          "end": "\\]",
+          "patterns": [
+            {
+              "match": "(?i)\\b(primary key|not null|increment|unique|default|headercolor|update|delete|inactive|check|color|name|note|type|null|ref|dep|pk)\\b(?=\\s*[:,\\]]|$)",
+              "name": "storage.modifier.dbml"
+            },
+            {
+              "match": "(?i)\\b(true|false|null|cascade|restrict|set null|set default|no action|btree|hash)\\b",
+              "name": "constant.language.dbml"
+            },
+            { "include": "#body" }
+          ]
+        },
+        { "name": "constant.numeric.dbml", "match": "(?<![\\w.])-?\\d+(?:\\.\\d+)?\\b" },
+        { "name": "keyword.operator.dbml", "match": "\\?[-<>]{1,2}\\??|[-<>]{1,2}\\??(?=\\s)|~" },
+        { "match": "(?i)\\b(as)\\b", "name": "keyword.other.dbml" },
+        {
+          "match": "^\\s*(\\w+)\\s+([A-Za-z_][\\w.]*)(?=\\s*(?:\\(|\\[|//|$|\\}))",
+          "captures": {
+            "1": { "name": "variable.other.dbml" },
+            "2": { "name": "support.type.dbml" }
+          }
+        }
+      ]
+    },
+    "escape": { "name": "constant.character.escape.dbml", "match": "\\\\." }
+  }
+}

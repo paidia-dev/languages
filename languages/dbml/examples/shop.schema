@@ -1,0 +1,21 @@
+4 tables with 3 references.
+customers
+  id int PK
+  created timestamp
+  email text
+orders
+  id int PK
+  created timestamp
+  customer int FK
+lines
+  order int FK
+  product int FK
+  amount int
+products
+  id int PK
+  created timestamp
+  name text
+  price decimal(8,2)
+orders(customer) to customers(id): any number to one
+lines(order) to orders(id): one or more to one
+lines(product) to products(id): any number to one

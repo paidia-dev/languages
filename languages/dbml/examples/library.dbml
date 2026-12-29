@@ -1,0 +1,18 @@
+// A library. `ref: ?>` leads from any number of rows here to one row there.
+Table books {
+  isbn text [pk]
+  title text [not null]
+  year int
+}
+
+Table copies {
+  id int [pk, increment]
+  book text [not null, ref: ?> books.isbn]
+}
+
+Table loans {
+  copy int [not null, ref: ?> copies.id]
+  reader text [not null]
+  due date [not null]
+  returned bool [default: false]
+}

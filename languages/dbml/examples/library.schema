@@ -1,0 +1,15 @@
+3 tables with 2 references.
+books
+  isbn text PK
+  title text
+  year int
+copies
+  id int PK
+  book text FK
+loans
+  copy int FK
+  reader text
+  due date
+  returned bool
+copies(book) to books(isbn): any number to one
+loans(copy) to copies(id): any number to one

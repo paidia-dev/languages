@@ -1,0 +1,4 @@
+4:3 error: Duplicate column 'name'
+5:3 error: Duplicate column 'name'
+6:23 error: Table 'countries' does not exist in Schema 'public'
+10:3 error: A column must have a type

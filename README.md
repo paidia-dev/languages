@@ -6,7 +6,7 @@
 </h1>
 
 Programming languages that run in your reader's browser, for playgrounds on any website: an editor that
-knows the language, a Run button, and outputs such as a program's text, a plot or a proof. There are 81,
+knows the language, a Run button, and outputs such as a program's text, a plot or a proof. There are 82,
 from Python and C to proof assistants and the board games chess and Go.
 
 Each is a package for [Paidia](https://github.com/paidia-dev/paidia), the framework that puts the
@@ -50,6 +50,7 @@ current Chrome, Edge, Firefox and Safari unless the last column says otherwise.
 | [CSS](docs/languages.md#css) | `css` | The browser | 0.2 MB | Draws a page as the reader types |
 | [D2](docs/languages.md#d2) | `d2` | D2 | 4.8 MB | Draws a diagram as the reader types |
 | [Dart](docs/languages.md#dart) | `dart` | Dart's own compiler | 4.8 MB | No Flutter |
+| [DBML](docs/languages.md#dbml) | `dbml` | DBML | 0.61 MB | Draws a database's tables as the reader types, and writes their SQL |
 | [Effekt](docs/languages.md#effekt) | `effekt` | Effekt's own compiler | 0.7 MB | No input |
 | [egglog](docs/languages.md#egglog) | `egglog` | egglog | 0.7 MB | Draws the e-graph |
 | [Elixir](docs/languages.md#elixir) | `elixir` | Elixir on the BEAM | 3.8 MB | Chrome and Edge; elsewhere only on an isolated page |

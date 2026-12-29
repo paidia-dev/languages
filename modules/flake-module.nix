@@ -153,6 +153,7 @@ in
         "dart"
         "dot"
         "d2"
+        "dbml"
         "sql"
         "catala"
         "beancount"

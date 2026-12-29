@@ -72,6 +72,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Cedar | L109 |
 | Graphviz | L110 |
 | D2 | L111 |
+| DBML | L112 |
 | Catala | L113 |
 | Beancount | L114 |
 
@@ -6828,6 +6829,25 @@ The package `d2` takes the language D2, in the WebAssembly that D2's authors pub
 - **Left out:** D2's drawing in characters, which loses Markdown, formulas and code; renaming a shape and hover, for which D2
   has nothing here.
 - **Size.** 4.8 MB (brotli), 14.4 MB on disk.
+
+### L112. DBML: a schema as a diagram and as SQL (2026-12-29)
+
+The package `dbml` takes the schema of a database in DBML, the language of dbdiagram.io.
+
+- **DBML's own packages do the work.** `@dbml/parse` 13.1.1 is the compiler, with completion, definitions, uses and fixes made
+  for an editor. `@dbml/core` has the exporters. Neither draws.
+- **Graphviz draws the tables,** the one of the package `dot`. `schema.ts` writes the tables as Graphviz's HTML labels
+  with a port for each column, and the ends of the lines are its own arrows of the crow's foot notation. D2 has
+  tables too, but is eight times the download. About 330 lines are ours.
+- **A table's places are DBML's own** (the framework's D268): its definition, and each end of a reference that names it. A reference inside
+  of a column stands for both of its ends, so there the cursor marks both tables.
+- **The parsers of SQL are left out of the bundle.** The exporters take one function from the files that read four dialects of
+  SQL, with 15 MB of parsers. The build puts empty classes in their place, so nothing here reads SQL.
+- **The hints are DBML's, as they are.** `>` says that each row on the right has at least one on the left; the examples use `?>`,
+  any number, which gives no hint.
+- **Left out:** SQL for SQLite, which DBML does not write; formatting, for which DBML has nothing; the reader's own colours
+  of a table, since the drawing has the page's.
+- **Size.** 0.61 MB (brotli), 2.8 MB on disk.
 
 ### L113. Catala: a law and its program in one text (2026-12-29)
 

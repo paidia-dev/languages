@@ -1,0 +1,11 @@
+// Three mistakes, each underlined.
+Table cities {
+  id int [pk]
+  name text
+  name varchar
+  country int [ref: > countries.id]
+}
+
+Table rivers {
+  id
+}

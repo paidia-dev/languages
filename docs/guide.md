@@ -441,6 +441,7 @@ A server in TypeScript on a compiler or interpreter in JavaScript:
 - `logo`: jslogo
 - `dot`: Graphviz as WebAssembly (@viz-js/viz), with dot-language-support for the editor
 - `d2`: D2's own WebAssembly, from its npm package
+- `dbml`: DBML's compiler and exporters (@dbml/parse, @dbml/core), with `dot`'s Graphviz for the drawing
 - `chess`: chess.js, with doken for the tokens
 - `go-game`: npm packages for the board game Go, which read its notation (@sabaki/sgf, slf-parser) and know its rules
   (@sabaki/go-board)

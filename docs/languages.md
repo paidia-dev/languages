@@ -20,7 +20,7 @@ your own, see [nix.md](nix.md).
 - [Web pages and documents](#web-pages-and-documents):
   [HTML](#html), [CSS](#css), [Typst](#typst)
 - [Diagrams](#diagrams):
-  [Graphviz](#dot), [D2](#d2)
+  [Graphviz](#dot), [D2](#d2), [DBML](#dbml)
 - [Shell, queries and configuration](#shell-queries-and-configuration):
   [jq](#jq), [Nix](#nix), [Shell](#shell), [SQL](#sql)
 - [Assembly and compiler languages](#assembly-and-compiler-languages):
@@ -809,6 +809,26 @@ that names colours or a theme of its own stays as D2 draws it.
 - **Limits:** icons and images from the web are not loaded, and links and tooltips in a diagram do nothing. A layout
   has 10 seconds: TALA, the slowest, takes about 2 for 100 connections.
 - **Download:** 4.8 MB, 14 MB unpacked.
+
+<a id="dbml"></a>
+### DBML
+
+`dbml` · DBML 13.1.1
+
+The tables of a database in the language DBML, as a diagram and as SQL. DBML's own compiler reads the text and its
+exporters write the SQL; Graphviz draws the tables, in the page's colours. The diagram changes as the reader types.
+A table in it leads to its definition and to the references that name it, and the cursor in one of these marks the table.
+A line leads from a column to the column that it refers to, and its ends say how many rows each side has.
+
+- **Editor:** errors at their place: a table or column that does not exist, two of one name, a setting that DBML does not know.
+  Hints where a reference and its columns disagree, or where a row breaks a key, with fixes for some. Completion of
+  tables, columns, types and settings; hover shows the table, column or enum that a name stands for; its definition
+  and uses.
+- **Outputs:** Schema, the diagram. SQL, with a choice of the database: PostgreSQL, MySQL, SQL Server or Oracle.
+- **Limits:** DBML has no exporter for SQLite, and no database runs the SQL here. A type is passed on as it stands, so
+  `text` is written for Oracle too, which does not have it. Notes, defaults, indexes, checks and enums are in the SQL and
+  not in the diagram, and `headercolor` has no effect.
+- **Download:** 0.61 MB.
 
 ## Shell, queries and configuration
 
@@ -1690,6 +1710,7 @@ under Files works on one file. Lean and Rocq with MathComp need a server of your
 | [CSS](#css) | | | | yes | | |
 | [D2](#d2) | | | | yes | | |
 | [Dart](#dart) | yes | yes | | | | |
+| [DBML](#dbml) | | | | | | |
 | [Effekt](#effekt) | | | | | | |
 | [egglog](#egglog) | | | | | | |
 | [Elixir](#elixir) | yes | yes | yes | | yes | |
