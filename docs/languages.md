@@ -834,7 +834,7 @@ database in memory and shows each query's result as a table.
 ## Assembly and compiler languages
 
 Each of the assembly languages shows the registers, the flags where the processor has them, and the memory that
-the program wrote. The output Steps, of all but x86-64, runs the program an instruction at a time, for the first thousand, and shows the
+the program wrote. Its output Steps runs the program an instruction at a time, for the first thousand, and shows the
 registers, the stack and the memory after each, with what it changed. The tests of an exercise
 [have a form of their own](#tests-of-an-assembly-program).
 
@@ -899,7 +899,7 @@ calls for input, output, memory and time, with files in memory. A fault comes wi
 
 - **Editor:** NASM itself: errors; hover and completion of 945 instructions, the directives, the registers and
   the program's names; definitions.
-- **Outputs:** Output; Registers; Memory; Machine code, beside its lines.
+- **Outputs:** Output; Registers; Memory; [Steps](#assembly-and-compiler-languages); Machine code, beside its lines.
 - **Input:** the system call `read`. The arguments are on the stack, the first at `[rsp + 16]`. A program can
   also wait for a line from the reader.
 - **Tests:** a line for each thing that the program leaves, such as `rax = 9`.
@@ -915,7 +915,7 @@ As [with NASM](#x86-64), but in the syntax that gcc and clang write, and assembl
 AT&T's order or, after `.intel_syntax noprefix`, in Intel's. A text with `main` in place of `_start` runs too.
 
 - **Editor:** as with NASM, with the errors of LLVM's assembler.
-- **Outputs:** Output; Registers; Memory; Machine code, beside its lines.
+- **Outputs:** Output; Registers; Memory; [Steps](#assembly-and-compiler-languages); Machine code, beside its lines.
 - **Input:** as with NASM. A program can also wait for a line from the reader.
 - **Tests:** as with NASM.
 - **Limits:** as with NASM.

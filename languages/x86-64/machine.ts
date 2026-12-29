@@ -5,6 +5,7 @@
  * that crashes takes nothing with it.
  */
 import { answered } from "./calls.ts";
+import type { Store } from "../steps.ts";
 import type { Program } from "./program.ts";
 
 /** A file, a directory or a link of Emscripten's files in memory. */
@@ -62,6 +63,7 @@ export interface BlinkModule {
   _registers(): number;
   _page(i: number): number;
   _sizes(i: number): number;
+  _stored(): number;
   _peek(address: number): number;
 }
 type TtyOperation = (
@@ -149,6 +151,8 @@ const NODE = 4096;
 const ENOSPC = 51;
 const O_APPEND = 1024;
 const PAGE = 4096;
+/** The last writes that blink.c keeps. */
+const MAX_STORED = 8;
 /** The sections whose end blink.c looks for. */
 const MAX_ENDS = 64;
 
@@ -316,13 +320,13 @@ export class Machine {
     };
   }
 
-  /** Runs until `deadline`, or until the program ends or waits. */
-  run(deadline: number): Pause {
+  /** Runs until `deadline`, or until the program ends or waits; `stride` instructions at least. */
+  run(deadline: number, stride = STRIDE): Pause {
     if (this.#end) return this.#end;
     let why = 0;
     do {
       try {
-        why = this.#blink._go(STRIDE);
+        why = this.#blink._go(stride);
       } catch {
         // WebAssembly stopped it: this instance is of no use any more.
         this.#end = { by: "crash", at: this.#stopped().at };
@@ -423,6 +427,16 @@ export class Machine {
       done += part;
     }
     return found;
+  }
+
+  /** The last writes since this was last asked. */
+  stored(): Store[] {
+    const { buffer } = this.#blink.HEAPU8;
+    const found = new Float64Array(buffer, this.#blink._stored(), 3 * (MAX_STORED + 1));
+    const stores: Store[] = [];
+    for (let i = 0; (found[i + 1] ?? 0) > 0; i += 3)
+      stores.push({ address: found[i] ?? 0, size: found[i + 1] ?? 0, each: found[i + 2] ?? 1 });
+    return stores;
   }
 
   /** Whether it wrote to more pages than `written` knows: to more than 4 MiB. */

@@ -53,7 +53,7 @@ export const NAMES: string[][] = GENERAL.map((name, i) => {
 });
 
 /** The flags a program can see, by their bit. */
-const FLAGS: [name: string, bit: number][] = [
+export const FLAGS: [name: string, bit: number][] = [
   ["CF", 0],
   ["PF", 2],
   ["AF", 4],

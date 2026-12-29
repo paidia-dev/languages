@@ -12,5 +12,5 @@ r13	0x3	3
 CF	PF	AF	ZF	SF	OF	DF	rip	Instructions
 0	1	0	1	0	0	0	0x401080	37
 Address	Label	Hexadecimal	Value
-0x403000	line	0x0a616441	174154817
+0x403000	line	41 64 61 0a	"Ada\n"
 0x4ffffffffec8	stack	0x0000000000401079	4198521

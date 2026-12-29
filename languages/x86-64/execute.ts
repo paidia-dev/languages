@@ -69,14 +69,24 @@ const sleep = (ms: number, signal: AbortSignal) =>
     signal.addEventListener("abort", done);
   });
 
-export async function execute(machine: Machine, io: Console): Promise<Outcome> {
+/**
+ * With `step` it runs an instruction at a time, or a part of one that repeats itself, and is given up, as `stopped`,
+ * where that says false.
+ */
+export async function execute(
+  machine: Machine,
+  io: Console,
+  step?: () => boolean,
+): Promise<Outcome> {
   const decoders = { stdout: new TextDecoder(), stderr: new TextDecoder() };
   let left = MAX_MS;
   let room = MAX_OUTPUT;
   let last: Stream | undefined;
+  let turned = performance.now();
   for (;;) {
+    if (step && !step()) return { by: "stopped" };
     const start = performance.now();
-    const pause = machine.run(start + Math.min(SLICE_MS, left));
+    const pause = step ? machine.run(0, 1) : machine.run(start + Math.min(SLICE_MS, left));
     for (const { stream, bytes } of machine.printed()) {
       if (stream !== last) room -= PIECE;
       last = stream;
@@ -86,8 +96,12 @@ export async function execute(machine: Machine, io: Console): Promise<Outcome> {
       if (room < 0) break;
     }
     if (room < 0) return { by: "output" };
-    if (pause === undefined) await turn();
-    else if (pause !== "input" && "sleep" in pause) {
+    if (pause === undefined) {
+      if (!step || performance.now() - turned > SLICE_MS) {
+        await turn();
+        turned = performance.now();
+      }
+    } else if (pause !== "input" && "sleep" in pause) {
       await sleep(Math.min(pause.sleep, left), io.signal);
       if (pause.sleep <= left) machine.wake();
     }

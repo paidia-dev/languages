@@ -5,7 +5,7 @@
  *
  *   node languages/x86-64/check.ts <x86-64> <x86-64-gas>
  *
- * The kit proves the workers answer; this proves what they answer: the four
+ * The kit proves the workers answer; this proves what they answer: the five
  * outputs of one run, input and arguments, also of a stopped run, the calls of Linux, each way a program
  * stops, runs at the same time, what is said of a text that does not assemble, and that
  * the help and the grammars cover the instructions. Whether an instruction does
@@ -15,11 +15,13 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { startPackage } from "@paidia/core/conformance";
 import { type Grammar, Highlighter } from "@paidia/core/highlight";
-import type { Item, Range } from "@paidia/protocol";
+import { type Item, type Range, TRACE_KIND } from "@paidia/protocol";
+import { stepText, type TraceData } from "../steps.ts";
 import { execute } from "./execute.ts";
 import { DIRECTIVES, help, INSTRUCTIONS, register } from "./instructions.ts";
 import { open } from "./package.ts";
 import type { Syntax } from "./program.ts";
+import { watch } from "./steps.ts";
 
 const [nasmPackage, gnuPackage] = process.argv.slice(2);
 if (!nasmPackage || !gnuPackage) throw new Error("usage: check.ts <x86-64> <x86-64-gas>");
@@ -44,6 +46,9 @@ interface Produced {
   problems: { range: Range; severity: number; message: string }[];
   /** Each table's rows, joined by spaces. */
   tables: string[][];
+  steps: string[];
+  /** Whether there are more steps than these. */
+  more: boolean;
   text: string;
   verdicts: { ok: boolean }[];
 }
@@ -98,6 +103,8 @@ function program(syntax: Syntax, text: string, given: Given = {}) {
       tables: of<{ rows: unknown[][] }>("application/vnd.playground.table+json").map((t) =>
         t.rows.map((row) => row.join(" ")),
       ),
+      steps: of<TraceData>(TRACE_KIND).flatMap((t) => t.steps.map(stepText)),
+      more: of<TraceData>(TRACE_KIND).some((t) => t.more === true),
       verdicts: of<Produced["verdicts"]>("application/vnd.playground.verdicts+json").flat(),
       text: [
         ...of<string>("text/plain"),
@@ -125,6 +132,142 @@ const nasm = (body: string, rest = "") =>
   `global _start\nsection .text\n_start: ${body}${EXIT}${rest}`;
 /** The first line of \`body\`, counted from 0. */
 const FIRST = 2;
+
+// The steps.
+{
+  const of = await program(
+    "nasm",
+    nasm(
+      `mov edi, 3
+call keep
+lea rsi, [rel there]
+mov [rsi+8], edx
+cmp edx, 1
+movsd xmm1, [rel half]
+movsd [rsi], xmm1
+fld qword [rel half]
+mov ecx, 5000
+rep stosw
+jmp over
+nop
+over: movdqa xmm2, [rel ones]
+paddd xmm2, xmm2
+cvtdq2ps xmm2, xmm2
+cvtps2dq xmm2, xmm2
+vpbroadcastd ymm3, xmm2
+vzeroupper`,
+      `keep: push rdi
+mov rdx, -2
+pop rdi
+lea rdi, [rel room]
+ret
+section .rodata
+align 16
+ones: dd 1, 2, 3, 4
+half: dq 0.5
+section .bss
+there: resb 16
+room: resw 5000
+`,
+    ),
+  )("steps");
+  const long = of.steps.findIndex((step) => step.startsWith("rep stosw | "));
+  expect(
+    "a step has its statement, what changed, what it printed, where it goes, and the end",
+    of.steps.toSpliced(long, 1).join("\n") ===
+      [
+        "mov edi, 3 | rdi: 3, was 0",
+        "call keep | rsp: 0x4ffffffffec8, was 0x4ffffffffed0 | 0x4ffffffffec8: 0x40100a (_start+10), new | Goes on at line 24.",
+        "push rdi | rsp: 0x4ffffffffec0, was 0x4ffffffffec8 | 0x4ffffffffec0: 3, new",
+        "mov rdx, -2 | rdx: -2 (0xfffffffffffffffe), was 0",
+        "pop rdi | rsp: 0x4ffffffffec8, was 0x4ffffffffec0",
+        "lea rdi, [rel room] | rdi: 0x403010 (room), was 3",
+        "ret | rsp: 0x4ffffffffed0, was 0x4ffffffffec8 | Goes on at line 5.",
+        "lea rsi, [rel there] | rsi: 0x403000 (there), was 0",
+        "mov [rsi+8], edx | 0x403008 there+8: -2 (0xfffffffe), was 0",
+        "cmp edx, 1 | flags: SF, was none",
+        "movsd xmm1, [rel half] | xmm1: 0.5, was 0",
+        "movsd [rsi], xmm1 | 0x403000 there: 0.5, was 0.0",
+        "fld qword [rel half] | 0.5 (st0), new",
+        "mov ecx, 5000 | rcx: 5000 (0x1388), was 0",
+        "jmp over | Goes on at line 15.",
+        "movdqa xmm2, [rel ones] | xmm2: 0x00000004000000030000000200000001, was 0",
+        "paddd xmm2, xmm2 | xmm2: 2 4 6 8, was 0x00000004000000030000000200000001",
+        "cvtdq2ps xmm2, xmm2 | xmm2: 2.0 4.0 6.0 8.0, was 2 4 6 8",
+        "cvtps2dq xmm2, xmm2 | xmm2: 2 4 6 8, was 2.0 4.0 6.0 8.0",
+        "vpbroadcastd ymm3, xmm2 | ymm3: 2 2 2 2 2 2 2 2, was 0",
+        "vzeroupper | ymm3: 2 2 2 2 0 0 0 0, was 2 2 2 2 2 2 2 2",
+        "mov eax, 60 | rax: 60, was 0",
+        "xor edi, edi | rdi: 0, was 0x405720 | flags: PF ZF, was SF",
+        "syscall | The program ends.",
+      ].join("\n"),
+    () => of,
+  );
+  expect(
+    "one instruction is one step, also if the machine runs it in parts",
+    /\| rcx: 0, was 5000 \| .* room\+9998: 0, was 0$/.test(of.steps[long] ?? ""),
+    () => of.steps[long],
+  );
+  const macro = await program(
+    "gnu",
+    `.macro two r
+incq \\r
+incq \\r
+.endm
+.globl main
+main: two %rbx
+movl $7, %eax
+ret
+`,
+  )("steps");
+  expect(
+    "the steps of a macro are told apart, and what calls `main` has none",
+    macro.steps.join("\n") ===
+      [
+        "two %rbx (1/2) | rbx: 1, was 0 | flags: none, was PF ZF",
+        "two %rbx (2/2) | rbx: 2, was 1",
+        "movl $7, %eax | rax: 7, was 0",
+        "ret | rsp: 0x4ffffffffed0, was 0x4ffffffffec8 | The program ended with exit status 7.\n",
+      ].join("\n"),
+    () => macro.steps,
+  );
+  const endless = await program("nasm", nasm("inc rax\njmp _start"))("steps");
+  expect(
+    "a program without an end has a thousand steps, and more",
+    endless.steps.length === 1000 && endless.more && endless.status === "ok",
+    () => [endless.steps.length, endless.more, endless.status],
+  );
+  const read = program(
+    "nasm",
+    nasm("sub rsp, 16\nmov rsi, rsp\nmov edx, 16\nsyscall\nmov eax, [rsp]"),
+    { stdin: "ok\n" },
+  );
+  await read("run");
+  const steps = (await read("steps")).steps;
+  expect(
+    "the steps read what the run was given",
+    steps[4] === "mov eax, [rsp] | rax: 682863 (0xa6b6f), was 3",
+    () => steps,
+  );
+  const asleep = nasm(
+    "lea rdi, [rel time]\nmov eax, 35\nsyscall",
+    "section .rodata\ntime: dq 60, 0\n",
+  );
+  const { program: made } = await tools.nasm.assembler.assemble(asleep);
+  if (!made) throw new Error("not assembled");
+  const stopped = await watch(
+    { machine: await tools.nasm.machine(made), program: made, text: asleep },
+    { read: async () => null, signal: AbortSignal.timeout(50) },
+    String,
+    0,
+  );
+  const [trace] = stopped.steps?.items(true, []) ?? [];
+  expect(
+    "steps that the reader stops in a sleep are those so far",
+    stopped.outcome.by === "stopped" && (trace?.data as TraceData | undefined)?.steps.length === 2,
+    () => stopped,
+  );
+}
 
 // The outputs of one run.
 {
@@ -397,7 +540,7 @@ const READS = "xor eax, eax\nxor edi, edi\nmov esi, b\nmov edx, 1\nsyscall\nmovz
     name === "AbortError" &&
       left.tables[0]?.includes("rbx 0x3 3") === true &&
       left.tables[0].includes("r12 0x4 4") &&
-      held.tables[0]?.includes("0x402010 b 0x0a796568 175727976") === true,
+      held.tables[0]?.includes('0x402010 b 68 65 79 0a "hey\\n"') === true,
     () => ({ name, left, held }),
   );
   const args = await program(

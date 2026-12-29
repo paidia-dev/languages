@@ -21,7 +21,7 @@
 #   checks.<id>-conformance
 #       The conformance kit: a diagnostic, hover, completion, a definition, every example.
 #   checks.x86-64-behaviour
-#       What the kit does not ask, of both packages (languages/x86-64/check.ts): the four
+#       What the kit does not ask, of both packages (languages/x86-64/check.ts): the five
 #       outputs, input and arguments, each way a program stops, runs at the same time, the
 #       messages, the help and the colours.
 #   checks.x86-64-reference
@@ -82,6 +82,18 @@ let
         "text/x-ansi"
         "text/plain"
         "application/vnd.playground.table+json"
+      ];
+      timeoutMs = runLimit;
+    }
+    {
+      id = "steps";
+      title = "Steps";
+      triggers = [ "demand" ];
+      kinds = [
+        "text/x-ansi"
+        "text/plain"
+        "application/vnd.playground.state+json"
+        "application/vnd.playground.trace+json"
       ];
       timeoutMs = runLimit;
     }
@@ -398,6 +410,7 @@ in
         ../../languages/assembled.ts
         ../../languages/ended.ts
         ../../languages/last-run.ts
+        ../../languages/steps.ts
       ];
     in
     {

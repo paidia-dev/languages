@@ -8,6 +8,7 @@
  * - `check` compares what the program left with the page's tests (../expectations.ts).
  * - `registers` and `memory` show the machine the document's last run left; asked again, or alone,
  *   they run the program themselves (../last-run.ts).
+ * - `steps` runs the program again, an instruction at a time, and shows the machine after each (steps.ts).
  * - `listing` shows the assembled program; it runs nothing.
  *
  * How a program takes turns with the others and ends is in execute.ts.
@@ -17,7 +18,7 @@ import { type ProduceContext, serve, type Server, type TextDocument } from "@pai
 import { lineName, warnings } from "../assembled.ts";
 import { check, type State } from "../expectations.ts";
 import { endedWith, NO_INSTRUCTION } from "../ended.ts";
-import { LastRuns } from "../last-run.ts";
+import { LastRuns, type Read } from "../last-run.ts";
 import { type Console, execute, MAX_MS, type Outcome } from "./execute.ts";
 import { faultOf, isBreakpoint } from "./faults.ts";
 import { type Config, loadAssembler, loadConfig, loadMachine } from "./load.ts";
@@ -25,6 +26,7 @@ import type { Machine } from "./machine.ts";
 import type { Problem, Program, Syntax } from "./program.ts";
 import { listing, memory, registers } from "./show.ts";
 import { state } from "./state.ts";
+import { watch } from "./steps.ts";
 
 type Status = "ok" | "error";
 interface Result {
@@ -53,6 +55,14 @@ const errors = (problems: Problem[], firstLine: number): Item[] => [
   ),
 ];
 
+/** The line of the instruction at an address, in words. */
+const lineAt =
+  ({ code }: Program, firstLine: number) =>
+  (at: number): string => {
+    const range = code.get(at);
+    return range ? lineName(range.start.line, firstLine) : `address 0x${at.toString(16)}`;
+  };
+
 const FLAGLESS =
   "The flags for what happened in floating point, such as a rounded result, are not kept here: they are always 0";
 
@@ -64,10 +74,7 @@ function report(
   syntax: Syntax,
   firstLine: number,
 ): Result {
-  const line = (at: number) => {
-    const range = program.code.get(at);
-    return range ? lineName(range.start.line, firstLine) : `address 0x${at.toString(16)}`;
-  };
+  const line = lineAt(program, firstLine);
   const mark = (at: number, severity: 1 | 2, message: string): Item[] => {
     const range = program.code.get(at);
     return range ? [diagnostics([{ range, severity, source: "blink", message }])] : [];
@@ -189,9 +196,30 @@ async function start({ syntax }: Config): Promise<Server> {
     return left?.[output] ?? { status: "error", items: [] };
   }
 
+  async function steps({ document, signal, host }: ProduceContext, args: string[], read: Read) {
+    const { text, firstLine } = document;
+    const { problems, program } = await assembler.assemble(text);
+    if (!program) return { status: "error" as const, items: errors(problems, firstLine) };
+    if (!program.sections.some((s) => s.code))
+      return { status: "ok" as const, items: [stderr(NO_INSTRUCTION)] };
+    const machine = await make(program, args);
+    const { steps, outcome } = await watch(
+      { machine, program, text },
+      { read, signal },
+      lineAt(program, firstLine),
+      firstLine,
+    );
+    if (outcome.by === "stopped")
+      return { status: "ok" as const, items: steps?.items(true, host.kinds) ?? [] };
+    const { status, items } = report(outcome, program, machine, syntax, firstLine);
+    if (!steps) return { status, items };
+    steps.end(items);
+    return { status, items: steps.items(false, host.kinds) };
+  }
+
   return {
     name: "blink",
-    sideBySide: ["run", "check", "registers", "memory", "listing"],
+    sideBySide: ["run", "check", "registers", "memory", "steps", "listing"],
     produce: {
       run: (context) =>
         runs.run(context, ({ argv }, read) =>
@@ -225,6 +253,7 @@ async function start({ syntax }: Config): Promise<Server> {
         }),
       registers: (context) => after("registers", context),
       memory: (context) => after("memory", context),
+      steps: (context) => runs.again(context, ({ argv }, read) => steps(context, argv, read)),
       listing: async ({ document }) => {
         const { problems, program } = await assembler.assemble(document.text);
         return program

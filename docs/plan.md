@@ -6221,7 +6221,8 @@ after it, the quickest of 40 answers), `rocq-server-examples` and `rocq-examples
   program runs again for it, an instruction at a time, on the input that the last run was given, and
   stops after the 1,000 steps that a trace holds. x86-64 has none: Blink cannot stop after an
   instruction here.
-  **Amended 2026-12-29 (L98).** Each step shows the whole state of the machine.
+  **Amended 2026-12-29 (L98).** Each step shows the whole state of the machine, and x86-64 has steps too: Blink stops
+  after an instruction if it is asked to run one.
 
 ### L91. The files beside the code are read in more languages (2026-12-26)
 
@@ -6479,7 +6480,7 @@ data, names nothing of the store (L6), and is the same for every reader.
 
 A step of L93 was a table of what the instruction changed. To see the stack at the tenth step a reader had to add up
 the nine before it, though the registers and the stack at one moment are what courses in assembly draw. The framework
-has a kind for that now, the state of a program (its D256). `languages/steps.ts` makes it for the three packages, and
+has a kind for that now, the state of a program (its D256). `languages/steps.ts` makes it for the five packages, and
 each package tells it the registers and what lies in the memory.
 
 - **Registers:** all of them, and the flags that are set. `zero` is left out, as it cannot change. The registers for
@@ -6492,7 +6493,13 @@ each package tells it the registers and what lies in the memory.
 - **A group is there in every step or in none.** Which groups a run uses is known only at its end, so the steps are
   finished then. Nothing on the page moves when a group gets its first value.
 - **Numbers are decimal, addresses hexadecimal** with their label. The place that a return address leads to is marked in the
-  code. On RISC-V and MIPS a number is an address if it lies in the program's code, data or stack. ASim's memory
+  code. On RISC-V, MIPS and x86-64 a number is an address if it lies in the program's code, data or stack. ASim's memory
   starts at 0, where 12 may be a count or an instruction, so on ARM the steps follow the addresses from where they
   are made (`adr`, `bl`, `ldr x0, =label`, `.quad label`) through copies, sums, loads and stores.
+- **x86-64 has steps.** `go(1)` of `languages/x86-64/blink.c` runs one instruction, and a few lines there keep where it
+  wrote, since the map of all that was written does not tell a place that is written again. A repeated string instruction
+  is one step, though it runs in parts. What calls `main` has none.
+- **A vector is shown as the numbers that the last instruction made of it,** by its name: `addsd` one double, `paddd` whole
+  numbers of 4 bytes. After a copy from memory (`movdqa`) nothing tells, and it is shown in hexadecimal.
+- **What `read` gives is bytes** on x86-64, also in the output Memory: 4 bytes of input were shown as one number.
 - **An older page,** which does not list the kind, gets what changed as lines of text.

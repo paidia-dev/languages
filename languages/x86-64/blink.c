@@ -102,7 +102,15 @@ static u8 *sizesOf(u64 page) {
   return last->sizes;
 }
 
+/// The last writes, for who looks after each instruction. None has more than these.
+enum { kLatest = 8 };
+static struct { double address, size, element; } latest[kLatest + 1];
+static unsigned noted;
+
 static void note(u64 address, u64 size, int element) {
+  latest[noted % kLatest].address = address;
+  latest[noted % kLatest].size = size;
+  latest[noted++ % kLatest].element = element;
   while (size) {
     unsigned offset = address & 4095, n = size < 4096 - offset ? size : 4096 - offset;
     u8 *sizes = sizesOf(address >> 12);
@@ -452,6 +460,11 @@ EMSCRIPTEN_KEEPALIVE int go(int n) {
         u32 call = Get32(m->ax);
         execute(rde);
         if (call == 19 || call == 295) noteParts();
+        if (call == 0 || call == 17) {
+          // What `read` and `pread64` give is bytes, also where they are as many as a number has.
+          note(m->writeaddr, m->writesize, 1);
+          m->writesize = 0;
+        }
         if (!m->restored) afterCall();
       }
       // It may have been long: the caller looks at the clock.
@@ -527,6 +540,12 @@ EMSCRIPTEN_KEEPALIVE double page(int i) {
 }
 EMSCRIPTEN_KEEPALIVE u8 *sizes(int i) {
   return written[i].sizes;
+}
+/// The writes since the last call; one of size 0 ends them.
+EMSCRIPTEN_KEEPALIVE void *stored(void) {
+  latest[noted < kLatest ? noted : kLatest].size = 0;
+  noted = 0;
+  return latest;
 }
 /// The memory of the page at `at`; null if the program has none there.
 EMSCRIPTEN_KEEPALIVE u8 *peek(double at) {
