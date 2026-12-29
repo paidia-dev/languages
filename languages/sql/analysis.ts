@@ -30,6 +30,13 @@ export interface Column {
   default: string | null;
 }
 
+/** A foreign key: some columns of a table that name a row of another, or of the same. */
+export interface Reference {
+  columns: string[];
+  /** The table as the script writes it: it may not exist. */
+  table: string;
+}
+
 export interface Entry {
   kind: "table" | "view" | "index" | "trigger";
   name: string;
@@ -38,6 +45,8 @@ export interface Entry {
   /** The table an index or trigger belongs to. */
   table: string;
   columns: Column[];
+  /** Its foreign keys, in the order of their declaration. */
+  references: Reference[];
   /** The statement that made it (offsets). */
   start: number;
   end: number;
@@ -75,6 +84,14 @@ const schemaQuery = (database: string) => `
   where m.name not like 'sqlite\\_%' escape '\\'
   order by m.rowid, p.cid`;
 
+// SQLite numbers the foreign keys of a table from the last to the first.
+const referenceQuery = (database: string) => `
+  select m.name, f.id, f."from", f."table"
+  from ${identifier(database)}.sqlite_master m
+  join pragma_foreign_key_list(m.name, ${quote(database)}) f
+  where m.type = 'table'
+  order by m.rowid, f.id desc, f.seq`;
+
 const virtualQuery = (database: string) => `
   select name from ${identifier(database)}.sqlite_master
   where type = 'table' and sql like 'create virtual table%'`;
@@ -100,7 +117,14 @@ function readDatabase(db: Connection, database: string): Map<string, Found> {
     const key = keyOf(database, k, String(name));
     let entry = found.get(key);
     if (!entry) {
-      entry = { kind: k, name: String(name), database, table: String(table), columns: [] };
+      entry = {
+        kind: k,
+        name: String(name),
+        database,
+        table: String(table),
+        columns: [],
+        references: [],
+      };
       found.set(key, entry);
     }
     if (column !== null)
@@ -111,6 +135,14 @@ function readDatabase(db: Connection, database: string): Map<string, Found> {
         primaryKey: Number(pk ?? 0),
         default: dflt === null || dflt === undefined ? null : String(dflt),
       });
+  }
+  let last: unknown;
+  for (const [name, id, column, table] of db.rows(referenceQuery(database))) {
+    const references = found.get(keyOf(database, "table", String(name)))?.references;
+    // Several columns of one key follow each other.
+    if (last !== `${id} ${name}`) references?.push({ columns: [], table: String(table) });
+    references?.at(-1)?.columns.push(String(column));
+    last = `${id} ${name}`;
   }
   const prefixes = db
     .rows(virtualQuery(database))

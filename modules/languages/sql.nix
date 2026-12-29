@@ -87,6 +87,7 @@ let
       title = "Schema";
       triggers = [ "change" ];
       kinds = [
+        "application/vnd.playground.graph+json"
         "application/vnd.playground.tree+json"
         "application/vnd.playground.diagnostics+json"
       ];

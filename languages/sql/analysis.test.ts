@@ -221,6 +221,27 @@ describe("schema", () => {
     expect(schemaOutput(analyze(sqlite, "")).status).toBe("ok");
   });
 
+  test("foreign keys make a diagram above the tree", () => {
+    const { items } = schemaOutput(
+      analyze(
+        sqlite,
+        `create table line (n int, part int references Line (n), a int, b, foreign key (a, b) references pair, foreign key (n) references gone);
+        create table pair (a int, b varchar(9), primary key (a, b));`,
+      ),
+    );
+    expect(items.map(({ kind }) => kind)).toEqual([
+      "application/vnd.playground.graph+json",
+      "application/vnd.playground.tree+json",
+    ]);
+    const graph = items[0]?.data as { nodes: { label: string }[]; edges: unknown[] } | undefined;
+    expect(graph?.nodes[1]?.label).toBe("pair\n  a  INT         PK\n  b  varchar(9)  PK");
+    // A table that does not exist has no node, so nothing leads there.
+    expect(graph?.edges).toEqual([
+      { from: "main.line", to: "main.line", label: "part" },
+      { from: "main.line", to: "main.pair", label: "a, b" },
+    ]);
+  });
+
   test("the schema so far", () => {
     const analysis = analyze(sqlite, SCHEMA);
     expect([...schemaAt(analysis, 0).keys()]).toEqual([]);
