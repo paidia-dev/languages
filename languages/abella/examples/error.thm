@@ -1,4 +1,5 @@
-% The second proof stops: put the cursor in it to see its goal.
+% If M + 1 is at most N, then so is M. The second proof stops too
+% early: put the cursor at its end to see what is left.
 
 Kind nat  type.
 Type z    nat.

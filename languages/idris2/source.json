@@ -117,27 +117,27 @@
   ],
   "examples": [
     {
-      "name": "Vectors with their length",
-      "path": "examples/vectors.idr",
-      "expected": "examples/vectors.expected"
+      "name": "A knight that stays on the board",
+      "path": "examples/knight.idr",
+      "expected": "examples/knight.expected"
     },
     {
-      "name": "A door used once",
+      "name": "A door that has to be closed",
       "path": "examples/door.idr",
       "expected": "examples/door.expected"
     },
     {
-      "name": "Holes",
+      "name": "Holes to fill",
       "path": "examples/holes.idr",
       "expected": "examples/holes.expected"
     },
     {
-      "name": "Input and arguments",
+      "name": "Input: a table turned on its side",
       "path": "examples/input.idr",
       "expected": "examples/input.expected",
       "stdin": "examples/input.stdin"
     },
-    { "name": "A type error", "path": "examples/error.idr", "status": "error" }
+    { "name": "The first of none", "path": "examples/error.idr", "status": "error" }
   ],
   "license": "(MIT OR Apache-2.0) AND BSD-3-Clause AND BSD-2-Clause AND Apache-2.0 AND MIT AND Zlib AND Unicode-3.0 AND LicenseRef-Olin-Shivers AND CC-BY-3.0 AND SunPro"
 }

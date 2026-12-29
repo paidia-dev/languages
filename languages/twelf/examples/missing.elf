@@ -1,3 +1,4 @@
+% Half of a number: one rule is forgotten, and Twelf says which.
 nat : type.
 z : nat.
 s : nat -> nat.

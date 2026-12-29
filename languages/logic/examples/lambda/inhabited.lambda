@@ -1,1 +1,3 @@
-a -> b -> a
+% Which programs have this type? There are two, and with them
+% a program can choose: they are "true" and "false".
+a -> a -> a

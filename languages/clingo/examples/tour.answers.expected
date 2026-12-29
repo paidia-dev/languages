@@ -1,12 +1,30 @@
-Answer	Cost	go/2
-1	12	go(1,4) go(4,2) go(3,1) go(2,5) go(6,3) go(5,6)
-2	11	go(1,4) go(4,3) go(3,6) go(2,1) go(6,5) go(5,2)
+Answer	Cost	attr/4	edge/1	fly/2
+1	8820	attr(edge,(berlin,vienna),label,520) attr(edge,(vienna,paris),label,1030) attr(edge,(rome,berlin),label,1180) attr(edge,(paris,london),label,340) attr(edge,(oslo,lisbon),label,2740) attr(edge,(london,oslo),label,1150) attr(edge,(lisbon,rome),label,1860)	edge((berlin,vienna)) edge((vienna,paris)) edge((rome,berlin)) edge((paris,london)) edge((oslo,lisbon)) edge((london,oslo)) edge((lisbon,rome))	fly(berlin,vienna) fly(vienna,paris) fly(rome,berlin) fly(paris,london) fly(oslo,lisbon) fly(london,oslo) fly(lisbon,rome)
+2	7850	attr(edge,(berlin,rome),label,1180) attr(edge,(vienna,berlin),label,520) attr(edge,(rome,lisbon),label,1860) attr(edge,(paris,london),label,340) attr(edge,(oslo,vienna),label,1350) attr(edge,(london,oslo),label,1150) attr(edge,(lisbon,paris),label,1450)	edge((berlin,rome)) edge((vienna,berlin)) edge((rome,lisbon)) edge((paris,london)) edge((oslo,vienna)) edge((london,oslo)) edge((lisbon,paris))	fly(berlin,rome) fly(vienna,berlin) fly(rome,lisbon) fly(paris,london) fly(oslo,vienna) fly(london,oslo) fly(lisbon,paris)
+3	6920	attr(edge,(berlin,vienna),label,520) attr(edge,(vienna,rome),label,760) attr(edge,(rome,lisbon),label,1860) attr(edge,(paris,london),label,340) attr(edge,(oslo,berlin),label,840) attr(edge,(london,oslo),label,1150) attr(edge,(lisbon,paris),label,1450)	edge((berlin,vienna)) edge((vienna,rome)) edge((rome,lisbon)) edge((paris,london)) edge((oslo,berlin)) edge((london,oslo)) edge((lisbon,paris))	fly(berlin,vienna) fly(vienna,rome) fly(rome,lisbon) fly(paris,london) fly(oslo,berlin) fly(london,oslo) fly(lisbon,paris)
 The last answer set is optimal.
-Answer 2
-go 1	go 2
-1	4
-2	1
-3	6
-4	3
-5	2
-6	5
+Answer 3
+attr 1	attr 2	attr 3	attr 4
+edge	(berlin,vienna)	label	520
+edge	(lisbon,paris)	label	1450
+edge	(london,oslo)	label	1150
+edge	(oslo,berlin)	label	840
+edge	(paris,london)	label	340
+edge	(rome,lisbon)	label	1860
+edge	(vienna,rome)	label	760
+edge 1
+(berlin,vienna)
+(lisbon,paris)
+(london,oslo)
+(oslo,berlin)
+(paris,london)
+(rome,lisbon)
+(vienna,rome)
+fly 1	fly 2
+berlin	vienna
+lisbon	paris
+london	oslo
+oslo	berlin
+paris	london
+rome	lisbon
+vienna	rome

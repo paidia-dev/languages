@@ -1,3 +1,4 @@
+-- What is the first element of a list that has none?
 module Main
 
 import Data.Vect

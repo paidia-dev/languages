@@ -25,17 +25,17 @@
   outputs = lib.importJSON ../../../languages/rocq/outputs.json;
   examples = [
     {
-      name = "A definition and Compute";
-      path = "examples/hello.v";
-      expected = "examples/hello.expected";
-    }
-    {
-      name = "A proof by induction";
+      name = "How many handshakes";
       path = "examples/induction.v";
       expected = "examples/induction.expected";
     }
     {
-      name = "A proof that fails";
+      name = "Sorting that is proved right";
+      path = "examples/sort.v";
+      expected = "examples/sort.expected";
+    }
+    {
+      name = "Five less and five more: a proof that fails";
       path = "examples/error.v";
       expected = "examples/error.expected";
       status = "error";

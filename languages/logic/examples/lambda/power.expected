@@ -1,0 +1,3 @@
+normal form: λx. λx₁. x (x (x (x (x (x (x (x x₁)))))))  (14 steps)
+principal type: ⊢ (λf:((a → a) → (a → a)). λx:(a → a). f (f (f x))) (λf:(a → a). λx:a. f (f x)) : (a → a) → (a → a)
+no countermodel: a countermodel is for a type without terms

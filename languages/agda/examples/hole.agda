@@ -10,7 +10,7 @@ _+_ : ℕ → ℕ → ℕ
 zero  + m = m
 suc n + m = suc (n + m)
 
--- Put the cursor in the hole and open Goals to see its type and what is in scope.
+-- What goes in the hole? The tab Goals says what it needs, and has.
 +-identityʳ : (n : ℕ) → n + zero ≡ n
 +-identityʳ zero    = refl
 +-identityʳ (suc n) = ?

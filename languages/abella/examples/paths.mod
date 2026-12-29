@@ -1,7 +1,8 @@
 module paths.
 
-edge a b.
-edge b c.
+ride home station.
+ride station airport.
+ride airport island.
 
-path X X.
-path X Z :- edge X Y, path Y Z.
+way X X.
+way X Z :- ride X Y, way Y Z.

@@ -289,9 +289,15 @@ async function checkBehaviour(): Promise<void> {
   }
 
   // --- Input and arguments; the next run sees neither. ----------------------
-  const input = examples.find((e) => e.path.endsWith("input.lean"));
-  if (!input) throw new Error("no input example");
-  const inputUri = pkg.open(input.text);
+  const inputUri = pkg.open(
+    [
+      "def main (args : List String) : IO Unit := do",
+      "  let line := (← (← IO.getStdin).getLine).trimAscii.toString",
+      '  IO.println s!"Hello, {if line.isEmpty then "world" else line}!"',
+      '  IO.println s!"Arguments: {args}"',
+      "",
+    ].join("\n"),
+  );
   const given = await produceRun(inputUri, { stdin: "Ada\n", argv: ["x", "y z"] });
   expect(
     "input: main reads its input and arguments",

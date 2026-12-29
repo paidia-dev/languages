@@ -1,12 +1,11 @@
-; Socrates. The solver looks for a world where the premises hold and the
-; conclusion does not. There is none, and the proof says why.
+; In a village the barber shaves exactly those who do not shave
+; themselves. Does the barber shave himself? There can be no such
+; village, and the output Proof says why.
 (set-option :produce-proofs true)
-(declare-sort Being 0)
-(declare-const socrates Being)
-(declare-fun human (Being) Bool)
-(declare-fun mortal (Being) Bool)
+(declare-sort Villager 0)
+(declare-const barber Villager)
+(declare-fun shaves (Villager Villager) Bool)
 
-(assert (forall ((x Being)) (=> (human x) (mortal x))))
-(assert (human socrates))
-(assert (not (mortal socrates)))
+(assert (forall ((v Villager))
+  (= (shaves barber v) (not (shaves v v)))))
 (check-sat)

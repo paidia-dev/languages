@@ -100,7 +100,7 @@ for (const name of names.sort())
   expect(
     "examples/missing.elf",
     [status, found],
-    ["error", ["12:8-9 error: Coverage error --- missing cases: {X1:nat} |- half (s z) X1."]],
+    ["error", ["13:8-9 error: Coverage error --- missing cases: {X1:nat} |- half (s z) X1."]],
   );
 }
 
@@ -347,12 +347,12 @@ const at = (needle: string): Position => {
   const line = lines.findIndex((l) => l.includes(needle));
   return { line, character: (lines[line] ?? "").indexOf(needle) };
 };
-const use = at("plus M N three");
+const use = at("line four.");
 expect("editor: hover", await ask(uri, "hover", use), {
-  contents: { kind: "markdown", value: "```twelf\nplus : nat -> nat -> nat -> type.\n```" },
+  contents: { kind: "markdown", value: "```twelf\nline : nat -> type.\n```" },
 });
 {
-  const start = at("plus : ");
+  const start = at("line : nat");
   expect("editor: definition", await ask(uri, "definition", use), {
     uri,
     range: { start, end: { line: start.line, character: start.character + 4 } },
@@ -397,17 +397,17 @@ lsp.open(search.replace("nat : type.", "nat : typ."), { uri });
 expect(
   "editor: an error",
   shown((await lsp.diagnostics(uri)) as Diagnostic[])[0],
-  "1:7-10 error: Undeclared identifier typ",
+  "4:7-10 error: Undeclared identifier typ",
 );
 {
   const offered = (
-    await ask<{ label: string; detail?: string }[]>(uri, "completion", at("plus M N three"))
-  ).filter(({ label }) => ["plus-s", "%total"].includes(label));
+    await ask<{ label: string; detail?: string }[]>(uri, "completion", at("line four."))
+  ).filter(({ label }) => ["short", "%total"].includes(label));
   expect(
     "editor: completion",
     offered.map(({ label, detail }) => `${label}: ${detail}`),
     [
-      "plus-s: plus-s : {M:nat} {N:nat} {K:nat} plus M N K -> plus (s M) N (s K).",
+      "short: short : {N:nat} line N -> line (s N).",
       "%total: checks that a relation is a total function: a proof of a theorem",
     ],
   );

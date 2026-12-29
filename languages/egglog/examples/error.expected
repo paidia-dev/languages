@@ -1,9 +1,9 @@
 2
 FAIL (check (= $a $b))
-In 11:1-17 of main.egg: (check (= $a $b))
+In 12:1-17 of main.egg: (check (= $a $b))
 Check failed: 
 (= ($a) ($b))
-11:1 error: Check failed: 
+12:1 error: Check failed: 
 (= ($a) ($b))
 Math -> Num 1
 Math -> Num 2
@@ -13,8 +13,8 @@ Add -> Math 2
 Math $b -> Add
 Add -> Math 1
 Add -> Math 2
-In 11:1-17 of main.egg: (check (= $a $b))
+In 12:1-17 of main.egg: (check (= $a $b))
 Check failed: 
 (= ($a) ($b))
-11:1 error: Check failed: 
+12:1 error: Check failed: 
 (= ($a) ($b))

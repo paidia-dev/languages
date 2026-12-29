@@ -1,10 +1,21 @@
--- `n + 0` reduces to `n` by `Nat.add`'s definition, so `rfl` proves it.
-theorem add_zero' (n : Nat) : n + 0 = n := rfl
+/-- f 1 + f 2 + … + f n -/
+def sum (f : Nat → Nat) : Nat → Nat
+  | 0 => 0
+  | n + 1 => sum f n + f (n + 1)
 
--- `0 + n` does not reduce: induction on `n`, its step using `ih`.
-theorem zero_add' (n : Nat) : 0 + n = n := by
+#eval sum (· ^ 3) 10   -- 1 + 8 + 27 + … + 1000
+#eval sum id 10 ^ 2    -- (1 + 2 + 3 + … + 10)²
+
+theorem triangle (n : Nat) : 2 * sum id n = n * (n + 1) := by
   induction n with
   | zero => rfl
-  | succ k ih => rw [← Nat.add_assoc, ih]
+  | succ n ih => simp only [sum, id]; grind
 
-#check zero_add'
+/-- The cubes add up to the square of the sum, for every n. -/
+theorem cubes (n : Nat) : sum (· ^ 3) n = sum id n ^ 2 := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    have := triangle n
+    simp only [sum, id, ih]
+    grind

@@ -1,5 +1,5 @@
-% What Abella takes without a proof, it says: a proof with `skip`, and an axiom.
-% `half_total` has a proof, but one that rests on both.
+% Is this proved? The last theorem has a proof, but it rests on one
+% with a `skip` in it and on an axiom, and Abella says so.
 
 Kind nat type.
 Type z nat.

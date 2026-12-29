@@ -1,1 +1,4 @@
-exists x. P(x) |- forall x. P(x)
+% Everybody loves somebody.
+% So is there somebody whom everybody loves?
+forall x. exists y. Loves(x, y)
+|- exists y. forall x. Loves(x, y)

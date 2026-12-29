@@ -61,21 +61,25 @@
   ],
   "examples": [
     {
-      "name": "Addition is commutative",
+      "name": "a + b is b + a",
       "path": "examples/plus.elf",
       "expected": "examples/plus.expected"
     },
     {
-      "name": "Types and evaluation",
-      "path": "examples/lambda.elf",
-      "expected": "examples/lambda.expected"
+      "name": "What does this proof prove",
+      "path": "examples/proofs.elf",
+      "expected": "examples/proofs.expected"
     },
     {
-      "name": "A search for proofs",
+      "name": "All rhythms of four beats",
       "path": "examples/search.elf",
       "expected": "examples/search.expected"
     },
-    { "name": "A missing case", "path": "examples/missing.elf", "status": "error" }
+    {
+      "name": "Half of an odd number: a missing case",
+      "path": "examples/missing.elf",
+      "status": "error"
+    }
   ],
   "license": "(MIT OR Apache-2.0) AND BSD-2-Clause AND HPND AND SMLNJ AND MIT AND LGPL-3.0-or-later AND Apache-2.0 WITH LLVM-exception"
 }

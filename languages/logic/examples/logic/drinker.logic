@@ -1,0 +1,3 @@
+% In every pub there is somebody of whom this is true:
+% if they drink, then everybody drinks.
+exists x. (Drinks(x) -> forall y. Drinks(y))

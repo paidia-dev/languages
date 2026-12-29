@@ -102,32 +102,32 @@ let
   # `shows`: the outputs whose text the examples check compares.
   examples = [
     {
-      name = "A puzzle";
-      file = "puzzle";
-      shows = [ "model" ];
-    }
-    {
-      name = "Integer arithmetic";
-      file = "integers";
-      shows = [ "model" ];
-    }
-    {
-      name = "Bit-vectors";
+      name = "A bug in a binary search";
       file = "bitvectors";
       shows = [ "model" ];
     }
     {
-      name = "An unsat core";
+      name = "Knights and knaves";
+      file = "knights";
+      shows = [ "model" ];
+    }
+    {
+      name = "When can the meeting start";
       file = "core";
       shows = [ "core" ];
     }
     {
-      name = "A map in three colours";
-      file = "colouring";
+      name = "The age of Diophantus";
+      file = "age";
       shows = [ "model" ];
     }
     {
-      name = "A proof";
+      name = "Chickens and rabbits";
+      file = "integers";
+      shows = [ "model" ];
+    }
+    {
+      name = "No such barber, with a proof";
       file = "proof";
       shows = [ "proof" ];
     }

@@ -1,1 +1,2 @@
-A -o
+% What does the coin buy?
+coin -o

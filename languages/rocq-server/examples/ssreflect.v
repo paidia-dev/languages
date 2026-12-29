@@ -1,12 +1,15 @@
+(* What does a row of Pascal's triangle add up to? *)
 Set Warnings "-notation-overridden,-ambiguous-paths".
 From mathcomp Require Import boot.
 
-(* Gauss's sum, with a big operator. *)
-Lemma gauss n : 2 * (\sum_(0 <= i < n.+1) i) = n * n.+1.
-Proof.
-elim: n => [|n IHn]; first by rw big_nat1.
-by rw big_nat_recr //= mulnDr IHn -mulnDl addn2 mulnC.
-Qed.
+(* 'C(n, k) is the number k of row n: so many ways there are to
+   choose k of n things. *)
+Eval compute in [seq 'C(6, k) | k <- iota 0 7].
 
-Check gauss.
-Eval compute in 7 \in [seq x <- iota 0 10 | odd x].
+(* To a power of two, as each thing is in or out. *)
+Theorem pascal_row n : \sum_(k < n.+1) 'C(n, k) = 2 ^ n.
+Proof.
+rw -[2]/(1 + 1) expnDn.
+apply: eq_bigr => k _.
+by rw !exp1n !muln1.
+Qed.

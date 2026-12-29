@@ -1,15 +1,27 @@
-def total : List Nat → Nat
-  | [] => 0
-  | x :: xs => x + total xs
+/-- Numbers that change little are stored as differences: the first
+compares with `before`, and each other one with the one before it. -/
+def differences (before : Int) : List Int → List Int
+  | [] => []
+  | x :: xs => (x - before) :: differences x xs
 
-theorem total_append (xs ys : List Nat) : total (xs ++ ys) = total xs + total ys := by
-  induction xs with
-  | nil => simp [total]
-  | cons x xs ih => simp [total, ih, Nat.add_assoc]
+/-- Back again. -/
+def restore (before : Int) : List Int → List Int
+  | [] => []
+  | d :: ds => (before + d) :: restore (before + d) ds
 
-theorem total_reverse (xs : List Nat) : total xs.reverse = total xs := by
-  induction xs with
+#eval differences 20 [21, 21, 22, 24, 23, 21]
+
+/-- Nothing is lost on the way, whatever the numbers are. -/
+theorem restore_differences (before : Int) (xs : List Int) :
+    restore before (differences before xs) = xs := by
+  induction xs generalizing before with
   | nil => rfl
-  | cons x xs ih => simp [total, total_append, ih, Nat.add_comm]
+  | cons x xs ih =>
+    have back : before + (x - before) = x := by omega
+    simp [differences, restore, back, ih]
 
-#eval total [1, 2, 3]
+theorem same_length (before : Int) (xs : List Int) :
+    (differences before xs).length = xs.length := by
+  induction xs generalizing before with
+  | nil => rfl
+  | cons x xs ih => simp [differences, ih]

@@ -3,4 +3,4 @@ no proof: not valid in classical logic
 a finite structure of 2 elements refutes it
 symbol	interpretation
 domain	{0, 1}
-P	(1)
+Loves	(0, 1) (1, 0)

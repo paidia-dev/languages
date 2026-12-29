@@ -1,1 +1,2 @@
+% No function can be given itself: what would its type be?
 \x:a. x x

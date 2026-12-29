@@ -1,21 +1,29 @@
-structure Point where
-  x : Int
-  y : Int
-deriving Repr, BEq
+/-- How long something takes. A length comes with a proof that the
+minutes are fewer than 60, so nobody can write 1:75. -/
+structure Length where
+  hours : Nat
+  minutes : Nat
+  proper : minutes < 60 := by decide
 
-class Shape (α : Type) where
-  area : α → Nat
+namespace Length
 
-instance : Add Point where
-  add p q := ⟨p.x + q.x, p.y + q.y⟩
+def inMinutes (a : Length) : Nat := 60 * a.hours + a.minutes
 
-structure Rect where
-  width : Nat
-  height : Nat
+def ofMinutes (n : Nat) : Length where
+  hours := n / 60
+  minutes := n % 60
+  proper := Nat.mod_lt n (by decide)
 
-instance : Shape Rect where
-  area r := r.width * r.height
+-- With these, + and the output work for a length, too.
+instance : Add Length where
+  add a b := ofMinutes (a.inMinutes + b.inMinutes)
 
-#eval (⟨1, 2⟩ + ⟨3, -4⟩ : Point)
-#eval Shape.area (Rect.mk 3 4)
-#eval (⟨1, 2⟩ : Point) == ⟨1, 2⟩
+instance : ToString Length where
+  toString a := s!"{a.hours} h {a.minutes} min"
+
+end Length
+
+def film : Length := { hours := 1, minutes := 48 }
+def sequel : Length := { hours := 2, minutes := 25 }
+
+#eval s!"Both films: {film + sequel}"

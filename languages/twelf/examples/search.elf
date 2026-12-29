@@ -1,19 +1,20 @@
-nat : type.  %name nat N.
+% A line of verse has four beats: a short syllable takes one, and a
+% long one takes two. How many such lines are there? Poets in India
+% counted them long before Fibonacci did.
+nat : type.
 z : nat.
 s : nat -> nat.
 
-plus : nat -> nat -> nat -> type.
-plus-z : plus z N N.
-plus-s : plus (s M) N (s K) <- plus M N K.
+line : nat -> type.       % a line with so many beats
+end : line z.
+short : line N -> line (s N).
+long : line N -> line (s (s N)).
 
-two = s (s z).
-three = s two.
+four = s (s (s (s z))).
 
-% `%query expected tries A`: every way to write 3 as a sum.
-%query 4 * plus M N three.
+% Twelf looks for proofs, and each proof is a line. The query says
+% how many it expects: 1, 2, 3, 5, 8, 13 for one to six beats.
+%query 5 * Line : line four.
 
-% A name before the type shows the proof that was found.
-%query 1 1 D : plus two two N.
-
-% `%solve` keeps the proof as a constant.
-%solve five : plus two three _.
+% `%solve` keeps the first one that it finds, under a name.
+%solve steady : line four.

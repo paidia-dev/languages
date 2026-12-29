@@ -1,0 +1,9 @@
+Query plus M N (s (s (s (s z)))) /\ odd M /\ odd N.
+Found solution:
+M = s z
+N = s^3 z
+Found solution:
+M = s^3 z
+N = s z
+No more solutions.
+Checked. 1 theorem proved.

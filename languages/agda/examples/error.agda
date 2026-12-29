@@ -1,8 +1,9 @@
-module Error where
+-- Can a proof use itself?
+module Circle where
 
-data Bool : Set where
-  true false : Bool
+data Impossible : Set where
 
-not : Bool → Bool
-not true  = false
-not false = not
+-- Whoever has this proof can prove everything. But Agda wants each
+-- proof to come to an end, and this one goes in a circle.
+proof : Impossible
+proof = proof

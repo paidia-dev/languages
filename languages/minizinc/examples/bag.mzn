@@ -1,5 +1,5 @@
-% Which things go into the bag? Each solution found is better than the one before.
-% The output Optimization has them all, Solution the best one.
+% Which things go into the bag, that can carry 60? Each solution is
+% better than the one before. The tab Optimization has them all.
 enum Item = { Tent, Stove, Lamp, Rope, Book, Camera, Water };
 array[Item] of int: weight = [28, 14, 5, 11, 7, 9, 20];
 array[Item] of int: value = [60, 35, 12, 18, 9, 30, 55];

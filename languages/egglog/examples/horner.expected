@@ -1,0 +1,48 @@
+(Add (Add (Add (Mul (Mul (Var "x") (Var "x")) (Var "x")) (Mul (Mul (Num 2) (Var "x")) (Var "x"))) (Mul (Num 3) (Var "x"))) (Num 4))
+(Add (Mul (Add (Mul (Add (Var "x") (Num 2)) (Var "x")) (Num 3)) (Var "x")) (Num 4))
+Math -> Num 2
+Math -> Num 3
+Math -> Num 4
+Math $x -> Var "x"
+Math -> Add
+Add -> Math 1
+Add -> Math 2
+Math -> Add
+Add -> Math 1
+Add -> Math 2
+Math $sum -> Add
+Add -> Math 1
+Add -> Math 2
+Math -> Add
+Add -> Math 1
+Add -> Math 2
+Math -> Add
+Add -> Math 1
+Add -> Math 2
+Math -> Add
+Add -> Math $x 1
+Add -> Math 2
+Math -> Mul
+Mul -> Math $x 1
+Mul -> Math $x 2
+Math -> Mul
+Mul -> Math 1
+Mul -> Math $x 2
+Math -> Mul
+Mul -> Math 1
+Mul -> Math $x 2
+Math -> Mul
+Mul -> Math 1
+Mul -> Math $x 2
+Math -> Mul
+Mul -> Math 1
+Mul -> Math $x 2
+Math -> Mul
+Mul -> Math 1
+Mul -> Math $x 2
+Math -> Mul
+Mul -> Math 1
+Mul -> Math $x 2
+Math -> Mul
+Mul -> Math 1
+Mul -> Math $x 2

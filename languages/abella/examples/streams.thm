@@ -1,4 +1,5 @@
-% Infinite lists, and proofs by coinduction that two of them are the same.
+% Lists without an end. How can one prove that two of them are the
+% same? By a proof without an end, that never gets stuck.
 
 Kind bit, stream  type.
 Type off, on      bit.
@@ -8,9 +9,11 @@ Type cons         bit -> stream -> stream.
 CoDefine same : stream -> stream -> prop by
   same (cons B S) (cons B T) := same S T.
 
+% On, off, on, off, and so on: from A to B and back.
 CoDefine alternate : bit -> bit -> stream -> prop by
   alternate A B (cons A S) := alternate B A S.
 
+% There is only one such list.
 Theorem alternate_unique : forall A B S T,
   alternate A B S -> alternate A B T -> same S T.
 coinduction. intros. case H1. case H2.

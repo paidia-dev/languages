@@ -131,8 +131,8 @@ for (const name of names.sort()) {
   );
 }
 {
-  const code = await readFile(join(examples, "nat.agda"), "utf8");
-  const expression = "suc (suc zero) + suc zero";
+  const code = await readFile(join(examples, "mirror.agda"), "utf8");
+  const expression = "mirror small";
   const got = await produce("normalise", `${code}\n-- ${expression}\n`, "demand", undefined);
   expect(
     "normalise: with no selection, says so",
@@ -143,10 +143,10 @@ for (const name of names.sort()) {
   const normal = await produce("normalise", text, "demand", select(text, expression));
   expect(
     "normalise: the selected expression",
-    normal.status === "ok" && normal.text === "suc (suc (suc zero))\n",
+    normal.status === "ok" && normal.text === "node (node leaf 3 leaf) 2 (node leaf 1 leaf)\n",
     () => JSON.stringify(normal),
   );
-  const bad = await produce("normalise", text, "demand", select(text, "suc (suc zero)"));
+  const bad = await produce("normalise", text, "demand", select(text, "small"));
   expect(
     "normalise: a name that is in scope, a type that is not an error",
     bad.status === "ok",

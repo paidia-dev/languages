@@ -1,7 +1,8 @@
-% Evaluation keeps types, in the simply typed lambda calculus.
+% A program that has a type still has it when it has run: the
+% theorem that makes typed languages safe.
 %
-% The rules of `of` and `eval` are lambda Prolog, in the specification "eval"
-% from Abella's own examples: point at its name to read it. A formula in
+% The rules of `of` and `eval` are lambda Prolog, in "eval" from
+% Abella's own examples: point at its name to read it. A formula in
 % braces is a derivation from them.
 
 Specification "eval".

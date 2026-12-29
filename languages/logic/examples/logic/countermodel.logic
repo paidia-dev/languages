@@ -1,1 +1,3 @@
-a -> b
+% When it rains, the street gets wet. The street is wet.
+% So did it rain?
+rain -> wet, wet |- rain

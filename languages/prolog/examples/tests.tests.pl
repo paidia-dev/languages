@@ -1,15 +1,17 @@
 :- use_module(library(plunit)).
 
-:- begin_tests(total).
+:- begin_tests(blackjack).
 
-test(adds_the_numbers, Sum == 6) :-
-    total([1, 2, 3], Sum).
+test(ace_and_king, Best == 21) :-
+    best([ace, king], Best).
 
-test(order_does_not_matter, Sum1 == Sum2) :-
-    total([1, 2, 3], Sum1),
-    total([3, 1, 2], Sum2).
+test(an_ace_can_count_one, Best == 18) :-
+    best([ace, 7, queen], Best).
 
-test(nothing_is_zero, Sum == 0) :-
-    total([], Sum).
+test(one_ace_of_each_kind, Best == 21) :-
+    best([ace, 9, ace], Best).
 
-:- end_tests(total).
+test(too_much_is_lost, fail) :-
+    best([king, queen, 2], _).
+
+:- end_tests(blackjack).

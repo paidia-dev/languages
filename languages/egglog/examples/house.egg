@@ -1,0 +1,24 @@
+; When can a house be ready, if the walls wait for the base, and
+; the roof for the walls? Whatever can go on at the same time does.
+(relation task (String i64))            ; its name, and its weeks
+(relation after (String String))        ; the first waits for the second
+
+(task "base" 4)      (after "walls" "base")
+(task "walls" 6)     (after "roof" "walls")
+(task "roof" 3)      (after "wiring" "walls")
+(task "wiring" 2)    (after "windows" "roof")
+(task "windows" 2)   (after "plaster" "wiring")
+(task "plaster" 3)   (after "plaster" "windows")
+(task "garden" 5)    (after "garden" "base")
+
+; A function has one value for each argument. Here a later week
+; takes the place of an earlier one.
+(function ready (String) i64 :merge (max old new))
+
+(rule ((task t weeks)) ((set (ready t) weeks)))
+(rule ((after t before) (= start (ready before)) (task t weeks))
+      ((set (ready t) (+ start weeks))))
+
+(run-schedule (saturate (run)))
+(print-function ready)
+(check (= (ready "plaster") 18))

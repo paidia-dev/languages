@@ -1,18 +1,24 @@
-% The data of a model stand apart from it: here they come from the field Input,
-% in MiniZinc's notation or as JSON. The field Arguments takes MiniZinc's own
-% options: -a for all solutions, --solver chuffed, --statistics.
-opt int: queens;              % `opt': the data may leave it out
-int: n = queens default 8;
-array[1..n] of var 1..n: row; % the row of the queen in each column
+% Sudoku: the field Input has the clues, and a 0 for each empty
+% square. The argument -a shows whether there is another solution.
+include "globals.mzn";
 
-include "alldifferent.mzn";
-constraint alldifferent(row);
-constraint alldifferent([row[c] + c | c in 1..n]);
-constraint alldifferent([row[c] - c | c in 1..n]);
+set of int: N = 1..9;
+array[N, N] of 0..9: clue;
+array[N, N] of var N: cell;
+
+constraint forall (r, c in N where clue[r, c] > 0) (cell[r, c] = clue[r, c]);
+
+constraint forall (i in N) (
+  alldifferent(cell[i, ..]) /\ alldifferent(cell[.., i])
+);
+constraint forall (r, c in {1, 4, 7}) (
+  alldifferent(cell[r..r + 2, c..c + 2])
+);
 
 solve satisfy;
 
 output [
-  if fix(row[c]) = r then "Q " else ". " endif ++
-  if c = n then "\n" else "" endif
-| r, c in 1..n];
+  "\(cell[r, c])" ++
+  if c = 9 then "\n" elseif c mod 3 = 0 then "  " else " " endif ++
+  if c = 9 /\ r in {3, 6} then "\n" else "" endif
+| r, c in N];

@@ -155,37 +155,40 @@ let
   # has times in it (native.check.ts compares it).
   examples = [
     {
-      name = "Colouring a map";
-      file = "colouring";
-      shows = [ "answers" ];
-    }
-    {
       name = "The shortest round trip";
       file = "tour";
       shows = [ "answers" ];
     }
     {
-      name = "Fire stations, as a graph";
+      name = "A timetable for exams";
+      file = "exams";
+      shows = [ "answers" ];
+    }
+    {
+      name = "The fewest fire stations";
       file = "stations";
       shows = [ "graph" ];
     }
     {
-      name = "Planning, step by step";
+      name = "Three jugs, step by step";
       file = "planning";
+      shows = [
+        "answers"
+        "graph"
+      ];
+    }
+    {
+      name = "A word square, with Lua";
+      file = "square";
       shows = [ "answers" ];
     }
     {
-      name = "Functions in Lua";
-      file = "lua";
-      shows = [ "answers" ];
-    }
-    {
-      name = "Input and arguments";
+      name = "Input: who works when";
       file = "input";
       stdin = "examples/input.stdin";
       argv = [
         "-c"
-        "n=8"
+        "shifts=3"
         "0"
       ];
       shows = [ ];

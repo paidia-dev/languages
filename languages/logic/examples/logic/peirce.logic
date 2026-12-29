@@ -1,2 +1,4 @@
+% Peirce's law holds if every claim is true or false. Here a claim
+% is true only once it has a proof, and the law fails.
 % fragment: intuitionistic
 ((a -> b) -> a) -> a

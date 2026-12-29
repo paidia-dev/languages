@@ -1,1 +1,1 @@
-'linear' depends on axioms: [propext, Classical.choice, Quot.sound]
+'one_of_three' depends on axioms: [propext, Classical.choice, Quot.sound]

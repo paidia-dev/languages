@@ -1,0 +1,9 @@
+Solution	price
+1	[120, 125, 150, 316]
+1 solution. There may be more: the argument -a asks for all.
+price:
+Index	Value
+1	120
+2	125
+3	150
+4	316

@@ -1,3 +1,0 @@
-normal form: λz. z  (2 steps)
-principal type: ⊢ (λx:(a → a). λy:(b → b). x) (λz:a. z) (λw:b. w) : a → a
-no countermodel: a countermodel is for a type without terms

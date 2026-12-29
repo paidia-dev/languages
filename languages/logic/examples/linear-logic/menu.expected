@@ -1,0 +1,5 @@
+provable in intuitionistic linear logic (IMALL)
+coin, coin ⊸ (tea & coffee) ⊢ tea    ⊸L
+  coin ⊢ coin    ax
+  tea & coffee ⊢ tea    &L₁
+    tea ⊢ tea    ax

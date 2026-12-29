@@ -1,0 +1,23 @@
+; How is x³ + 2x² + 3x + 4 computed with the fewest
+; multiplications? One costs as much as ten additions here.
+(datatype Math
+  (Num i64)
+  (Var String)
+  (Add Math Math :cost 1)
+  (Mul Math Math :cost 10))
+
+; ac + bc = (a + b)c. The rule adds what is equal, and keeps the
+; old form as well.
+(rewrite (Add (Mul a c) (Mul b c))
+         (Mul (Add a b) c))
+
+(let $x (Var "x"))
+(let $sum
+  (Add (Add (Add (Mul (Mul $x $x) $x)
+                 (Mul (Mul (Num 2) $x) $x))
+            (Mul (Num 3) $x))
+       (Num 4)))
+
+(extract $sum)   ; as it is written: 5 multiplications
+(run 5)
+(extract $sum)   ; the cheapest form that was found

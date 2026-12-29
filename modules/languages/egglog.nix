@@ -132,19 +132,19 @@ let
         inherit outputs;
         examples = [
           {
-            name = "Equal expressions";
-            path = "examples/equality.egg";
-            expected = "examples/equality.expected";
+            name = "The cheapest way to compute a formula";
+            path = "examples/horner.egg";
+            expected = "examples/horner.expected";
           }
           {
-            name = "Shortest paths";
-            path = "examples/paths.egg";
-            expected = "examples/paths.expected";
+            name = "When is the house ready";
+            path = "examples/house.egg";
+            expected = "examples/house.expected";
           }
           {
-            name = "A type checker";
-            path = "examples/types.egg";
-            expected = "examples/types.expected";
+            name = "Where a password leaks";
+            path = "examples/leak.egg";
+            expected = "examples/leak.expected";
           }
           {
             name = "A check that fails";

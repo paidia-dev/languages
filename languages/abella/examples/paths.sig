@@ -1,6 +1,6 @@
 sig paths.
 
-kind node type.
-type a, b, c node.
+kind stop type.
+type home, station, airport, island stop.
 
-type edge, path node -> node -> o.
+type ride, way stop -> stop -> o.

@@ -1,1 +1,1 @@
-8:13 error: The type Bool → Bool is not a subtype of Bool when checking that the expression not has type Bool
+8:1 error: Termination checking failed for the following function: proof Problematic call: proof (at Circle.agda:9.9-14)

@@ -192,22 +192,22 @@ let
         inherit outputs;
         examples = [
           {
-            name = "Family relations";
-            path = "examples/family.pl";
-            expected = "examples/family.expected";
+            name = "Who broke the vase?";
+            path = "examples/vase.pl";
+            expected = "examples/vase.expected";
           }
           {
-            name = "append/3 in every direction";
-            path = "examples/append.pl";
-            expected = "examples/append.expected";
-          }
-          {
-            name = "A sentence as a tree";
+            name = "A sentence with two meanings, as trees";
             path = "examples/sentence.pl";
             expected = "examples/sentence.expected";
           }
           {
-            name = "Constraints: SEND + MORE";
+            name = "Words that hide in a word";
+            path = "examples/append.pl";
+            expected = "examples/append.expected";
+          }
+          {
+            name = "SEND + MORE = MONEY";
             path = "examples/puzzle.pl";
             expected = "examples/puzzle.expected";
           }
@@ -218,12 +218,12 @@ let
             status = "error";
           }
           {
-            name = "Unicode: normal forms and names";
+            name = "Two ways to write é";
             path = "examples/unicode.pl";
             expected = "examples/unicode.expected";
           }
           {
-            name = "Input and arguments";
+            name = "Input: Eliza, the therapist";
             path = "examples/input.pl";
             expected = "examples/input.expected";
             stdin = "examples/input.stdin";

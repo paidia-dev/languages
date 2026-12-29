@@ -1,3 +1,4 @@
+-- A door that the compiler makes you close.
 module Main
 
 import Control.Linear.LIO

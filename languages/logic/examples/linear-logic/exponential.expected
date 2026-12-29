@@ -1,7 +1,15 @@
-provable in classical linear logic (MELL)
-⊢ ?A⊥, A ⊗ A    ?c
-  ⊢ ?A⊥, ?A⊥, A ⊗ A    ?d
-    ⊢ ?A⊥, A⊥, A ⊗ A    ?d
-      ⊢ A⊥, A⊥, A ⊗ A    ⊗
-        ⊢ A⊥, A    ax
-        ⊢ A⊥, A    ax
+provable in intuitionistic linear logic (IMELL)
+!((egg ⊗ flour) ⊸ cake), egg, egg, flour, flour ⊢ cake ⊗ cake    !c
+  !((egg ⊗ flour) ⊸ cake), !((egg ⊗ flour) ⊸ cake), egg, egg, flour, flour ⊢ cake ⊗ cake    !L
+    !((egg ⊗ flour) ⊸ cake), (egg ⊗ flour) ⊸ cake, egg, egg, flour, flour ⊢ cake ⊗ cake    ⊸L
+      egg, flour ⊢ egg ⊗ flour    ⊗R
+        egg ⊢ egg    ax
+        flour ⊢ flour    ax
+      !((egg ⊗ flour) ⊸ cake), cake, egg, flour ⊢ cake ⊗ cake    !L
+        (egg ⊗ flour) ⊸ cake, cake, egg, flour ⊢ cake ⊗ cake    ⊸L
+          egg, flour ⊢ egg ⊗ flour    ⊗R
+            egg ⊢ egg    ax
+            flour ⊢ flour    ax
+          cake, cake ⊢ cake ⊗ cake    ⊗R
+            cake ⊢ cake    ax
+            cake ⊢ cake    ax

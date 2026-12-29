@@ -1,5 +1,5 @@
-; When can the meeting start? Each rule has a name, so the solver can say
-; which ones contradict each other.
+; When can the meeting start? Each rule has a name, so the solver
+; can say which ones contradict each other.
 (set-option :produce-unsat-cores true)
 (declare-const start Int)
 

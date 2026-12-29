@@ -1,2 +1,0 @@
-% fragment: untyped
-(\x. \y. x) (\z. z) (\w. w)

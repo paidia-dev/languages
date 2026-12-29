@@ -1,3 +1,4 @@
+(* A list has the same sum when it is turned round. *)
 From Stdlib Require Import List Arith.
 Import ListNotations.
 
@@ -18,7 +19,8 @@ Theorem total_rev : forall l, total (rev l) = total l.
 Proof.
   induction l as [|x l IH]; simpl.
   - reflexivity.
-  - rewrite total_app, IH, Nat.add_comm. simpl. rewrite Nat.add_0_r. reflexivity.
+  - rewrite total_app, IH, Nat.add_comm. simpl.
+    rewrite Nat.add_0_r. reflexivity.
 Qed.
 
 Compute total [1; 2; 3].

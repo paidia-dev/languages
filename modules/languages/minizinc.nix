@@ -169,24 +169,8 @@ let
   # `shows`: the outputs whose text the examples check compares.
   examples = [
     {
-      name = "Colouring a map";
-      file = "colouring";
-      shows = [
-        "run"
-        "solution"
-      ];
-    }
-    {
-      name = "Packing a bag";
-      file = "bag";
-      shows = [
-        "run"
-        "solution"
-      ];
-    }
-    {
-      name = "A schedule for three machines";
-      file = "jobshop";
+      name = "A baker's morning";
+      file = "bakery";
       shows = [
         "run"
         "solution"
@@ -202,7 +186,23 @@ let
       ];
     }
     {
-      name = "The shortest way";
+      name = "Added or multiplied: 7.11";
+      file = "prices";
+      shows = [
+        "run"
+        "solution"
+      ];
+    }
+    {
+      name = "Packing a bag";
+      file = "bag";
+      shows = [
+        "run"
+        "solution"
+      ];
+    }
+    {
+      name = "The shortest way through a town";
       file = "way";
       shows = [
         "run"
@@ -210,7 +210,7 @@ let
       ];
     }
     {
-      name = "Data and arguments: queens";
+      name = "Input: the clues of a sudoku";
       file = "input";
       stdin = "examples/input.stdin";
       argv = [
@@ -224,7 +224,7 @@ let
       ];
     }
     {
-      name = "A type error";
+      name = "A mistake that the types find";
       file = "error";
       shows = [ "run" ];
       status = "error";

@@ -1,0 +1,13 @@
+valid in classical logic
+∀x. (Whale(x) → Mammal(x)), ∀x. (Fish(x) → ¬Mammal(x)) ⊢ ∀x. (Whale(x) → ¬Fish(x))    ∀R
+  ∀x. (Whale(x) → Mammal(x)), ∀x. (Fish(x) → ¬Mammal(x)) ⊢ Whale(a) → ¬Fish(a)    →R
+    ∀x. (Whale(x) → Mammal(x)), ∀x. (Fish(x) → ¬Mammal(x)), Whale(a) ⊢ ¬Fish(a)    ¬R
+      ∀x. (Whale(x) → Mammal(x)), ∀x. (Fish(x) → ¬Mammal(x)), Whale(a), Fish(a) ⊢    ∀L
+        ∀x. (Whale(x) → Mammal(x)), ∀x. (Fish(x) → ¬Mammal(x)), Whale(a), Fish(a), Whale(a) → Mammal(a) ⊢    ∀L
+          ∀x. (Fish(x) → ¬Mammal(x)), Whale(a), Fish(a), Whale(a) → Mammal(a), Fish(a) → ¬Mammal(a) ⊢    →L
+            Whale(a), Fish(a), Fish(a) → ¬Mammal(a) ⊢ Whale(a)    ax
+            Whale(a), Fish(a), Fish(a) → ¬Mammal(a), Mammal(a) ⊢    →L
+              Fish(a), Whale(a), Mammal(a) ⊢ Fish(a)    ax
+              Whale(a), Fish(a), Mammal(a), ¬Mammal(a) ⊢    ¬L
+                Mammal(a), Whale(a), Fish(a) ⊢ Mammal(a)    ax
+no countermodel: valid in classical logic

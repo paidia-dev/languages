@@ -1,1 +1,2 @@
-((a -> b) -> a) -> a
+% Nobody can write a program that makes any b of any a.
+a -> b

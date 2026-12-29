@@ -1,0 +1,21 @@
+% A small logic. A formula is a type of proofs, and a proof that
+% begins with "Suppose A" is a function from proofs of A.
+formula : type.  %name formula A.
+=> : formula -> formula -> formula.  %infix right 10 =>.
+&  : formula -> formula -> formula.  %infix right 11 &.
+
+proof : formula -> type.  %name proof P.
+suppose : (proof A -> proof B) -> proof (A => B).
+apply   : proof (A => B) -> proof A -> proof B.
+both    : proof A -> proof B -> proof (A & B).
+left    : proof (A & B) -> proof A.
+right   : proof (A & B) -> proof B.
+
+% Three proofs. What do they prove? Twelf finds it out.
+first  = suppose [p] both (right p) (left p).
+second = suppose [f] suppose [g] suppose [a] apply g (apply f a).
+third  = suppose [f] suppose [a] suppose [b] apply f (both a b).
+
+% Who claims a formula is checked: this proof has to fit it.
+claim : proof ((A => A => B) => A => B)
+  = suppose [f] suppose [a] apply (apply f a) a.

@@ -1,3 +1,0 @@
-⊢ λx:a. λy:b. x : a → (b → a)
-normal form: λx. λy. x  (0 steps)
-no countermodel: a countermodel is for a type without terms

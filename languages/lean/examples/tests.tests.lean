@@ -1,7 +1,16 @@
-def total : List Nat → Nat
-  | [] => 0
-  | x :: xs => x + total xs
+/-- Numbers that change little are stored as differences: the first
+compares with `before`, and each other one with the one before it. -/
+def differences (before : Int) : List Int → List Int
+  | [] => []
+  | x :: xs => (x - before) :: differences x xs
 
-theorem total_append (xs ys : List Nat) : total (xs ++ ys) = total xs + total ys := sorry
+/-- Back again. -/
+def restore (before : Int) : List Int → List Int
+  | [] => []
+  | d :: ds => (before + d) :: restore (before + d) ds
 
-theorem total_reverse (xs : List Nat) : total xs.reverse = total xs := sorry
+theorem restore_differences (before : Int) (xs : List Int) :
+    restore before (differences before xs) = xs := sorry
+
+theorem same_length (before : Int) (xs : List Int) :
+    (differences before xs).length = xs.length := sorry

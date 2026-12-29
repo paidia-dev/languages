@@ -12,12 +12,12 @@
   ],
   "examples": [
     {
-      "name": "A proof in SSReflect",
+      "name": "A row of Pascal's triangle",
       "path": "examples/ssreflect.v",
       "expected": "examples/ssreflect.expected"
     },
     {
-      "name": "Algebra with MathComp",
+      "name": "The freshman's dream, and determinants",
       "path": "examples/algebra.v",
       "expected": "examples/algebra.expected"
     }

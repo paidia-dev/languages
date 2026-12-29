@@ -1,0 +1,11 @@
+Can Anna be a knight?
+sat
+Can Anna be a knave?
+sat
+Can Cleo be a knight?
+unsat
+One of the ways it can be:
+sat
+(((kind Anna) knave)
+ ((kind Ben) knight)
+ ((kind Cleo) knave))

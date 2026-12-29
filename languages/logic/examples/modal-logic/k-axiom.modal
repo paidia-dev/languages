@@ -1,1 +1,3 @@
-[](p -> q) -> ([]p -> []q)
+% Read [] as "I know that". Whoever knows a rule, and knows that
+% its condition holds, knows what follows.
+[](rain -> wet), []rain |- []wet

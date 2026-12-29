@@ -1,0 +1,8 @@
+valid in classical logic
+⊢ ∃x. (Drinks(x) → (∀y. Drinks(y)))    ∃R
+  ⊢ ∃x. (Drinks(x) → (∀y. Drinks(y))), Drinks(a) → (∀y. Drinks(y))    →R
+    Drinks(a) ⊢ ∃x. (Drinks(x) → (∀y. Drinks(y))), ∀y. Drinks(y)    ∀R
+      Drinks(a) ⊢ ∃x. (Drinks(x) → (∀y. Drinks(y))), Drinks(b)    ∃R
+        Drinks(a) ⊢ ∃x. (Drinks(x) → (∀y. Drinks(y))), Drinks(b), Drinks(b) → (∀y. Drinks(y))    →R
+          Drinks(b), Drinks(a) ⊢ Drinks(b), ∀y. Drinks(y)    ax
+no countermodel: valid in classical logic

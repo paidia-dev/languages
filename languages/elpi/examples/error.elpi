@@ -1,9 +1,8 @@
-% Elpi checks types before it runs a program: the last rule gives a string
-% where `age` declares a number.
+% Elpi checks the types before a program runs. The last rule has a
+% text where the predicate declares a number.
+pred height i:string, o:int.
+height "Everest" 8849.
+height "Mont Blanc" 4807.
+height "Kilimanjaro" "5895 m".
 
-pred age i:string, o:int.
-age "Ada" 36.
-age "Alan" 41.
-age "Grace" "85".
-
-% ?- age Name Years.
+% ?- height Mountain Metres, Metres > 5000.

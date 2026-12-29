@@ -2,6 +2,3 @@ empty: no term has this type
 An arrow points from a world to a world above it, which forces everything the world below forces.
 World 0 does not force the type, so no term has it.
 w0, the model's world, forces nothing -> w1 forces a
-w0, the model's world, forces nothing -> w2 forces nothing
-w1 forces a -> w3 forces a
-w2 forces nothing -> w3 forces a

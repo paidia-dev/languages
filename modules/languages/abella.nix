@@ -112,10 +112,10 @@ let
         inherit outputs;
         examples = [
           {
-            name = "Addition commutes";
-            path = "examples/plus.thm";
-            expected.run = "examples/plus.expected";
-            expected.theorems = "examples/plus.theorems";
+            name = "Odd and odd is even";
+            path = "examples/parity.thm";
+            expected.run = "examples/parity.expected";
+            expected.theorems = "examples/parity.theorems";
           }
           {
             name = "Evaluation keeps types";
@@ -123,7 +123,7 @@ let
             expected.run = "examples/subject-reduction.expected";
           }
           {
-            name = "A specification of the page's own";
+            name = "Where can one get from home, with files";
             path = "examples/files.thm";
             expected.run = "examples/files.expected";
             files = [

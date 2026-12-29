@@ -1,5 +1,5 @@
-% clingo must be able to list the values of every variable. Nothing here says
-% which X there are: `not' alone does not.
+% All birds fly but the penguins. That is what is meant, but the
+% rule does not say that X is a bird, and clingo asks: which X?
 bird(tweety; tux).
 penguin(tux).
 flies(X) :- not penguin(X).

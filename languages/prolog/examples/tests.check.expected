@@ -1,3 +1,4 @@
-ok total:adds_the_numbers
-ok total:order_does_not_matter
-ok total:nothing_is_zero
+ok blackjack:ace_and_king
+ok blackjack:an_ace_can_count_one
+ok blackjack:one_ace_of_each_kind
+ok blackjack:too_much_is_lost

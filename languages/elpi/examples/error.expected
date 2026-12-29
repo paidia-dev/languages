@@ -1,1 +1,1 @@
-7:13 error: literal "85" has type string but age expects an argument of type int
+6:22 error: literal "5895 m" has type string but height expects an argument of type int

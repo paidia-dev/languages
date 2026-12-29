@@ -1,0 +1,9 @@
+?- broke_it(Who, 1).
+Who
+eva
+?- says(Speaker, eva, Claim), Claim.
+Speaker	Claim
+dan	eva\=dan
+?- broke_it(Who, 3).
+Who
+carla

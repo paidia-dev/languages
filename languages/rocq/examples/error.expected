@@ -1,5 +1,3 @@
-3:13 error: In environment
-n : nat
-Unable to unify "n" with "n + 1".
-4:1 error:  (in proof add_one): Attempt to save an incomplete proof
+7:12 error: Unable to unify "0" with "5".
+8:1 error:  (in proof there_and_back): Attempt to save an incomplete proof
 (there are remaining open goals).

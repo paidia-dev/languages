@@ -152,24 +152,24 @@ let
       ];
       examples = [
         {
-          name = "A proof";
-          file = "chain";
+          name = "No whale is a fish";
+          file = "whale";
+        }
+        {
+          name = "The drinker's paradox";
+          file = "drinker";
+        }
+        {
+          name = "Everybody loves somebody";
+          file = "structure";
+        }
+        {
+          name = "A wet street does not prove rain";
+          file = "countermodel";
         }
         {
           name = "Peirce's law, intuitionistically";
           file = "peirce";
-        }
-        {
-          name = "A countermodel";
-          file = "countermodel";
-        }
-        {
-          name = "Quantifiers";
-          file = "quantifiers";
-        }
-        {
-          name = "A finite structure";
-          file = "structure";
         }
         {
           name = "A syntax error";
@@ -206,23 +206,23 @@ let
       ];
       examples = [
         {
-          name = "A proof";
-          file = "modus-ponens";
+          name = "Hydrogen burns to water";
+          file = "water";
         }
         {
-          name = "Resources are not copied";
+          name = "One ticket for two people";
           file = "no-copy";
         }
         {
-          name = "An exponential";
+          name = "A recipe is used again and again";
           file = "exponential";
         }
         {
-          name = "Intuitionistic linear logic";
-          file = "intuitionistic";
+          name = "A menu, and who chooses";
+          file = "menu";
         }
         {
-          name = "The Lambek calculus";
+          name = "A sentence as a proof";
           file = "lambek";
         }
         {
@@ -250,15 +250,15 @@ let
       ];
       examples = [
         {
-          name = "The axiom K";
+          name = "What follows from what I know";
           file = "k-axiom";
         }
         {
-          name = "Axiom 4 fails in K";
+          name = "Do I know what I know? Not in K";
           file = "four-in-k";
         }
         {
-          name = "Axiom 4 holds in S4";
+          name = "Do I know what I know? In S4 I do";
           file = "four-in-s4";
         }
         {
@@ -295,29 +295,29 @@ let
       ];
       examples = [
         {
-          name = "A typed term";
-          file = "constant";
+          name = "Three applied to two is eight";
+          file = "power";
+        }
+        {
+          name = "One function after the other";
+          file = "compose";
+        }
+        {
+          name = "The two programs of a type";
+          file = "inhabited";
+        }
+        {
+          name = "A type without a program";
+          file = "empty";
+        }
+        {
+          name = "A function that is given itself";
+          file = "polymorphic";
         }
         {
           name = "An ill-typed term";
           file = "ill-typed";
           status = "error";
-        }
-        {
-          name = "Terms of a type";
-          file = "inhabited";
-        }
-        {
-          name = "A type without terms";
-          file = "empty";
-        }
-        {
-          name = "An untyped term";
-          file = "untyped";
-        }
-        {
-          name = "A polymorphic term";
-          file = "polymorphic";
         }
       ];
     };
@@ -344,16 +344,16 @@ let
       ];
       examples = [
         {
-          name = "Peirce's law in natural deduction";
-          file = "peirce";
+          name = "To be, or not to be";
+          file = "excluded-middle";
         }
         {
-          name = "Not derivable in NJ";
-          file = "peirce-intuitionistic";
+          name = "The same, without proofs by contradiction";
+          file = "excluded-middle-nj";
         }
         {
-          name = "Assumptions";
-          file = "assumptions";
+          name = "No alarm, so no smoke";
+          file = "alarm";
         }
         {
           name = "A syntax error";

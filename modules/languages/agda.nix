@@ -368,12 +368,11 @@ in
             (../../languages/agda + "/lsp.check.ts")
             (../../languages/agda + "/highlighting.ts")
             (../../languages/agda + "/expect.ts")
-            (../../languages/agda + "/examples")
           ];
           script = ''
-            node languages/agda/lsp.check.ts ${agda} languages/agda/examples
+            node languages/agda/lsp.check.ts ${agda}
             node --import 'data:text/javascript,delete WebAssembly.Suspending' \
-              languages/agda/lsp.check.ts ${agda} languages/agda/examples
+              languages/agda/lsp.check.ts ${agda}
           '';
         };
       };

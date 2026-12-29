@@ -1,0 +1,6 @@
+% What a unit of each thing costs.
+func price string, string -> float.
+price "flour" "g" 0.001.
+price "butter" "g" 0.008.
+price "sugar" "g" 0.002.
+price "eggs" "pieces" 0.3.

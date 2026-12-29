@@ -1,13 +1,14 @@
-?- unicode_nfd("é", D), string_codes(D, Codes),
-   format("decomposed: ~w~n", [Codes]).
-decomposed: [101,769]
-D	Codes
-'é'	[101, 769]
-?- forall(member(C, `λ→`),
-          ( unicode_name(C, Name), format("~c  ~w~n", [C, Name]) )).
+?- compared('caf\u00E9', 'cafe\u0301').
+café and café: not equal
+true.
+?- unicode_nfc('cafe\u0301', Composed), compared('caf\u00E9', Composed).
+café and café: equal
+Composed
+café
+?- forall(member(Code, `\u00E9λ→♞`),
+          ( unicode_name(Code, Name), format("~c  ~w~n", [Code, Name]) )).
+é  LATIN SMALL LETTER E WITH ACUTE
 λ  GREEK SMALL LETTER LAMDA
 →  RIGHTWARDS ARROW
+♞  BLACK CHESS KNIGHT
 true.
-?- current_prolog_flag(version, V), V >= 110000.
-V
-110004

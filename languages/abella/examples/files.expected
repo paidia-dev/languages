@@ -1,9 +1,11 @@
-Query {path a X}.
+Query {way home X}.
 Found solution:
-X = a
+X = home
 Found solution:
-X = b
+X = station
 Found solution:
-X = c
+X = airport
+Found solution:
+X = island
 No more solutions.
 Checked. 1 theorem proved.

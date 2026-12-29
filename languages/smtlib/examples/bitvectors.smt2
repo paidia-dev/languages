@@ -1,5 +1,5 @@
-; The middle of two bytes, as a binary search computes it: (low + high) / 2.
-; Bytes wrap around, so the sum can overflow.
+; A binary search looks in the middle, at (low + high) / 2. For years
+; nobody saw the bug: a large sum wraps around. Here with bytes.
 (declare-const low (_ BitVec 8))
 (declare-const high (_ BitVec 8))
 (assert (bvule low high))

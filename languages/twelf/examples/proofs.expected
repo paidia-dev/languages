@@ -1,0 +1,34 @@
+formula : type.
+=> : formula -> formula -> formula.
+%infix right 10 =>.
+& : formula -> formula -> formula.
+%infix right 11 &.
+proof : formula -> type.
+suppose : {A:formula} {B:formula} (proof A -> proof B) -> proof (A => B).
+apply : {A:formula} {B:formula} proof (A => B) -> proof A -> proof B.
+both : {A:formula} {B:formula} proof A -> proof B -> proof (A & B).
+left : {A:formula} {B:formula} proof (A & B) -> proof A.
+right : {A:formula} {B:formula} proof (A & B) -> proof B.
+first : {A1:formula} {A2:formula} proof (A1 & A2 => A2 & A1)
+   = [A1:formula] [A2:formula]
+        suppose ([p:proof (A1 & A2)] both (right p) (left p)).
+second :
+   {A1:formula} {A2:formula} {A3:formula}
+      proof ((A1 => A2) => (A2 => A3) => A1 => A3)
+   = [A1:formula] [A2:formula] [A3:formula]
+        suppose
+           ([f:proof (A1 => A2)]
+               suppose
+                  ([g:proof (A2 => A3)]
+                      suppose ([a:proof A1] apply g (apply f a)))).
+third :
+   {A1:formula} {A2:formula} {A3:formula}
+      proof ((A1 & A2 => A3) => A1 => A2 => A3)
+   = [A1:formula] [A2:formula] [A3:formula]
+        suppose
+           ([f:proof (A1 & A2 => A3)]
+               suppose ([a:proof A1] suppose ([b:proof A2] apply f (both a b)))).
+claim : {A:formula} {B:formula} proof ((A => A => B) => A => B)
+   = [A:formula] [B:formula]
+        suppose
+           ([f:proof (A => A => B)] suppose ([a:proof A] apply (apply f a) a)).

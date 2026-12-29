@@ -1,37 +1,32 @@
 nat : type.
 z : nat.
 s : nat -> nat.
-plus : nat -> nat -> nat -> type.
-plus-z : {N:nat} plus z N N.
-plus-s : {M:nat} {N:nat} {K:nat} plus M N K -> plus (s M) N (s K).
-two : nat = s (s z).
-three : nat = s two.
-%query 4 *
+line : nat -> type.
+end : line z.
+short : {N:nat} line N -> line (s N).
+long : {N:nat} line N -> line (s (s N)).
+four : nat = s (s (s (s z))).
+%query 5 *
 
-plus M N three.
+line four.
 ---------- Solution 1 ----------
-N = three;
-M = z.
+Empty Substitution.
+Line = short (short (short (short end))).
 ---------- Solution 2 ----------
-N = two;
-M = s z.
+Empty Substitution.
+Line = short (short (long end)).
 ---------- Solution 3 ----------
-N = s z;
-M = s (s z).
+Empty Substitution.
+Line = short (long (short end)).
 ---------- Solution 4 ----------
-N = z;
-M = s (s (s z)).
-____________________________________________
-
-%query 1 1
-
-plus two two N.
----------- Solution 1 ----------
-N = s (s two).
-D = plus-s (plus-s plus-z).
+Empty Substitution.
+Line = long (short (short end)).
+---------- Solution 5 ----------
+Empty Substitution.
+Line = long (long end).
 ____________________________________________
 
 %solve 
-plus two three N1.
+line four.
  OK
-five : plus two three (s (s three)) = plus-s (plus-s plus-z).
+steady : line four = short (short (short (short end))).

@@ -1,0 +1,10 @@
+Solution	start	ready
+1	[|             Mix: Bake: Decorate: |      Bread:  45,  130,      175 |       Tart:  20,   80,      110 |    Muffins:  35,  110,      140 | Cheesecake:   0,   20,       80 |]	180
+2	[|             Mix: Bake: Decorate: |      Bread:  45,  120,      165 |       Tart:  30,   90,      120 |    Muffins:   0,   10,       30 | Cheesecake:  10,   30,       90 |]	170
+The last solution is optimal.
+start:
+	Mix	Bake	Decorate
+Bread	45	120	165
+Tart	30	90	120
+Muffins	0	10	30
+Cheesecake	10	30	90

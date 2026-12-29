@@ -29,39 +29,39 @@
   ],
   "examples": [
     {
-      "name": "Definitions and #eval",
-      "path": "examples/hello.lean",
-      "expected": "examples/hello.expected"
+      "name": "No square ends in 7",
+      "path": "examples/squares.lean",
+      "expected": "examples/squares.expected"
     },
     {
-      "name": "Proofs by induction",
+      "name": "The cubes add up to a square",
       "path": "examples/induction.lean",
       "expected": "examples/induction.expected"
     },
     {
-      "name": "decide and omega",
+      "name": "What Lean proves by itself",
       "path": "examples/decide.lean",
       "expected": "examples/decide.expected"
     },
     {
-      "name": "A structure and a type class",
+      "name": "Times that cannot be wrong",
       "path": "examples/structure.lean",
       "expected": "examples/structure.expected"
     },
     {
-      "name": "A proof that fails",
+      "name": "The last of an empty list",
       "path": "examples/error.lean",
       "expected": "examples/error.expected",
       "status": "error"
     },
     {
-      "name": "Input and arguments",
+      "name": "Input: set text like a newspaper",
       "path": "examples/input.lean",
       "expected": "examples/input.expected",
       "stdin": "examples/input.stdin"
     },
     {
-      "name": "A hash map from Std",
+      "name": "Anagrams, with a hash map",
       "path": "examples/hashmap.lean",
       "expected": "examples/hashmap.expected"
     },

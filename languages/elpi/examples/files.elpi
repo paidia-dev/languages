@@ -1,8 +1,16 @@
-% Files beside the code: accumulate takes in the rules of one, and the program
-% reads another.
+% What does the cake cost? The rules of prices.elpi are taken in by
+% accumulate, and the program reads recipe.txt line by line.
+accumulate prices.
 
-accumulate family.
+func cost-of string -> float.
+cost-of Line Cost :-
+  rex.split " +" Line [Amount, Unit, What],
+  price What Unit P, !,
+  Cost is int_to_real (string_to_int Amount) * P.
 
-main :- open_in "title.txt" S, input_line S Title, print Title.
-
-% ?- grandparent ada X.
+func total in_stream -> float.
+total In 0.0 :- eof In, !.
+total In T :-
+  input_line In Line, cost-of Line Cost, print Line "costs" Cost,
+  total In Rest, T is Cost + Rest.
+main :- open_in "recipe.txt" In, total In T, print "Together:" T.

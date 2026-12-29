@@ -1,0 +1,13 @@
+check-sat-assuming at line 16: sat
+Symbol	Sort	Value
+(kind Anna)	Kind	knight
+(kind _)	Kind	knave
+check-sat-assuming at line 18: sat
+Symbol	Sort	Value
+(kind Ben)	Kind	knight
+(kind _)	Kind	knave
+check-sat-assuming at line 20: unsat, no model
+check-sat at line 23: sat
+Symbol	Sort	Value
+(kind Ben)	Kind	knight
+(kind _)	Kind	knave

@@ -1,0 +1,7 @@
+check-sat at line 14: sat
+Symbol	Sort	Value
+life	Real	84.0
+wedding	Real	33.0
+son-is-born	Real	38.0
+son-dies	Real	80.0
+check-sat at line 19: unsat, no model

@@ -1,0 +1,2 @@
+Name	Statement	Proof
+even_odd	(forall M N K, even M -> odd N -> plus M N K -> odd K) /\ (forall M N K, odd M -> odd N -> plus M N K -> even K)	proved

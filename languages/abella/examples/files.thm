@@ -1,12 +1,13 @@
-% Paths in a graph. Its nodes, edges and paths are a specification of the page's
-% own: the files paths.sig and paths.mod beside the code.
-
+% Where can one get from home? The rides are in files of the page's
+% own beside the code, paths.sig and paths.mod.
 Specification "paths".
 
-Query {path a X}.
+Query {way home X}.
 
-Theorem path_trans : forall X Y Z,
-  {path X Y} -> {path Y Z} -> {path X Z}.
+% If a way goes from X to Y, and one from Y to Z, then one goes from
+% X to Z. That holds on every map.
+Theorem way_on : forall X Y Z,
+  {way X Y} -> {way Y Z} -> {way X Z}.
 induction on 1. intros. case H1.
   search.
   apply IH to H4 H2. search.

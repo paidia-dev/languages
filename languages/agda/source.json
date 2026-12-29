@@ -72,19 +72,27 @@
     }
   ],
   "examples": [
-    { "name": "Natural numbers", "path": "examples/nat.agda", "expected": "examples/nat.expected" },
     {
-      "name": "A hole",
+      "name": "A tree and its mirror image",
+      "path": "examples/mirror.agda",
+      "expected": "examples/mirror.expected"
+    },
+    {
+      "name": "A hole to fill",
       "path": "examples/hole.agda",
       "expected": "examples/hole.expected"
     },
-    { "name": "Qualified do", "path": "examples/do.agda", "expected": "examples/do.expected" },
     {
-      "name": "The standard library",
+      "name": "The boss of the boss, with do",
+      "path": "examples/do.agda",
+      "expected": "examples/do.expected"
+    },
+    {
+      "name": "The devil's offer, with the library",
       "path": "examples/stdlib.agda",
       "expected": "examples/stdlib.expected"
     },
-    { "name": "A type error", "path": "examples/error.agda", "status": "error" }
+    { "name": "A proof that goes in a circle", "path": "examples/error.agda", "status": "error" }
   ],
   "license": "(MIT OR Apache-2.0) AND MIT AND BSD-3-Clause AND BSD-2-Clause AND ISC AND LGPL-3.0-or-later AND Apache-2.0 WITH LLVM-exception AND SunPro"
 }

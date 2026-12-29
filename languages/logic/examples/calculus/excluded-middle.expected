@@ -1,0 +1,10 @@
+derivable in NK
+be ∨ ¬be    RAA
+  ⊥    ¬E
+    [¬(be ∨ ¬be)]²    hypothesis
+    be ∨ ¬be    ∨I₂
+      ¬be    ¬I
+        ⊥    ¬E
+          [¬(be ∨ ¬be)]²    hypothesis
+          be ∨ ¬be    ∨I₁
+            [be]¹    hypothesis

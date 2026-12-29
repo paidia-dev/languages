@@ -1,0 +1,4 @@
+% To be, or not to be? NJ is natural deduction without proofs by
+% contradiction. It has no proof of this one.
+% fragment: NJ
+be \/ ~be

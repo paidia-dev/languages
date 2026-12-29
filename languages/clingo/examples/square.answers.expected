@@ -1,0 +1,10 @@
+Answer	row/2
+1	row(1,sator) row(2,arepo) row(3,tenet) row(4,opera) row(5,rotas)
+1 answer set. There may be more: the argument 0 asks for all.
+Answer 1
+row 1	row 2
+1	sator
+2	arepo
+3	tenet
+4	opera
+5	rotas

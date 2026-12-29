@@ -1,15 +1,24 @@
-% A goal about an unknown can wait: declare_constraint keeps it until the
-% unknown is set, and rules combine the goals that wait.
+% How old is the painting? Each expert knows a little. A goal about
+% a year that nobody knows yet can wait, and a rule makes one goal
+% of two that wait for the same year.
+func between int, int, int.
+between Year A B :- var Year, !,
+  declare_constraint (between Year A B) [Year].
+between Year A B :- A =< Year, Year =< B.
 
-func leq int, int.
-leq X Y :- var X, !, declare_constraint (leq X Y) [X].
-leq X Y :- X =< Y.
+func narrowed int, int, int.
+narrowed Year A A :- !, Year = A.       % one year is left
+narrowed Year A B :- A < B, between Year A B.
 
-% Of two bounds of the same unknown the smaller one is enough.
-constraint leq {
-  rule (leq X A) \ (leq X B) | (A =< B).
+constraint between {
+  rule \ (between Y A B) (between Y C D)
+    | (Low is max A C, High is min B D)
+    <=> (narrowed Y Low High).
 }
 
-% ?- leq X 10, leq X 3, leq X 7.
-% ?- leq X 10, leq X 3, X = 2.
-% ?- leq X 10, leq X 3, X = 5.
+% The wood was cut in 1510, and the painter died in 1569.
+% ?- between Y 1510 2026, between Y 1300 1569.
+% A visitor saw it unfinished in 1569.
+% ?- between Y 1510 2026, between Y 1300 1569, between Y 1569 2026.
+% But its blue is Prussian blue, first made in about 1706: a fake!
+% ?- between Y 1510 2026, between Y 1300 1569, between Y 1706 2026.

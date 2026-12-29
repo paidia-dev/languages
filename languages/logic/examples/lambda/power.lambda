@@ -1,0 +1,4 @@
+% Three applied to two is eight: here a number is a function that
+% repeats another, and to apply it is to raise to a power.
+% fragment: untyped
+(\f. \x. f (f (f x))) (\f. \x. f (f x))

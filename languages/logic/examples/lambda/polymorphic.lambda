@@ -1,1 +1,2 @@
-/\X. \x:X. x
+% A function that works for every type can be given itself.
+\id:(forall X. X -> X). id [forall X. X -> X] id

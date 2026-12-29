@@ -2,7 +2,18 @@ import Std.Data.HashMap
 
 open Std
 
-def counts (words : List String) : HashMap String Nat :=
-  words.foldl (fun m w => m.insert w (m.getD w 0 + 1)) {}
+/-- The letters of a word in order: anagrams have the same. -/
+def letters (word : String) : String :=
+  String.ofList (word.toList.mergeSort (· ≤ ·))
 
-#eval (counts ["a", "b", "a", "c", "a"]).toList.mergeSort (fun x y => x.1 ≤ y.1)
+/-- Words with the same letters, together. -/
+def anagrams (words : List String) : List (List String) :=
+  let groups : HashMap String (List String) :=
+    words.foldl (init := {}) fun groups word =>
+      groups.alter (letters word) fun others =>
+        some (others.getD [] ++ [word])
+  (groups.values.filter (·.length > 1)).mergeSort
+    fun a b => a.head! ≤ b.head!
+
+#eval anagrams ["listen", "night", "stone", "silent", "thing",
+  "lemon", "enlist", "notes", "melon", "tinsel", "onset", "tree"]

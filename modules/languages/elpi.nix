@@ -152,30 +152,35 @@ let
             expected.run = "examples/types.expected";
           }
           {
-            name = "Goals that wait";
+            name = "How old is the painting: goals that wait";
             path = "examples/constraints.elpi";
             expected.run = "examples/constraints.expected";
           }
           {
-            name = "Files beside the code";
+            name = "What a cake costs, with files";
             path = "examples/files.elpi";
             expected.run = "examples/files.expected";
             files = [
               {
-                path = "family.elpi";
-                source = "examples/family.elpi";
+                path = "prices.elpi";
+                source = "examples/prices.elpi";
               }
               {
-                path = "title.txt";
-                source = "examples/title.txt";
+                path = "recipe.txt";
+                source = "examples/recipe.txt";
               }
             ];
           }
           {
-            name = "Arguments and input";
+            name = "Input: black out the names";
             path = "examples/input.elpi";
             expected.run = "examples/input.expected";
             stdin = "examples/input.stdin";
+            argv = [
+              "Olga"
+              "Bruno"
+              "Viktor"
+            ];
           }
           {
             name = "A type error";

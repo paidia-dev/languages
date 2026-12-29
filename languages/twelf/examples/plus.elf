@@ -1,3 +1,5 @@
+% Is a + b always b + a? Twelf checks a proof for all numbers: a
+% proof is a relation that covers every case, and comes to an end.
 nat : type.  %name nat N.
 z : nat.
 s : nat -> nat.

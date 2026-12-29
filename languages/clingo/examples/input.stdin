@@ -1,1 +1,4 @@
-given(1,3). given(2,6).
+cannot(ada, (mon; tue; wed)).
+cannot(ben, (sat; sun)).
+cannot(cleo, (thu; fri)).
+cannot(eva, wed).

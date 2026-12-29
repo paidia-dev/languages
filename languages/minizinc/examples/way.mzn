@@ -1,5 +1,5 @@
 % The shortest way through a town: which streets does it take?
-% The output Drawing shows the whole map, in which the way stands out.
+% In the tab Drawing it stands out on the map.
 include "globals.mzn";
 include "ide/vis.mzn";
 

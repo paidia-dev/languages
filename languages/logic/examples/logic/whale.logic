@@ -1,0 +1,4 @@
+% No whale is a fish. A proof in the manner of Aristotle:
+forall x. (Whale(x) -> Mammal(x)),
+forall x. (Fish(x) -> ~Mammal(x))
+|- forall x. (Whale(x) -> ~Fish(x))

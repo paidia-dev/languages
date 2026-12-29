@@ -1,0 +1,28 @@
+; Can the password get into the log? The rules follow it through a
+; program, also where two names mean the same object:
+;
+;     form = Form();  user = form          the same object
+;     form.field = password
+;     text = user.field;  line = text
+;     log(line);  show(title)
+(datatype Name (N String))
+(relation copied (Name Name))           ; to, from
+(relation stored (Name Name))           ; into the object, from
+(relation loaded (Name Name))           ; to, out of the object
+(relation secret (Name))
+
+(union (N "user") (N "form"))           ; what is equal is one
+(stored (N "form") (N "password"))
+(loaded (N "text") (N "user"))
+(copied (N "line") (N "text"))
+(secret (N "password"))
+(N "title")
+
+(rule ((secret from) (copied to from)) ((secret to)))
+(rule ((secret from) (stored object from) (loaded to object))
+      ((secret to)))
+
+(run-schedule (saturate (run)))
+(check (secret (N "line")))             ; yes, it is logged
+(fail (check (secret (N "title"))))
+(print-function secret)

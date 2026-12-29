@@ -1,5 +1,5 @@
-% The fewest fire stations, so that each village has one itself or next door.
-% The output Graph draws the roads. The villages with a station stand out.
+% How few fire stations are enough, if each village has to have one
+% itself or next door? In the tab Graph they stand out.
 node(aspen; birch; cedar; elder; hazel; linden; maple; rowan; willow).
 edge(aspen,birch; aspen,cedar; birch,elder; cedar,elder; cedar,hazel;
      elder,linden; hazel,maple; linden,maple; linden,rowan; maple,willow).
@@ -13,7 +13,7 @@ near(X,Y) :- edge(Y,X).
 
 #minimize { 1,X : station(X) }.
 
-% What the graph is made of: its nodes, its edges, and how a node looks.
+% What the graph is made of.
 #show station/1.
 #show node/1.
 #show edge/2.

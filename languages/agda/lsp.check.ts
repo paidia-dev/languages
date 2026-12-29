@@ -4,7 +4,7 @@
  * (`WebAssembly.Suspending`) one Agda stays between the checks (./staying.ts), without it each check
  * has an Agda of its own.
  *
- *   node languages/agda/lsp.check.ts <package-dir> <examples-dir>
+ *   node languages/agda/lsp.check.ts <package-dir>
  *
  * Both: how soon a second hover answers, the names in scope that it completes, what it says of each
  * name in a text (colours, definitions, references), and that what it asks
@@ -14,15 +14,13 @@
  * has no end holds up neither its newer text, also if it was the first to import from the library, nor
  * for long another document and a hover in it.
  */
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import { startPackage } from "@paidia/core/conformance";
 import type { Range } from "@paidia/protocol";
 import { expecting, select } from "./expect.ts";
 import { TOKEN_TYPES } from "./highlighting.ts";
 
-const [dir, examples] = process.argv.slice(2);
-if (!dir || !examples) throw new Error("usage: lsp.check.ts <package-dir> <examples-dir>");
+const [dir] = process.argv.slice(2);
+if (!dir) throw new Error("usage: lsp.check.ts <package-dir>");
 const { expect, finish } = expecting();
 const stays = "Suspending" in WebAssembly;
 console.log(stays ? "one Agda stays" : "an Agda for each check");
@@ -51,7 +49,15 @@ const labels = async (uri: string, text: string, position: Range["start"]) => {
   return (Array.isArray(answer) ? answer : (answer?.items ?? [])).map(({ label }) => label);
 };
 
-const code = await readFile(join(examples, "stdlib.agda"), "utf8");
+/** It takes long the first time, as it reads much of the library. */
+const code = `module Stdlib where
+open import Data.Nat using (ℕ; _+_)
+open import Data.Nat.Properties using (+-comm)
+open import Relation.Binary.PropositionalEquality using (_≡_)
+
+swap : (m n : ℕ) → m + n ≡ n + m
+swap = +-comm
+`;
 const first = await check(code);
 await hover(first.uri, code, "ℕ");
 const started = performance.now();
@@ -155,7 +161,7 @@ const soon = (name: string, took: number, right: boolean, got: unknown) =>
   expect(`diagnostics in ${Math.round(took)} ms: ${name}`, right && took < most, () =>
     JSON.stringify({ took, most, got }),
   );
-soon("the example again", alone, true, undefined);
+soon("the same text again", alone, true, undefined);
 const mistake = await check(`${code}\nbad = nosuch\n`);
 soon(
   "a name that is not in scope",

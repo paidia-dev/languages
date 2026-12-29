@@ -1,0 +1,11 @@
+provable in intuitionistic linear logic (IMLL)
+H2, H2, O2, ((H2 ⊗ H2) ⊗ O2) ⊸ (H2O ⊗ H2O) ⊢ H2O ⊗ H2O    ⊸L
+  H2, H2, O2 ⊢ (H2 ⊗ H2) ⊗ O2    ⊗R
+    H2, H2 ⊢ H2 ⊗ H2    ⊗R
+      H2 ⊢ H2    ax
+      H2 ⊢ H2    ax
+    O2 ⊢ O2    ax
+  H2O ⊗ H2O ⊢ H2O ⊗ H2O    ⊗L
+    H2O, H2O ⊢ H2O ⊗ H2O    ⊗R
+      H2O ⊢ H2O    ax
+      H2O ⊢ H2O    ax

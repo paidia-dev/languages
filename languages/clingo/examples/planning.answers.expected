@@ -1,7 +1,29 @@
-Call	Answer	pour/3
-7	1	pour(a,b,1) pour(b,c,2) pour(c,a,3) pour(b,c,4) pour(a,b,5) pour(b,c,6)
+Call	Answer	attr/4	edge/1	pour/3
+7	1	attr(graph,default,dir,forward) attr(node,0,label,(8,0,0)) attr(edge,(0,1),label,(a,b)) attr(node,1,label,(3,5,0)) attr(edge,(1,2),label,(b,c)) attr(node,2,label,(3,2,3)) attr(edge,(2,3),label,(c,a)) attr(node,3,label,(6,2,0)) attr(edge,(3,4),label,(b,c)) attr(node,4,label,(6,0,2)) attr(edge,(4,5),label,(a,b)) attr(node,5,label,(1,5,2)) attr(edge,(5,6),label,(b,c)) attr(node,6,label,(1,4,3))	edge((0,1)) edge((1,2)) edge((2,3)) edge((3,4)) edge((4,5)) edge((5,6))	pour(a,b,1) pour(b,c,2) pour(c,a,3) pour(b,c,4) pour(a,b,5) pour(b,c,6)
 1 answer set in 7 solve calls.
 Answer 1
+attr 1	attr 2	attr 3	attr 4
+edge	(0,1)	label	(a,b)
+edge	(1,2)	label	(b,c)
+edge	(2,3)	label	(c,a)
+edge	(3,4)	label	(b,c)
+edge	(4,5)	label	(a,b)
+edge	(5,6)	label	(b,c)
+graph	default	dir	forward
+node	0	label	(8,0,0)
+node	1	label	(3,5,0)
+node	2	label	(3,2,3)
+node	3	label	(6,2,0)
+node	4	label	(6,0,2)
+node	5	label	(1,5,2)
+node	6	label	(1,4,3)
+edge 1
+(0,1)
+(1,2)
+(2,3)
+(3,4)
+(4,5)
+(5,6)
 pour 1	pour 2	pour 3
 a	b	1
 a	b	5

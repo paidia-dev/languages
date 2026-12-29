@@ -1,0 +1,11 @@
+(
+   (ready "base") -> 4
+   (ready "walls") -> 10
+   (ready "garden") -> 9
+   (ready "roof") -> 13
+   (ready "wiring") -> 12
+   (ready "windows") -> 15
+   (ready "plaster") -> 18
+)
+ok (check (= (ready "plaster") 18))
+The program makes no term of a sort it declares, so its e-graph has no e-class.

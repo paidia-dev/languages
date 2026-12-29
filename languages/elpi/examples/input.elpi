@@ -1,16 +1,12 @@
-% main is the program: its arguments are a list of strings, and std_in is
-% its input.
+% Black out names in a letter: the field Arguments has the names,
+% and the field Input the letter.
+func hide string, string -> string.
+hide Name Line Hidden :- rex.replace Name "█████" Line Hidden.
 
-func greet string.
-greet Name :- print "Hello," Name.
+func lines in_stream, list string.
+lines In _ :- eof In, !.
+lines In Names :-
+  input_line In Line, std.fold Names Line hide Hidden,
+  print Hidden, lines In Names.
 
-func words in_stream -> list string.
-words In [] :- eof In, !.
-words In All :-
-  input_line In Line, rex.split " +" Line Here,
-  words In Rest, std.append Here Rest All.
-
-main Names :-
-  std.forall Names greet,
-  words std_in Words, std.length Words N,
-  print N "words in the input:" Words.
+main Names :- lines std_in Names.

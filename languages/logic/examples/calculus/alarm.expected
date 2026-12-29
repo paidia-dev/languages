@@ -1,0 +1,10 @@
+derivable in NK
+¬alarm → ¬smoke    →I
+  ¬smoke    ¬I
+    ⊥    ¬E
+      [¬alarm]²    hypothesis
+      alarm    →E
+        fire → alarm    hypothesis
+        fire    →E
+          smoke → fire    hypothesis
+          [smoke]¹    hypothesis

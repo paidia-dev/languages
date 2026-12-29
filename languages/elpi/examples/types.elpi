@@ -1,7 +1,7 @@
-% Types for the lambda calculus. A term holds a function of Elpi for each
-% binder: renaming and substitution are the language's own.
+% Which type has a function, and what does it give? A term holds a
+% function of Elpi for each binder, so nobody renames variables.
 %
-% Each comment that starts with ?- is a query: its answers appear as a table.
+% A comment that starts with ?- is a query, with a table of answers.
 
 kind term, ty type.
 

@@ -1,4 +1,5 @@
-; A check that does not hold ends the program: nothing here says that addition commutes.
+; Is 1 + 2 the same as 2 + 1? Only if a rule says so, and none does:
+; a check that does not hold ends the program.
 (datatype Math
   (Num i64)
   (Add Math Math))

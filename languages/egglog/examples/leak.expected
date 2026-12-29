@@ -1,0 +1,22 @@
+ok (check (secret (N "line")))
+ok (fail (check (secret (N "title"))))
+(
+   (secret (N "password")) -> (secret (N "password"))
+   (secret (N "text")) -> (secret (N "text"))
+   (secret (N "line")) -> (secret (N "line"))
+)
+Name -> N "user"
+Name -> N "form"
+Name -> N "password"
+Name -> N "text"
+Name -> N "line"
+Name -> N "title"
+copied -> Name 1
+copied -> Name 2
+stored -> Name 1
+stored -> Name 2
+loaded -> Name 1
+loaded -> Name 2
+secret -> Name
+secret -> Name
+secret -> Name
