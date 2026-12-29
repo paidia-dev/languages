@@ -251,9 +251,9 @@ static class Editor
         var edits = new Dictionary<CompletionItem, TextChange>();
         foreach (var item in items.Where(item => item.IsComplexTextEdit).Take(Edits))
             edits[item] = (await service.GetChangeAsync(document, item)).TextChange;
-        return Json.Write(json =>
+        bool hasTypes = list.ItemsList.Any(item => Json.IsType(Kind(item.Tags)));
+        return Json.Completion(hasTypes, json =>
         {
-            json.WriteStartArray();
             foreach (var item in items)
             {
                 if (item.IsComplexTextEdit && !edits.ContainsKey(item)) continue;
@@ -271,7 +271,6 @@ static class Editor
                 json.WriteEndObject();
                 json.WriteEndObject();
             }
-            json.WriteEndArray();
         });
     }
 

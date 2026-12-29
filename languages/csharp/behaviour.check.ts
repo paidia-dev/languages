@@ -11,7 +11,7 @@ import { lateLines } from "../late-lines.check.ts";
 
 const [dir] = process.argv.slice(2);
 if (!dir) throw new Error("usage: behaviour.check.ts <package-dir>");
-const { at, check, end, open, pkg, places, produce, renamed, run } = await started(dir);
+const { at, check, end, fixes, open, pkg, places, produce, renamed, run } = await started(dir);
 
 const hover = async (text: string) => JSON.stringify(await at("hover", text));
 const complete = async (text: string) =>
@@ -197,6 +197,19 @@ await check("references and rename", async () => {
     await renamed("class A { int size; void Set(int n) { si|ze = n; } }", "n"),
     "class A { int n; void Set(int n) { this.n = n; } }",
   );
+});
+
+await check("a type that needs a using", async () => {
+  const text = "using System.Text.Json; // JSON\nvar text = new StringBuilder();\n";
+  assert.deepEqual(await fixes(text), [
+    ["using System.Text;", text.replace("JSON\n", "JSON\nusing System.Text;\n")],
+  ]);
+  assert.deepEqual(
+    (await fixes("[JsonPropertyName] class A;")).map(([title]) => title),
+    ["using System.Text.Json.Serialization;"],
+  );
+  assert.ok((await complete("var text = new StringBu|")).includes("StringBuilder"));
+  assert.ok(!(await complete("Console.StringBu|")).includes("StringBuilder"));
 });
 
 await check("one that printed much and then computes shows each line as it prints it", async () => {

@@ -91,6 +91,20 @@ export async function started(dir: string, roles?: ("lsp" | "outputs")[]) {
         return error instanceof Error ? error.message : String(error);
       }
     },
+    /** The quick fixes for all that a text has wrong: the title of each, and the text after it. */
+    async fixes(text: string) {
+      const uri = open(text);
+      const diagnostics = await pkg.diagnostics(uri);
+      const place = { line: 0, character: 0 };
+      const params = { textDocument: { uri }, range: { start: place, end: place } };
+      const fixes = await pkg.request("textDocument/codeAction", {
+        ...params,
+        context: { diagnostics },
+      });
+      return (fixes as { title: string; edit: Edits }[]).map(
+        ({ title, edit }) => [title, edited(text, uri, edit)] as const,
+      );
+    },
     /** One part of a check; `end` leaves with what they came to. */
     async check(name: string, test: () => Promise<void>) {
       const start = performance.now();

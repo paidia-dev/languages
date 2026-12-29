@@ -79,7 +79,7 @@ let private arguments =
                "--reference:" + path |]
 
 let private checker =
-    lazy (FSharpChecker.Create(projectCacheSize = 1, keepAssemblyContents = false, parallelReferenceResolution = false))
+    lazy (FSharpChecker.Create(projectCacheSize = 1, keepAssemblyContents = false, parallelReferenceResolution = false, suggestNamesForErrors = true))
 
 let private options =
     lazy

@@ -24,7 +24,7 @@
 #
 # Two workers (the framework's docs/protocol.md §3), each with a compiler of its own:
 #   lsp   diagnostics, hover, completion, signatures, references, rename and formatting, by Roslyn's own
-#         services
+#         services; and the imports that a type of .NET's library needs (languages/_dotnet/imports.ts)
 #   run   `run`, which starts a program in a .NET runtime of its own, and `il`
 # Two, not one, so that a program that never ends restarts the runner and not the editor.
 #

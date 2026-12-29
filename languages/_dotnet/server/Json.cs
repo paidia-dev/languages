@@ -30,6 +30,20 @@ static class Json
         json.WriteEndArray();
     });
 
+    /// <summary>The items of a completion, and whether a type can stand there (../imports.ts).</summary>
+    public static string Completion(bool hasTypes, Action<Utf8JsonWriter> items) => Write(json =>
+    {
+        json.WriteStartObject();
+        json.WriteBoolean("hasTypes", hasTypes);
+        json.WriteStartArray("items");
+        items(json);
+        json.WriteEndArray();
+        json.WriteEndObject();
+    });
+
+    /// <summary>Whether LSP's kind of an item is that of a class, an interface, an enum or a struct.</summary>
+    public static bool IsType(int kind) => kind is 7 or 8 or 13 or 22;
+
     /// <summary>An LSP range as the property <c>range</c>.</summary>
     public static void Range(this Utf8JsonWriter json, string name, (int Line, int Character) start, (int Line, int Character) end)
     {

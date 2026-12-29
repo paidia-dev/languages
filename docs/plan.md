@@ -41,7 +41,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | RISC-V and MIPS assembly (after the split) | L49 |
 | Erlang (after the split) | L45 |
 | Elixir (after the split) | L45 |
-| C#, F# (after the split) | L53, references and rename L150 |
+| C#, F# (after the split) | L53, references, rename and imports L150 |
 | Scheme | D48 |
 | C, C++ (after the split) | L34, structs in memory L165 |
 | LLVM IR (after the split) | L48, steps with values and memory L166 |
@@ -3930,8 +3930,8 @@ the F# package (`fsharp`, aliases `fs` and `f-sharp`) runs F# 11 with F#'s. Both
   .NET's library (`[GeneratedRegex]`, `[JsonSerializable]`) run in C#.
 - **The editor.** C#: Roslyn's diagnostics with their codes, hover with .NET's documentation,
   completion, signature help and formatting. F#: the same from its compiler service, without
-  formatting, which the SDK does not have (Fantomas is a project of its own). References and rename
-  are in L150.
+  formatting, which the SDK does not have (Fantomas is a project of its own). References, rename and
+  imports are in L150.
 - **Waiting on one thread** (`host/Waits.cs`). .NET's browser library refuses to wait
   (`task.Result`, `Monitor.Wait`) or stops for ever (`Async.RunSynchronously`). Here the
   waiting thread does the work it waits for: the pool's tasks and the timers that are due. A task that
@@ -7408,7 +7408,7 @@ draws them as memory cells, in a tab of its own, as for the assembly languages (
   Interpreter have it.
 - **Values have no type:** the instruction above them says it. A vector, or an array of numbers, is a row of cells.
 
-### L150. C# and F#: references and rename (2026-12-29)
+### L150. C# and F#: references, rename and imports (2026-12-29)
 
 - **References come from the last check.** The editor asks for them when the cursor rests, on the one thread that also
   checks. So each name of the text that is written like the one at the cursor is asked for its symbol, in the compilation
@@ -7423,6 +7423,12 @@ draws them as memory cells, in a tab of its own, as for the assembly languages (
   longer name can also move the first line of an expression away from the next ones, which counts as an error.
 - **Roslyn's rename asks where to keep an index on disk,** which needs the current process. `languages/csharp/stubs.xml`
   has ILLink empty that initializer; nothing here reads what it sets.
+- **An import comes from the documentation's ids** (`languages/_dotnet/imports.ts`), not from Roslyn's own fixes and
+  completion of names that are not imported: those first make an index of all assemblies, and F# has none. The ids name
+  the types of .NET, and the worker has them for hover. Where hidden code of the page is in the way of an import, none is
+  offered.
+- **F#'s compiler proposes names for one that it does not know** (`suggestNamesForErrors`), as `dotnet build` does. The
+  message shows them, and each is a quick fix. Roslyn's compiler proposes none.
 - **Without:** a definition in the library, whose sources are not in the package; the types of `var` and `let` in the text,
   since F# shows them in the output Types; and colours by meaning, which would classify the whole text after each edit on
   the thread that checks it.

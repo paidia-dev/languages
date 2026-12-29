@@ -12,8 +12,8 @@
 #   packages.fsharp-licenses   the notices of all that is in the package
 #   checks.fsharp-*            as C#'s
 #
-# Two workers, as C#'s: `lsp` (diagnostics, hover, completion, signatures, references and rename), and
-# `run` (`run`, `types`, the signature the compiler infers for the program, and `il`).
+# Two workers, as C#'s: `lsp` (diagnostics, hover, completion, signatures, references, rename and quick
+# fixes), and `run` (`run`, `types`, the signature the compiler infers for the program, and `il`).
 {
   lib,
   self,

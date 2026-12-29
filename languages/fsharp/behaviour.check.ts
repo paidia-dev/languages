@@ -10,7 +10,7 @@ import { type Range, started } from "../_dotnet/check.ts";
 
 const [dir] = process.argv.slice(2);
 if (!dir) throw new Error("usage: behaviour.check.ts <package-dir>");
-const { at, check, end, open, pkg, places, produce, renamed, run } = await started(dir);
+const { at, check, end, fixes, open, pkg, places, produce, renamed, run } = await started(dir);
 
 const hover = async (text: string) => JSON.stringify(await at("hover", text));
 const complete = async (text: string) =>
@@ -150,6 +150,19 @@ await check("references and rename", async () => {
   assert.match(await renamed(add.replace("two", "t|wo"), "one"), /something else/);
   // A longer name would leave the second line before the first one's column.
   assert.match(await renamed("let a| = let b = 1\n        b + 1\n", "longer"), /have errors/);
+});
+
+await check("a type that needs an open, and a name that is misspelt", async () => {
+  const text = "module Program\nlet half = Math.Round(0.5)\nlet text = StringBuilder()\n";
+  const opened = (name: string) => text.replace("Program\n", `Program\nopen ${name}\n`);
+  assert.deepEqual((await fixes(text)).slice(0, 2), [
+    ["open System", opened("System")],
+    ["open System.Text", opened("System.Text")],
+  ]);
+  assert.deepEqual(await fixes('let n = "a".Lenght\n'), [
+    ["Change to “Length”", 'let n = "a".Length\n'],
+  ]);
+  assert.ok((await complete("let text = StringBu|")).includes("StringBuilder"));
 });
 
 end();

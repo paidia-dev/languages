@@ -97,9 +97,8 @@ public static partial class Server
     internal static async Task<string> Complete(string text, int line, int character)
     {
         var (start, items) = await Compiler.complete(text, line, character);
-        return Json.Write(json =>
+        return Json.Completion(items.Any(item => Json.IsType(item.Kind)), json =>
         {
-            json.WriteStartArray();
             foreach (var item in items)
             {
                 json.WriteStartObject();
@@ -111,7 +110,6 @@ public static partial class Server
                 json.WriteEndObject();
                 json.WriteEndObject();
             }
-            json.WriteEndArray();
         });
     }
 

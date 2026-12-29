@@ -4,7 +4,7 @@
  *
  * The run worker is a separate one (./run.ts), so that compiling for a run does not hold the editor.
  */
-import { ErrorCodes } from "@paidia/protocol";
+import { ErrorCodes, offsetAt } from "@paidia/protocol";
 import {
   type CompletionItem,
   type Diagnostic,
@@ -15,11 +15,14 @@ import {
 } from "@paidia/worker";
 import { Compiler, Stopped, stoppedAt } from "./compiler.ts";
 import { type Config, compilerFiles, documentation, json, references, runtime } from "./files.ts";
+import { type Edit, Imports } from "./imports.ts";
 
 type Ranged = Pick<Diagnostic, "range">;
 
-interface Edit extends Ranged {
-  newText: string;
+interface Completion {
+  items: CompletionItem[];
+  /** Whether a type can stand there. */
+  hasTypes: boolean;
 }
 
 /** Why the servers rename nothing, by their word for it. */
@@ -47,6 +50,7 @@ async function start(): Promise<Server> {
     references: known,
     documentation: texts,
   });
+  const imports = new Imports(language, texts);
   const documents = new Map<string, TextDocument>();
   let warm = false;
 
@@ -75,6 +79,7 @@ async function start(): Promise<Server> {
     capabilities: {
       completionProvider: { triggerCharacters: ["."] },
       signatureHelpProvider: { triggerCharacters: ["(", ","] },
+      codeActionProvider: { codeActionKinds: ["quickfix"] },
     },
     diagnose: async (document) => {
       documents.set(document.uri, document);
@@ -94,8 +99,13 @@ async function start(): Promise<Server> {
       }
     },
     hover: (document, { line, character }) => ask<string>("Hover", document.text, line, character),
-    completion: async (document, { line, character }) =>
-      (await ask<CompletionItem[]>("Complete", document.text, line, character)) ?? [],
+    completion: async (document, { line, character }) => {
+      const { text } = document;
+      const found = await ask<Completion>("Complete", text, line, character);
+      const { items, hasTypes } = found ?? { items: [], hasTypes: false };
+      const offset = offsetAt(text, { line, character });
+      return hasTypes ? [...items, ...imports.completion(document, offset, items)] : items;
+    },
     requests: {
       "textDocument/definition": async ({ position: { line, character } }, _, { uri, text }) =>
         ((await ask<Ranged[]>("Definition", text, line, character)) ?? []).map(({ range }) => ({
@@ -116,6 +126,8 @@ async function start(): Promise<Server> {
         if (typeof edits === "string") throw new RpcError(ErrorCodes.RequestFailed, REFUSED[edits]);
         return edits && { changes: { [uri]: edits } };
       },
+      "textDocument/codeAction": ({ context }, _, document) =>
+        imports.fixes(document, context.diagnostics),
       "textDocument/signatureHelp": (params) => ask("Signature", ...about(params)),
       ...(formats
         ? {
