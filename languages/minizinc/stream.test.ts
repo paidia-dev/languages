@@ -41,6 +41,19 @@ describe("the text of the command", () => {
     );
   });
 
+  test("a trace is a text, an expression with its place, or data of any shape", () => {
+    const trace = (section: string, message: unknown): Message => ({
+      type: "trace",
+      section,
+      message,
+    });
+    const location = { filename: "/model.mzn", firstLine: 3, firstColumn: 12, lastLine: 3 };
+    const expression = { message: "x > 1", location: { ...location, lastColumn: 27 } };
+    expect(
+      printed([], [trace("default", "one\n"), trace("trace_exp", expression), trace("own", [1])]),
+    ).toBe("one\n/model.mzn:3.12-27:\n  x > 1\n[1]\n");
+  });
+
   test("the reader's options shape it", () => {
     expect(printed(["--output-time"], [SOLUTION, STATUS])).toBe(
       "x = 1;\n% time elapsed: 0.12 s\n----------\n==========\n% time elapsed: 0.25 s\n",

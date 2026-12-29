@@ -39,6 +39,12 @@ interface Problem {
   stack?: Frame[];
 }
 
+/** An expression that `trace_exp` prints, with its place. */
+interface Traced {
+  message: string;
+  location: Location;
+}
+
 export type Message =
   | {
       type: "solution";
@@ -51,7 +57,8 @@ export type Message =
   | { type: "status"; status: Status; time?: number }
   | ({ type: "error"; what: string } & Problem)
   | ({ type: "warning" } & Problem)
-  | { type: "trace"; section: string; message: string | { message: string; location: Location } }
+  /** `message`: a text, a `Traced` in the section `trace_exp`, or the data of `trace_to_json_section`. */
+  | { type: "trace"; section: string; message: unknown }
   | { type: "comment"; comment: string }
   | { type: "core"; core: string[] }
   /** Solutions that are counted only: of this package (solver.ts). */
@@ -225,13 +232,14 @@ export class Text {
           text: `Warning: ${message.message}\n${stack.length > 0 ? stackText(stack) : place}\n`,
         };
       }
-      case "trace":
-        return typeof message.message === "string"
-          ? out(message.message)
-          : {
-              stream: "stderr",
-              text: `${placeText(message.message.location)}:\n  ${message.message.message}\n`,
-            };
+      case "trace": {
+        const { section, message: traced } = message;
+        if (typeof traced === "string") return out(traced);
+        // MiniZinc keeps this section for itself.
+        if (section !== "trace_exp") return out(`${JSON.stringify(traced)}\n`);
+        const { message: expression, location } = traced as Traced;
+        return { stream: "stderr", text: `${placeText(location)}:\n  ${expression}\n` };
+      }
       case "comment":
         return out(message.comment);
       case "time":
