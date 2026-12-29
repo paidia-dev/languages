@@ -36,7 +36,7 @@ your own, see [nix.md](nix.md).
 - [Games](#games):
   [chess](#chess), [Go](#go-game)
 - [Data, rules and messages](#data-rules-and-messages):
-  [GitHub Actions](#github-actions)
+  [GitHub Actions](#github-actions), [MessageFormat 2](#messageformat)
 
 Then, for all languages: [input, files, sessions and tests](#input-files-sessions-and-tests), and
 [titles in the reader's language](#in-the-readers-language).
@@ -1314,6 +1314,31 @@ is not asked. A text is read as a workflow, not as the `action.yml` of an action
   with a pattern, such as `release/**`, is named and not decided. A matrix is one job in the graph.
 - **Download:** 0.3 MB.
 
+<a id="messageformat"></a>
+### MessageFormat 2
+
+`messageformat`, `mf2` · messageformat 4.1.0
+
+A message of [Unicode's MessageFormat 2](https://messageformat.unicode.org/), the standard for texts that a program shows in
+many languages. It is formatted for a language and for values, and a table shows every plural form that it takes.
+
+- **Editor:** each mistake in plain words, also a missing `*` variant and an unknown function; hover, which says what a
+  function or an option does and which numbers take a plural form such as `few`; completion of functions, options,
+  variables and plural forms; formatting. Long lines wrap.
+- **Outputs:** Message, the text, each part linked to its place, and which variant was taken; All forms, a table over
+  numbers and languages, with the plural form of each and the variant that it takes.
+- **Input:** the arguments are languages and values, as in `argv="pl count=3 name=Ada"`. Message is in the first language,
+  and All forms in each. Without a language they are English, and in All forms also Polish and Arabic. A date without a
+  value has a sample one; a text without one shows its variable's name, as the standard asks.
+- **Parameters:** `number`, in Message for each number that the arguments do not name.
+- **Tests:** a line for each text that has to come, the arguments first: `pl count=3 => Masz 3 pliki.` What counts is the
+  text that the reader's message gives, not how it is written. The marks for the direction and the kind of a space do not
+  count.
+- **Limits:** the functions of the standard only, and none that a program brings. Numbers, dates and plural forms are the
+  browser's, so their details can differ from one browser to another. The library's invisible marks for the direction
+  around a value are left out. Markup such as `{#b}` is checked and not shown.
+- **Download:** 0.06 MB.
+
 ## Input, files, sessions and tests
 
 The examples are in Python. Each goes into a page as it stands, once the page
@@ -1454,6 +1479,7 @@ under Files works on one file. Lean and Rocq with MathComp need a server of your
 | [Logic](#logic) | | | | | | |
 | [Logo](#logo) | yes | | | | | |
 | [Lua](#lua) | yes | yes | | | | |
+| [MessageFormat 2](#messageformat) | | yes | | | yes | |
 | [MiniZinc](#minizinc) | yes | yes | | | | |
 | [MIPS assembly](#mips) | yes | yes | yes | | yes | |
 | [Modal logic](#modal-logic) | | | | | | |

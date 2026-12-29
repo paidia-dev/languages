@@ -1,0 +1,96 @@
+{
+  "name": "MessageFormat 2",
+  "scopeName": "source.messageformat",
+  "patterns": [
+    { "include": "#declaration" },
+    { "include": "#match" },
+    { "include": "#quoted-pattern" },
+    { "include": "#key-line" },
+    { "include": "#escape" },
+    { "include": "#placeholder" }
+  ],
+  "repository": {
+    "declaration": {
+      "match": "^\\s*(\\.(?:input|local))\\b(?:\\s*(\\$[^\\s={}]+)\\s*(=))?",
+      "captures": {
+        "1": { "name": "keyword.control.declaration.messageformat" },
+        "2": { "name": "variable.other.messageformat" },
+        "3": { "name": "keyword.operator.assignment.messageformat" }
+      }
+    },
+    "match": {
+      "begin": "^\\s*(\\.match)\\b",
+      "beginCaptures": { "1": { "name": "keyword.control.match.messageformat" } },
+      "end": "$",
+      "patterns": [{ "include": "#variable" }]
+    },
+    "key-line": {
+      "match": "^\\s*((?:(?:\\|(?:[^|\\\\]|\\\\.)*\\||[^\\s{}|.\\\\]+)\\s*)+)(?=\\{\\{)",
+      "captures": {
+        "1": {
+          "patterns": [
+            { "include": "#string" },
+            { "include": "#number" },
+            { "name": "keyword.operator.catchall.messageformat", "match": "\\*" },
+            { "name": "constant.language.key.messageformat", "match": "[^\\s|*]+" }
+          ]
+        }
+      }
+    },
+    "quoted-pattern": {
+      "name": "meta.pattern.messageformat",
+      "begin": "\\{\\{",
+      "beginCaptures": { "0": { "name": "punctuation.definition.pattern.begin.messageformat" } },
+      "end": "\\}\\}",
+      "endCaptures": { "0": { "name": "punctuation.definition.pattern.end.messageformat" } },
+      "patterns": [{ "include": "#escape" }, { "include": "#placeholder" }]
+    },
+    "placeholder": {
+      "name": "meta.placeholder.messageformat",
+      "begin": "\\{",
+      "beginCaptures": { "0": { "name": "punctuation.section.embedded.begin.messageformat" } },
+      "end": "\\}",
+      "endCaptures": { "0": { "name": "punctuation.section.embedded.end.messageformat" } },
+      "patterns": [
+        {
+          "match": "([#/])([^\\s{}=/]+)",
+          "captures": {
+            "1": { "name": "punctuation.definition.tag.messageformat" },
+            "2": { "name": "entity.name.tag.messageformat" }
+          }
+        },
+        {
+          "match": "(@)([^\\s{}=]+)",
+          "captures": {
+            "1": { "name": "punctuation.definition.attribute.messageformat" },
+            "2": { "name": "entity.other.attribute-name.messageformat" }
+          }
+        },
+        { "name": "entity.name.function.messageformat", "match": ":[^\\s{}=]+" },
+        {
+          "match": "([^\\s{}=$|]+)\\s*(=)",
+          "captures": {
+            "1": { "name": "variable.parameter.function.messageformat" },
+            "2": { "name": "keyword.operator.assignment.messageformat" }
+          }
+        },
+        { "include": "#variable" },
+        { "include": "#string" },
+        { "include": "#number" },
+        { "name": "string.unquoted.messageformat", "match": "[^\\s{}=$|/]+" }
+      ]
+    },
+    "variable": { "name": "variable.other.messageformat", "match": "\\$[^\\s={}]+" },
+    "string": {
+      "name": "string.quoted.other.messageformat",
+      "begin": "\\|",
+      "end": "\\|",
+      "patterns": [{ "include": "#escape" }]
+    },
+    "number": {
+      "name": "constant.numeric.messageformat",
+      "match": "(?<![\\w.])-?\\d+(?:\\.\\d+)?(?:[eE][-+]?\\d+)?(?![\\w.])"
+    },
+    "escape": { "name": "constant.character.escape.messageformat", "match": "\\\\[\\\\{|}]" }
+  }
+}

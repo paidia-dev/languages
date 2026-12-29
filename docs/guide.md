@@ -439,6 +439,7 @@ A server in TypeScript on a compiler or interpreter in JavaScript:
 - `go-game`: npm packages for the board game Go, which read its notation (@sabaki/sgf, slf-parser) and know its rules
   (@sabaki/go-board)
 - `github-actions`: GitHub's own language server and its parser of workflows
+- `messageformat`: the library of that name
 - `html`, `css`: VS Code's two language services, with parse5, html-validate and css-tree; the browser draws the page.
   Two packages of one source, `languages/html/`
 

@@ -1,0 +1,2 @@
+1:16 error: `:nummer` is no function of the standard, and no program is here to bring it. There are number, integer, offset, percent, currency, string, date, time, datetime, unit.
+4:1 error: A variant with `*` for each key is missing: it is taken where no other fits.

@@ -83,6 +83,7 @@ const SERVER_REQUESTS: Record<string, string> = {
   idris2: "code-actions",
   koka: "code-actions",
   "llvm-ir": "code-actions",
+  messageformat: "format",
   rocq: "code-actions",
   rzk: "format",
   shell: "code-actions",

@@ -1,0 +1,5 @@
+# Each line: a language, the values, and the text that comes of them.
+en count=0 => No files
+en count=1 => 1 file
+en count=2 => 2 files
+en count=1000 => 1,000 files

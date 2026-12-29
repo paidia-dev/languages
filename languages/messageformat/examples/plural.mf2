@@ -1,0 +1,5 @@
+.input {$count :number}
+.match $count
+0   {{You have no new messages.}}
+one {{You have {$count} new message.}}
+*   {{You have {$count} new messages.}}

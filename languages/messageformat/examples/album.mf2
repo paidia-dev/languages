@@ -1,0 +1,9 @@
+.input {$pronoun :string}
+.input {$photos :number}
+.match $pronoun $photos
+she one {{{$name} added a photo to her album.}}
+she *   {{{$name} added {$photos} photos to her album.}}
+he  one {{{$name} added a photo to his album.}}
+he  *   {{{$name} added {$photos} photos to his album.}}
+*   one {{{$name} added a photo to their album.}}
+*   *   {{{$name} added {$photos} photos to their album.}}

@@ -6,7 +6,7 @@
 </h1>
 
 Programming languages that run in your reader's browser, for playgrounds on any website: an editor that
-knows the language, a Run button, and outputs such as a program's text, a plot or a proof. There are 70,
+knows the language, a Run button, and outputs such as a program's text, a plot or a proof. There are 71,
 from Python and C to proof assistants and the board games chess and Go.
 
 Each is a package for [Paidia](https://github.com/paidia-dev/paidia), the framework that puts the
@@ -71,6 +71,7 @@ current Chrome, Edge, Firefox and Safari unless the last column says otherwise.
 | [Logic](docs/languages.md#logic) | `logic` | deduxit | 2.1 MB | Proofs, countermodels, truth tables |
 | [Logo](docs/languages.md#logo) | `logo` | jslogo | 0.1 MB | Turtle drawings |
 | [Lua](docs/languages.md#lua) | `lua` | Lua 5.5 | 0.14 MB | No files |
+| [MessageFormat 2](docs/languages.md#messageformat) | `messageformat` | messageformat | 0.06 MB | Unicode's messages for translation, with every plural form |
 | [MiniZinc](docs/languages.md#minizinc) | `minizinc` | MiniZinc with four solvers | 4 MB | 60 seconds and 2 GB |
 | [MIPS assembly](docs/languages.md#mips) | `mips` | MARS | 0.21 MB | Shows registers and memory |
 | [Modal logic](docs/languages.md#modal-logic) | `modal-logic` | deduxit | 2.1 MB | K to S5, with Kripke models |

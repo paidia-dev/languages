@@ -38,6 +38,7 @@
   "logic": 8.8,
   "logo": 0.7,
   "lua": 0.9,
+  "messageformat": 0.5,
   "minizinc": 23.1,
   "mips": 1.5,
   "modal-logic": 8.8,

@@ -1,0 +1,6 @@
+.input {$count :number}
+.match $count
+one  {{Masz {$count} nową wiadomość.}}
+few  {{Masz {$count} nowe wiadomości.}}
+many {{Masz {$count} nowych wiadomości.}}
+*    {{Masz {$count} nowej wiadomości.}}

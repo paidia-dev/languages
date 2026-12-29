@@ -125,6 +125,7 @@ in
         "chess"
         "shell"
         "github-actions"
+        "messageformat"
         "rocq"
         "agda"
         "c"

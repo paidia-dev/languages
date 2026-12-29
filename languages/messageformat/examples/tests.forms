@@ -1,0 +1,15 @@
+Language	Values	Message	Form	Variant
+English	0	No files	other	0
+English	1	1 file	one	one
+English	2, 3, 4, 5, …	2 files	other	*
+Polish	0	No files	many	0
+Polish	1	1 file	one	one
+Polish	2, 3, 4, 22	2 files	few	*
+Polish	5, 6, 7, 8, …	5 files	many	*
+Polish	1.5	1,5 files	other	*
+Arabic	0	No files	zero	0
+Arabic	1	1 file	one	one
+Arabic	2	2 files	two	*
+Arabic	3, 4, 5, 6, …	3 files	few	*
+Arabic	11, 12, 20, 21, …	11 files	many	*
+Arabic	100, 101, 1000000, 1.5	100 files	other	*

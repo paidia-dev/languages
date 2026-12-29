@@ -1,0 +1,5 @@
+.input {$count :number}
+.match $count
+0   {{No files}}
+one {{{$count} file}}
+*   {{{$count} files}}

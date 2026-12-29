@@ -64,6 +64,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Chess | L99 |
 | Go, the board game | L100 |
 | GitHub Actions | L101 |
+| MessageFormat 2 | L102 |
 
 The partition for the inputs and the engine vocabulary are D70; the split itself is D72.
 
@@ -6607,3 +6608,24 @@ say so.
   of a matrix, the next times of a `cron` line.
 - **Left out by choice:** the files of actions (`action.yml`), which the server tells by their name, while a playground has
   one text of one kind; and `act`, which runs workflows, but in Docker.
+
+### L102. MessageFormat 2: a message in every form (2026-12-29)
+
+The package `messageformat` formats one message of Unicode's MessageFormat 2 for a language and for values, and shows all
+its plural forms at once, so that a translator sees the form that is missing.
+
+- **The library `messageformat` does the work** (Apache-2.0). It is also a stand-in for the proposed
+  `Intl.MessageFormat`. It reads a message with its mistakes and their places, checks it, formats it to parts, and writes it
+  out in one layout. Numbers, dates and plural rules are the browser's `Intl`, so no data of languages is shipped.
+- **The library is only asked, never imitated.** Which variant a value takes is found by formatting the message with each
+  text replaced by its number, and a plural form by a message whose keys are the six forms.
+- **The language and the values are the arguments.** An example, a fence and an element can each set them, and a parameter
+  only a page's script. The number is a parameter too, since a reader tries many.
+- **The library's marks for the direction around each value are switched off,** as a playground shows an invisible character
+  as a box, so that nothing hides in a text.
+- **A test compares the text that comes out,** so a reader may write the message in any way.
+- **About 690 lines are ours,** without the checks and the library's types. A fifth is words: the mistakes in whole
+  sentences, and the functions with their options, for hover and completion. A check formats a message with each of them, so
+  a new version of the library that drops one is noticed.
+- **Left out:** functions of a program's own; MessageFormat 1 (ICU), another syntax; files with many messages, whose format
+  is not settled; `select=plural`, which the library fails on and which means the same as no `select`.
