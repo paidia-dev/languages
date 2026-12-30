@@ -123,6 +123,18 @@ const CASES: [stdin: string, text: string, want: string][] = [
     "echo ab > f; while read -r x; do grep -c $x f; awk 1 f; sort f; done",
     "1\nab\nab\n1\nab\nab\n",
   ],
+  // A pattern with a variable: what is quoted or escaped beside it is no pattern.
+  [
+    "",
+    `n='([0-9]+)'; [[ '1 --> 2.5' =~ $n' --> '$n\\.\${n} ]] && echo "\${BASH_REMATCH[*]}"; [[ 1x25 =~ 1"."$n ]] || echo no`,
+    "1 --> 2.5 1 2 5\nno\n",
+  ],
+  // Signs that the engine's patterns read otherwise when they are escaped, or cannot escape.
+  [
+    "",
+    "[[ 'a > b → c' =~ ' > 'b' → ' ]] && echo yes; [[ 'foo bar' =~ \\<bar ]] || echo no",
+    "yes\nno\n",
+  ],
   // Braces, up to a million words.
   [
     "",

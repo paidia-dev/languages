@@ -1137,7 +1137,46 @@
 +                        start.column,
                      ));
                  }
-@@ -2893,5 +2905,11 @@
+@@ -2284,29 +2296,17 @@
+             return Word::literal(cond_regex_literal(&raw));
+         }
+-        if !raw.contains(['\'', '"']) {
++        if !raw.contains(['\'', '"', '\\']) {
+             return self.parse_word(raw);
+         }
+-        // Quotes mixed with expansions: keep the token-by-token
+-        // concatenation used before raw reading.
+-        let mut lexer = Lexer::new(&raw);
+-        let mut pattern = String::new();
+-        let mut last_end = None;
+-        while let Some(st) = lexer.next_spanned_token() {
+-            if last_end.is_some_and(|end| st.span.start.offset > end) {
+-                pattern.push(' ');
+-            }
+-            last_end = Some(st.span.end.offset);
+-            match st.token {
+-                tokens::Token::Word(w)
+-                | tokens::Token::LiteralWord(w)
+-                | tokens::Token::QuotedWord(w)
+-                | tokens::Token::QuotedGlobWord(w) => pattern.push_str(&w),
+-                tokens::Token::LeftParen => pattern.push('('),
+-                tokens::Token::RightParen => pattern.push(')'),
+-                tokens::Token::Pipe => pattern.push('|'),
+-                _ => {}
++        let mut word = Word::literal("");
++        word.parts.clear();
++        for (quoted, piece) in cond_regex_pieces(&raw) {
++            if quoted {
++                word.parts.push(WordPart::Literal(cond_regex_literal(&piece)));
++            } else {
++                word.parts.extend(self.parse_word(piece).parts);
+             }
+         }
+-        Word::literal(&pattern)
++        word
+     }
+ 
+@@ -2893,5 +2893,11 @@
                      self.advance();
                  }
 -                None => break,
@@ -1150,14 +1189,14 @@
 +                }
                  // bash: `a=(1 & 2)` is a syntax error at the operator.
                  Some(
-@@ -3267,5 +3285,5 @@
+@@ -3267,5 +3273,5 @@
          // bracket, so the name is read from the parts joined rather than from
          // a single one.
 -        let joined = words.last().and_then(|last| {
 +        let joined = words.last().filter(|last| !last.quoted).and_then(|last| {
              last.parts
                  .iter()
-@@ -4553,4 +4571,7 @@
+@@ -4553,4 +4559,7 @@
                          let mut in_dq = false;
                          while let Some(&ch) = chars.peek() {
 +                            if self.nested_expansion(chars, &mut pattern) {
@@ -1165,7 +1204,7 @@
 +                            }
                              if ch == '\x00' {
                                  pattern.push(chars.next().unwrap());
-@@ -4586,4 +4607,7 @@
+@@ -4586,4 +4595,7 @@
                              let mut in_dq = false;
                              while let Some(&ch) = chars.peek() {
 +                                if self.nested_expansion(chars, &mut repl) {
@@ -1173,7 +1212,7 @@
 +                                }
                                  if ch == '\x00' {
                                      repl.push(chars.next().unwrap());
-@@ -4951,6 +4975,15 @@
+@@ -4951,6 +4963,15 @@
      }
  
 +    /// Moves a `${…}` in a pattern or a replacement whole: a `/` or `}` in it is its own.
@@ -1190,3 +1229,74 @@
 +    pub(crate) fn read_brace_operand(&self, chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> String {
          let mut operand = String::new();
          let mut depth = 1; // Track nested braces
+@@ -5411,4 +5432,56 @@
+ }
+ 
++/// A `=~` operand with expansions in pieces, each with whether it is quoted
++/// text or an escape, which match literally. What expands inside double
++/// quotes counts as not quoted: its value is read as a pattern.
++fn cond_regex_pieces(raw: &str) -> Vec<(bool, String)> {
++    let chars: Vec<char> = raw.chars().collect();
++    let mut pieces: Vec<(bool, String)> = Vec::new();
++    let mut add = |quoted: bool, text: &[char]| match pieces.last_mut() {
++        Some((last, piece)) if *last == quoted => piece.extend(text),
++        _ => pieces.push((quoted, text.iter().collect())),
++    };
++    let mut i = 0usize;
++    while i < chars.len() {
++        let start = i;
++        i += 1;
++        match chars[start] {
++            '\\' => {
++                i = (i + 1).min(chars.len());
++                add(true, &chars[start..i]);
++            }
++            quote @ ('\'' | '"') => {
++                while i < chars.len() && chars[i] != quote {
++                    i += if quote == '"' && chars[i] == '\\' { 2 } else { 1 };
++                }
++                let end = i.min(chars.len());
++                i = (end + 1).min(chars.len());
++                if quote == '"' && chars[start + 1..end].iter().any(|c| matches!(c, '$' | '`')) {
++                    add(false, &chars[start + 1..end]);
++                } else {
++                    add(true, &chars[start..i]);
++                }
++            }
++            '$' if matches!(chars.get(i), Some('{' | '(')) => {
++                let mut depth = 0usize;
++                while i < chars.len() {
++                    match chars[i] {
++                        '{' | '(' => depth += 1,
++                        '}' | ')' => depth -= 1,
++                        _ => {}
++                    }
++                    i += 1;
++                    if depth == 0 {
++                        break;
++                    }
++                }
++                add(false, &chars[start..i]);
++            }
++            _ => add(false, &chars[start..i]),
++        }
++    }
++    pieces
++}
++
+ /// Turn a `=~` operand without expansions into the regex bash compiles:
+ /// quoted text and backslash-escaped characters match literally, the rest
+@@ -5427,8 +5500,10 @@
+             }
+             out.push(c);
+-        } else if c.is_alphanumeric() || c == '_' || c == ' ' {
+-            out.push(c);
+         } else {
+-            out.push('\\');
++            // To the regex crate `\<` and `\>` are the edges of a word, and an
++            // escape of a sign outside ASCII is an error.
++            if c.is_ascii_punctuation() && !matches!(c, '_' | '<' | '>') {
++                out.push('\\');
++            }
+             out.push(c);
+         }

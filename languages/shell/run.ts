@@ -52,7 +52,8 @@ async function start(config: Config): Promise<Server> {
             text: script,
             name: SCRIPT,
             args: argv ?? [],
-            stdin: stdin ?? "",
+            // A page gives its text without a last line break, and `read` fails on a line that has none.
+            stdin: stdin?.replace(/[^\n]$/, "$&\n") ?? "",
             files,
           },
           (stream, raw) => {

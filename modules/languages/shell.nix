@@ -46,8 +46,9 @@
 #     a month as 30 days, `seq 0 0.1 0.3' stopped at 0.2, `xargs' told only of its last command's
 #     failure, an array made from another (`b=("${a[@]%.txt}")') had one element, `"${v//a/\\}"'
 #     doubled the backslash, a `${x}' inside another or in `$((x))', and an expansion as an
-#     associative array's key, was taken for empty, and `x=${1:-"who?"}' gave `who\?'. No advice
-#     follows `command not found', which names features of the crate; and no text of BusyBox's
+#     associative array's key, was taken for empty, `x=${1:-"who?"}' gave `who\?',
+#     `[[ x =~ $a" "$b ]]' looked for a dollar sign, and `[[ x =~ " > " ]]' for the end of a word.
+#     No advice follows `command not found', which names features of the crate; and no text of BusyBox's
 #     (GPL-2.0-only) is left, the help of `busybox', a command the engine leaves out. An option that
 #     a builtin or `timeout' or `file' does not know is named, and a syntax error without a place
 #     gets the line it was met on.

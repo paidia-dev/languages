@@ -48,7 +48,8 @@ const CASES: { name: string; text: string; input: Input; want: string }[] = [
     text: `ask() { local line; read -r line && answer=$line; }
 ask; echo "1 $answer"; while read -r line; do echo "2 $line"; ask; echo "3 $answer"; done
 `,
-    input: { stdin: "a\nb\nc\nd\ne\n" },
+    // Without the last line break, as a page gives it.
+    input: { stdin: "a\nb\nc\nd\ne" },
     want: "1 a\n2 b\n3 c\n2 d\n3 e\n",
   },
   {
