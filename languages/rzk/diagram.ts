@@ -35,6 +35,14 @@ function title(name: string, drawn: string): string {
   return escaped(name) + (said.length > 0 ? `: ${said.join("; ")}` : "");
 }
 
+/** Where an image begins and how high it is, in Rzk's units: a cube takes 375, an arrow is a line at its foot. */
+function rows(drawn: string): { top: number; height: number } {
+  const at = [...drawn.matchAll(/<text[^>]* y="(-?[\d.]+)"/g)].map(([, y]) => Number(y));
+  if (at.length === 0) return { top: -200, height: 375 };
+  const top = Math.max(-200, Math.floor(Math.min(...at)) - 30);
+  return { top, height: Math.min(175, Math.ceil(Math.max(...at)) + 30) - top };
+}
+
 /** The image of a diagram that Rzk wrote for the definition `name`. */
 export function image(name: string, written: string): string {
   const drawn = written
@@ -58,10 +66,11 @@ export function image(name: string, written: string): string {
       (name) =>
         `<marker id="${name}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 1 9 5 0 9z" fill="${colour(name)}"/></marker>`,
     );
+  const { top, height } = rows(drawn);
   return drawn
     .replace(
       /^<svg [^>]*>/,
-      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-175 -200 350 375" width="224" height="240" font-family="serif" font-size="28" text-anchor="middle" dominant-baseline="middle"><title>${title(name, drawn)}</title><defs>${heads.join("")}</defs>`,
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-175 ${top} 350 ${height}" width="224" height="${Math.round(height * 0.64)}" font-family="serif" font-size="28" text-anchor="middle" dominant-baseline="middle"><title>${title(name, drawn)}</title><defs>${heads.join("")}</defs>`,
     )
     .trim();
 }

@@ -66,12 +66,12 @@ test("Rzk checks a file, shows a diagram, and marks an error", async ({ page }) 
     },
     diagrams.find((i) => i.kind === "image/svg+xml")?.data as string,
   );
-  expect(size).toEqual([224, 240]);
+  expect(size).toEqual([224, 39]);
 
   // A type error, without a run: Rzk's own, at the term it names.
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.type("#compute double nat\n");
-  await expect(editor.locator(".cm-lintRange-error").first()).toHaveText("double", {
+  await expect(editor.locator(".cm-lintRange-error")).toHaveText("double nat", {
     timeout: 30_000,
   });
 });
