@@ -360,7 +360,9 @@ in
           SELECT name, pieces FROM shop.products JOIN items USING (sku);
           SELECT NULL AS a, ''' AS b;
         '';
-        prints = "1 row changed\nname\tpieces\nGreen tea\t11\nCoffee\t0\n2 rows\na\tb\nNULL\t\n1 row\n";
+        # The hidden lines change a row too, and say nothing of it.
+        hidden = 3;
+        prints = "name\tpieces\nGreen tea\t11\nCoffee\t0\n2 rows\na\tb\nNULL\t\n1 row\n";
         hover = {
           "products JOIN" = "`name`: TEXT, not null";
           "pieces FROM" = "**column** `items.pieces`: INTEGER";

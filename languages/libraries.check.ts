@@ -15,6 +15,8 @@ import { hasRemote, startRemote } from "../tests/remote.ts";
 
 interface Case {
   program: string;
+  /** How many of its first lines are the page's own, hidden from the reader. */
+  hidden?: number;
   /** What the program prints. */
   prints: string;
   /** The place in the program, by the text that starts there, and what a hover there says. */
@@ -63,8 +65,9 @@ for (let variant = 0, count = 1; variant < count; variant++) {
   const pkg = await startPackage(dir, loopback ? { remote: loopback.remote } : { variant });
   if (!loopback) count = Math.max(...pkg.manifest.workers.map((w) => w.variants.length));
   const label = count > 1 ? `variant ${variant}: ` : "";
-  const run = async (text: string) => {
-    const uri = pkg.open(text);
+  const run = async (text: string, firstLine = 0) => {
+    const codeStart = text.split("\n", firstLine).reduce((sum, line) => sum + line.length + 1, 0);
+    const uri = pkg.open(text, { context: { firstLine, codeStart, afterLength: 0, files: [] } });
     const { status, items } = await pkg.produce(
       { output: "run", textDocument: { uri }, trigger: "run" },
       { timeoutMs },
@@ -87,7 +90,7 @@ for (let variant = 0, count = 1; variant < count; variant++) {
 
   // Twice: a run must not change what the next one finds.
   for (const round of ["", " again"]) {
-    const { status, printed } = await run(wanted.program);
+    const { status, printed } = await run(wanted.program, wanted.hidden);
     expect(`${label}the program runs${round}`, status === "ok" && printed === wanted.prints, {
       status,
       printed,

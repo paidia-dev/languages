@@ -4,6 +4,7 @@
 #     language = "lua";
 #     package = self.engines.lua pkgs { … };   # with a published library and one of the site's own
 #     program = "…"; prints = "…";             # uses both
+#     hidden = 0;                              # how many of its first lines are the page's own
 #     hover."inspect({" = "…";                 # what a hover there says
 #     completion."greeting." = "hello";        # a name offered after that text
 #     missing = { program; message; };         # an import that is not there
@@ -52,6 +53,7 @@
             completion
             missing
             ;
+          hidden = args.hidden or 0;
         }
       )
     }

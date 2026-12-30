@@ -3,7 +3,7 @@
  * whole script in a fresh in-memory SQLite database, statement by
  * statement, and streams what each statement gives: a table for one that
  * returns rows, a tree for an EXPLAIN QUERY PLAN (plan.ts), a line for the
- * rows an INSERT, UPDATE or DELETE changed. It stops at the first error
+ * rows an INSERT, UPDATE or DELETE of the reader's code changed. It stops at the first error
  * (status `error`, SQLite's message, linked to the statement). `schema` shows
  * the tables and their columns the script creates, each linked to its CREATE
  * statement; it runs only the schema statements, and answers status `error`
@@ -122,7 +122,9 @@ function start(sqlite: Sqlite, databases: Databases): Server {
                 ]);
               } else {
                 statement.step();
-                if (dml) print([text("stdout", `${plural(db.changes(), "row")} changed`, range)]);
+                // What the page's hidden code fills in is not the reader's result.
+                if (dml && s.start >= document.codeStart)
+                  print([text("stdout", `${plural(db.changes(), "row")} changed`, range)]);
               }
             } catch (thrown) {
               status = "error";
