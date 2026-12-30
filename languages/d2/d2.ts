@@ -241,8 +241,10 @@ export function onPage(
 ): string {
   const { root, shapes, connections } = diagram;
   const plain = !themeID && !OWN.test(JSON.stringify([root, shapes, connections]));
-  if (!plain) return svg;
-  return svg.replace(/<style>([\s\S]*?)<\/style>/, (_, css: string) => {
+  // D2 gives each word its place by its fonts' widths. A browser may round those to whole pixels, unless told not to.
+  const exact = svg.replace("<svg ", '<svg text-rendering="geometricPrecision" ');
+  if (!plain) return exact;
+  return exact.replace(/<style>([\s\S]*?)<\/style>/, (_, css: string) => {
     const colours = css.replace(/#[0-9A-F]{6}\b/g, (colour) => COLOURS[colour] ?? colour);
     return `<style>${colours}${ON_ACCENT}</style>`;
   });

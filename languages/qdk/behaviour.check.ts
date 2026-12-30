@@ -84,6 +84,14 @@ if (id === "openqasm") {
     /^false ok\nThe results of 1000 runs\n\|0000⟩ /,
   );
   expect(
+    "each register of a result is a state",
+    await show(
+      `${HEAD}qubit[4] q;\nbit[2] a = measure q[0:1];\nx q;\nbit[2] b = measure q[2:3];\n`,
+      "run",
+    ),
+    "ok\nThe results of 100 runs\n(|00⟩, |11⟩) 100 % (100)\n",
+  );
+  expect(
     "of many results the most likely",
     await show(TOSS.replaceAll("4", "7"), "run"),
     /These are the 16 most likely of \d+\.\n$/,

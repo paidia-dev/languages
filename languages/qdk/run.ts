@@ -34,11 +34,12 @@ function settings({ args }: ProduceContext) {
   return { shots, noise: noise / 100, seed };
 }
 
-/** A result that is measurements alone, as a state is written: `[One, Zero]` as `|10⟩`, as the kit's own pages do. */
+/** Measurements side by side as a state is written, `[One, Zero]` as `|10⟩`, as the kit's own pages do. */
 const labelOf = (result: string) =>
-  /^[[(](One|Zero)(, (One|Zero))+[\])]$/.test(result)
-    ? `|${(result.match(/One|Zero/g) ?? []).map((bit) => (bit === "One" ? 1 : 0)).join("")}⟩`
-    : result;
+  result.replaceAll(
+    /[[(](One|Zero)(, (One|Zero))+[\])]/g,
+    (bits) => `|${(bits.match(/One|Zero/g) ?? []).map((bit) => (bit === "One" ? 1 : 0)).join("")}⟩`,
+  );
 
 async function start(): Promise<Server> {
   const fresh = await loadKit();

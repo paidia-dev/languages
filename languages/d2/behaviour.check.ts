@@ -62,6 +62,7 @@ try {
   const [, sheet = ""] = /<style>([\s\S]*?)<\/style>/.exec(plain.svg) ?? [];
   assert.doesNotMatch(sheet, /#[0-9A-F]{6}\b/);
   assert.match(sheet, /\.fill-N1\{fill:currentColor\}/);
+  assert.match(plain.svg, /^<svg text-rendering="geometricPrecision" /);
   for (const own of ["a.style.fill: red", "vars: {d2-config: {theme: 200}}\na"])
     assert.doesNotMatch((await draw(own)).svg, /currentColor|var\(/);
 
