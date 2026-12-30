@@ -1018,11 +1018,11 @@
     ]
   },
   "python-manim": {
-    "version": "1.0.0",
-    "release": "npm-2026-12-30",
+    "version": "1.0.1",
+    "release": "npm-2026-12-30.2",
     "needs": "^1.3.0",
     "toolchain": "ManimGX 0.1.1, Python 3.14.2, Pyodide 314.0.8, ty (Ruff 0.17.8)",
-    "package": "packages/python-manim.5afd86ca9e10",
+    "package": "packages/python-manim.e9ba7f60fe81",
     "names": [
       "language python-manim",
       "language manim",
