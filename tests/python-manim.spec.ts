@@ -42,6 +42,9 @@ test.afterAll(() => server?.close());
 /** Opens the page and presses Run: the document in which the film is drawn. */
 async function film(page: Page) {
   await openPage(page, `${server.url}/film.html`);
+  await page.locator("html").evaluate((html) => {
+    html.style.colorScheme = "dark";
+  });
   await page
     .locator("#film")
     .getByRole("button", { name: /^Run(:|$)/ })
@@ -99,6 +102,10 @@ test("a scene plays, and the reader moves it", async ({ page, browserName }) => 
     name: "Small, an animation of 2 seconds: A square moves.",
   });
   await expect(picture).toBeVisible({ timeout: 180_000 });
+  // The page is dark: the browser paints white behind a document that does not say that it is too.
+  expect(await body.locator("html").evaluate((html) => getComputedStyle(html).colorScheme)).toBe(
+    "dark",
+  );
   const slider = body.getByRole("slider", { name: "Position in the animation" });
   const at = async () => Number(await slider.inputValue());
   /** What was drawn since the last question. */

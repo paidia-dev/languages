@@ -7483,6 +7483,8 @@ its own, and its project publishes a wheel for Pyodide and a player in WebAssemb
   nothing is drawn.
 - **The controls are HTML of ours.** The player draws its own on the canvas, where no keyboard and no screen reader
   finds them. They are drawn at no size.
+- **The frame has the page's ground.** A renderer gets the page's colours, and not whether the page is dark. The
+  browser paints white behind a light document on a dark page, so the renderer takes the scheme from the ink.
 - **`manim` is ManimGX.** Programs from books and courses begin with `from manim import *`, so a module of that name
   stands for ManimGX. ManimGX's own page on the differences from the Community Edition holds here too.
 - **What the runner calls** is `_paidia_manim` (`languages/python-manim/films.py`), once at the end of a run that

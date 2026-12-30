@@ -50,7 +50,7 @@ const CAPTION = 32;
 const NO_SIZE = 0.001;
 
 const STYLE = `
-:root { color: var(--pg-fg); font: 14px/1.5 var(--pg-font, system-ui); }
+:root { overflow: hidden; color: var(--pg-fg); background: var(--pg-bg); font: 14px/1.5 var(--pg-font, system-ui); }
 .film { margin: 0 auto; }
 canvas { display: block; width: 100%; cursor: pointer; }
 .bar { display: flex; align-items: center; gap: 8px; min-height: 28px; margin-top: 8px; }
@@ -88,6 +88,20 @@ function icon(): { svg: SVGSVGElement; draw(path: string): void } {
   const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
   svg.append(path);
   return { svg, draw: (d) => path.setAttribute("d", d) };
+}
+
+/**
+ * Gives the document the scheme that its ink is for. It is not told the page's, and the browser paints white behind a
+ * light document on a dark page, where the ink is light.
+ */
+function dress(): void {
+  const root = document.documentElement;
+  const context = new OffscreenCanvas(1, 1).getContext("2d");
+  if (!context) return;
+  context.fillStyle = getComputedStyle(root).color;
+  context.fillRect(0, 0, 1, 1);
+  const [red = 0, green = 0, blue = 0] = context.getImageData(0, 0, 1, 1).data;
+  root.style.colorScheme = 0.3 * red + 0.6 * green + 0.1 * blue > 128 ? "dark" : "light";
 }
 
 const bytesOf = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
@@ -134,6 +148,7 @@ export async function render(film: Film, element: HTMLElement, host: Host): Prom
       make("style", {}, new Text(STYLE)),
       make("p", { class: "said", role: "status" }, new Text(`${film.alt} ${text}`)),
     );
+    dress();
     host.resize();
   };
   if (!(await navigator.gpu?.requestAdapter())) return say(NO_GPU);
@@ -169,6 +184,7 @@ export async function render(film: Film, element: HTMLElement, host: Host): Prom
   const highest = film.captions.length > 0 ? HIGHEST - CAPTION : HIGHEST;
   box.style.maxWidth = `${Math.round((highest * film.width) / film.height)}px`;
   element.replaceChildren(make("style", {}, new Text(STYLE)), box);
+  dress();
   /** Keeps room for the longest caption, so that the controls stand still. */
   const reserve = () => {
     if (film.captions.length === 0) return;
