@@ -7,12 +7,13 @@
  * worker from the frame's blob: URL).
  *
  * Packages are Pyodide's own wheels in `packages/`, listed in the package's
- * `pyodide-lock.json` (modules/languages/python.nix): the site's choice, and `tzdata`,
+ * `pyodide-lock.json` (modules/languages/_python/package.nix): the site's choice, and `tzdata`,
  * the time zones, which a program gets that imports `zoneinfo`. Python's `turtle` is there too, on a
  * canvas of this package (`./turtle_svg.py`). Before a run, Pyodide's
  * `loadPackagesFromImports` installs those the program imports, from these
  * files: there is no package index and no network. A figure matplotlib shows
- * is an `image/svg+xml` item (`./backend.py`), and so is a turtle's drawing.
+ * is an `image/svg+xml` item (`./backend.py`), and so is a turtle's drawing. A package with ManimGX shows
+ * scenes too (languages/python-manim).
  *
  * The files beside the code are in the program's directory, which is on `sys.path`: `import greet`
  * runs `greet.py`, and what these files import is installed too.
@@ -63,8 +64,8 @@ const DIAGNOSTICS = "application/vnd.playground.diagnostics+json";
 
 type Stream = "stdout" | "stderr";
 
-/** Takes what a program shows. */
-type Emit = (kind: Stream | "image" | "html", data: string) => void;
+/** Takes what a program shows: an `item` is whole, as JSON, and a `step` is the name of what begins (`ProduceContext.step`). */
+type Emit = (kind: Stream | "image" | "html" | "item" | "step", data: string) => void;
 
 interface Writer {
   write(bytes: Uint8Array): number;
@@ -367,6 +368,8 @@ async function start(): Promise<Server> {
             (stream, text) => {
               if (stream === "image") ctx.emit([{ kind: "image/svg+xml", data: text }]);
               else if (stream === "html") ctx.emit([{ kind: "text/html", data: text }]);
+              else if (stream === "item") ctx.emit([JSON.parse(text) as Item]);
+              else if (stream === "step") ctx.step(text);
               else ctx.print(stream, text);
             },
             ctx.stdin ?? "",
@@ -407,8 +410,8 @@ async function start(): Promise<Server> {
           };
           const emit: Emit = (stream, text) => {
             if (stream === "image") steps.show({ kind: "image/svg+xml", data: text });
-            // HTML is what a cell of a notebook ends with, and this is none.
-            else if (stream === "html") return;
+            // HTML is what a cell of a notebook ends with, and this is none. The rest is for `run` alone.
+            else if (stream !== "stdout" && stream !== "stderr") return;
             else if (said === undefined) steps.print(stream, text);
             else said += text;
           };

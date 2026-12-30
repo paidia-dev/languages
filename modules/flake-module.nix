@@ -112,6 +112,7 @@ in
         "html"
         "css"
         "python"
+        "python-manim"
         "lua"
         "ruby"
         "php"

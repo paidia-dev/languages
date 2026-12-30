@@ -521,7 +521,7 @@ python.libraries = [ "numpy" "Pillow" "matplotlib" ];
 
 - **What there is:** numpy, Pillow, matplotlib and their dependencies, sympy and mpmath. The names are those of
   Pyodide's own packages. Any other of them is an evaluation error until
-  [this repository](../modules/languages/python.nix) has checked its licence, and what Pyodide does not have cannot be
+  [this repository](../modules/languages/_python/package.nix) has checked its licence, and what Pyodide does not have cannot be
   there. There are no `sources`; a page can put modules [beside the code](languages.md#python).
 - **In a program** `import` is enough. `plt.show()` shows each figure as an SVG image in the output. A package that
   you did not name is a `ModuleNotFoundError`, and the message names those that are there.

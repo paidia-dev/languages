@@ -4,13 +4,15 @@
  * element, every language package, `index.json`, `headers.json`), the
  * framework's harness page (`index.html` and `harness.js`), and the small pages
  * the specs of scopes, of Abella's steps, of Python's packages, of
- * notebooks, of the BEAM's threads, of Java's input and of web pages load.
+ * notebooks, of the BEAM's threads, of Java's input, of web pages and of Manim's films load.
  *
- * Two environment variables name what Nix built (the dev shell's `e2e` sets them):
+ * Three environment variables name what Nix built (the dev shell's `e2e` sets them):
  *
  *   PLAYGROUNDS_DIR  the playgrounds directory (`lib.mkPlaygrounds`), with the
  *                    specs' own packages: `nix build .#e2e-playgrounds`
  *   E2E_HARNESS      the framework's `packages.test-harness`: `nix build .#test-harness`
+ *   E2E_FILMS        a playgrounds directory that lets Python with Manim draw, which `films/` is made of:
+ *                    `nix build .#e2e-films`. Without it there is none, and the spec is skipped
  *
  *   node tests/prepare.ts [out]
  */
@@ -23,6 +25,7 @@ const root = join(import.meta.dirname, "..");
 const out = process.argv[2] ?? join(root, ".cache", "e2e");
 const playgrounds = process.env["PLAYGROUNDS_DIR"];
 const harness = process.env["E2E_HARNESS"];
+const films = process.env["E2E_FILMS"];
 if (!playgrounds || !harness) {
   throw new Error("PLAYGROUNDS_DIR and E2E_HARNESS name the built directory and the harness");
 }
@@ -34,13 +37,13 @@ await cp(playgrounds, out, { recursive: true, dereference: true });
 await cp(harness, out, { recursive: true, dereference: true });
 execFileSync("chmod", ["-R", "u+w", out]);
 
-const page = (title: string, body: string[], head: string[] = []) =>
+const page = (title: string, body: string[], head: string[] = [], script = "define") =>
   [
     "<!doctype html>",
     '<html lang="en">',
     `<head><meta charset="utf-8"><title>${title}</title>`,
     ...head,
-    '<script type="module" src="/element/define.js"></script></head>',
+    `<script type="module" src="/element/${script}.js"></script></head>`,
     "<body><main>",
     ...body,
     "</main></body>",
@@ -111,6 +114,31 @@ await writeFile(
     ['<link rel="stylesheet" href="/element/static.css">'],
   ),
 );
+// Python with Manim (docs/plan.md L171), in a directory whose build lets it draw.
+if (films) {
+  await cp(films, join(out, "films"), { recursive: true, dereference: true });
+  execFileSync("chmod", ["-R", "u+w", join(out, "films")]);
+  await writeFile(
+    join(out, "films", "film.html"),
+    page(
+      "Manim test",
+      [
+        '<paidia-playground id="film" language="python-manim" base="/">',
+        "<pre><code>from manim import *",
+        "",
+        "class Small(Scene):",
+        '    """A square moves."""',
+        "    def construct(self):",
+        '        self.add_subcaption("To the right", duration=2)',
+        "        self.play(Square().animate.shift(RIGHT), run_time=2)",
+        "</code></pre>",
+        "</paidia-playground>",
+      ],
+      ['<link rel="stylesheet" href="/element/static.css">'],
+      "sandbox",
+    ),
+  );
+}
 // A notebook of each language with sessions (docs/plan.md L66).
 for (const [language, notebook] of Object.entries(NOTEBOOKS))
   await writeFile(

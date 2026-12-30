@@ -46,6 +46,7 @@ async def late(n):
     await asyncio.sleep(0)
     return n
 
+from math import *
 point = Point(1)
 same = point.moved(2)
 fact(2)

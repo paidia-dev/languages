@@ -36,6 +36,9 @@ program is already inside Pyodide's event loop, which `asyncio.run` refuses.
 `install(backend)` makes matplotlib's backend before the first run. It also receives what a turtle drew (turtle_svg.py),
 where the program shows it and at the end of a run that drew more. `emit("html", text)` receives a
 cell's value that has HTML of its own (`_repr_html_`, as a table of pandas has).
+
+A package with ManimGX (languages/python-manim) has a module that shows the scenes of a program at its end
+(`_films`). It hands over whole items, `emit("item", json)`, and names what it does, `emit("step", name)`.
 """
 
 import ast
@@ -82,6 +85,9 @@ _KEPT = tuple(f"{path}/" for path in sys.path if path)
 _LIBRARY = tuple(path for path in _KEPT if path.endswith(".zip/"))
 # The module that holds a program's drawing, so each program loads one for itself (turtle_svg.py).
 _TURTLE = "turtle"
+# The module that shows the scenes of ManimGX, and its file where that library is installed.
+_FILMS = "_paidia_manim"
+_FILMS_FILE = f"{sysconfig.get_paths()['purelib']}/{_FILMS}.py"
 # What Python has loaded before it looks at a program: no file of the program takes its place.
 _FIRST = {*sys.builtin_module_names, "abc", "codecs", "encodings", "genericpath", "io", "os"}
 _FIRST |= {"_collections_abc", "posixpath", "site", "stat"}
@@ -563,6 +569,7 @@ class _Apart:
 # What backend.py hands a shown figure to.
 _display = types.ModuleType("_paidia_display")
 _display.show = lambda svg: _emit("image", svg)
+_display.emit = _emit
 sys.modules[_display.__name__] = _display
 
 
@@ -649,6 +656,7 @@ class _Environment:
         # The descriptors 1 and 2 that it changed (`_take_outputs`).
         self.outputs = {}
         self.matplotlib = None
+        self.films = None
         # What it set up in `logging`, `warnings` and `gc` (`_take_set_up`).
         self.set_up = None
         # What runs at its end: its `atexit` handlers, and what it made of `_library()`, beside what
@@ -690,6 +698,8 @@ class _Environment:
             settings, figures = self.matplotlib
             sys.modules["matplotlib"].rcParams.update(settings)
             sys.modules["matplotlib._pylab_helpers"].Gcf.figs.update(figures)
+        if self.films is not None:
+            sys.modules[_FILMS].put(*self.films)
         os.chdir("/")
         try:
             os.rmdir(_HOME)
@@ -729,6 +739,8 @@ class _Environment:
             self.matplotlib = matplotlib.rcParams.copy(), figures.copy()
             figures.clear()
             matplotlib.rc_file_defaults()
+        if _FILMS in sys.modules:
+            self.films = sys.modules[_FILMS].take()
         with contextlib.suppress(OSError):
             self.directory = os.getcwd()
         os.chdir("/")
@@ -1307,6 +1319,16 @@ atexit._clear, atexit._ncallbacks = lambda: _exits().clear(), lambda: len(_exits
 weakref.finalize._registered_with_atexit = True
 
 
+def _films(environment):
+    """The module that shows the scenes of a program, or None where ManimGX is not installed."""
+    if _FILMS not in sys.modules:
+        if not os.path.exists(_FILMS_FILE):
+            return None
+        with environment.apart():
+            importlib.import_module(_FILMS)
+    return sys.modules[_FILMS]
+
+
 def _tell(environment, text):
     """Writes what Python says of a program's end to its `sys.stderr`, or past one that takes no text."""
     try:
@@ -1335,6 +1357,7 @@ async def _run(source, emit, stdin, ask, argv, files, session, tests=None, repor
     try:
         _resume(environment)
         codes = environment.compile(source, main, cell)
+        films = _films(environment)
         if page is not None:
             environment.steps = _Steps(source, main, page)
             for code in codes:
@@ -1346,6 +1369,8 @@ async def _run(source, emit, stdin, ask, argv, files, session, tests=None, repor
         pyplot = sys.modules.get("matplotlib.pyplot") if cell else None
         if pyplot is not None:
             pyplot.show()
+        if films is not None and tests is None:
+            await films.show(environment.main, cell)
         if tests is not None:
             return json.dumps(await _check(tests, environment, source, report))
         _flush()

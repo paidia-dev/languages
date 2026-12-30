@@ -176,8 +176,8 @@ node npm/check.ts "$packages" - --write
   licence in `license`.
 - `license` allows each part that a text lists on a line of its own with its version and licence, such as
   `serde 1.0.228 MIT OR Apache-2.0`. The lists of Rust's crates are written that way.
-- Each licence in `license` has its text in the package. A licence that asks for the source (GPL, LGPL,
-  MPL, EPL, EUPL) is also named in `<name>.SOURCE.txt`.
+- Each licence in `license` has its text in the package, or in one of its Python wheels. A licence that asks
+  for the source (GPL, LGPL, MPL, EPL, EUPL) is also named in `<name>.SOURCE.txt`.
 
 So a toolchain's new version that drops a notice, or brings a library, fails the check. It finds only the
 libraries in `LIBRARIES` in `npm/licences.ts`. **To add a row** after a new toolchain, or when a library

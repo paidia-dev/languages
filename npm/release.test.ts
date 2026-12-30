@@ -304,6 +304,13 @@ describe("a package's README", () => {
     expect(large).not.toContain("cdn.jsdelivr.net");
     expect(large).toContain("Serve it from your own server");
   });
+
+  it("says how a site lets a package draw that has a renderer", () => {
+    const manifest = { ...one.manifest, id: "lua", renderers: [{}] };
+    const text = readme("@paidia/lang-lua", "1.2.3", { ...one, manifest }, facts);
+    expect(text).toContain("--renderers lua node_modules/@paidia/lang-lua");
+    expect(text).toContain("/paidia/element/sandbox.js");
+  });
 });
 
 it.each([

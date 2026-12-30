@@ -133,6 +133,7 @@ Run them inside the dev shell (direnv loads it; otherwise `nix develop -c <cmd>`
 ## Status
 
 Every language in README's table is built and checked in three browsers; Scala in two, as WebKit runs it too
-slowly (L30). Lean and `rocq-server` run native on a remote only (L23, L46) and have no page on the site. The npm
+slowly (L30), and an animation of Python with Manim in Chromium alone, as the others have no WebGPU there
+(L171). Lean and `rocq-server` run native on a remote only (L23, L46) and have no page on the site. The npm
 packages are built and checked; `npm/releases.json` names the published ones. Nothing further is planned;
 fix-ups come as consuming sites report them.

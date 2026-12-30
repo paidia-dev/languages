@@ -8,6 +8,9 @@
 #                      adds it there), which a spec loads by its id; and
 #                      those that run only on a remote (`remotePackages',
 #                      remote.nix)
+#   packages.e2e-films  a second such directory, with Python with Manim alone:
+#                      its build lets that package draw, which no other
+#                      does here (docs/plan.md L171)
 #   checks.e2e-<browser>
 #                      the specs, a check per browser, side by side: each has
 #                      its own sandbox and so its own loopback, and the ports
@@ -20,8 +23,8 @@
 #                      its own (tests/remote.ts).
 #
 # The dev shell's `e2e' runs the same against .cache/e2e; it builds the
-# directory first, unless PLAYGROUNDS_DIR and E2E_HARNESS are
-# set, and what the remote is made of, unless PAIDIA_REMOTE and
+# directories first, unless PLAYGROUNDS_DIR, E2E_HARNESS and E2E_FILMS
+# are set, and what the remote is made of, unless PAIDIA_REMOTE and
 # PAIDIA_ENGINES are (remote.nix). The first time takes long: the
 # remote's engines are 4 GiB of the Nix store (Lean, Rocq with MathComp).
 {
@@ -62,6 +65,10 @@
             packages =
               map (id: config.packages.${id}) packageIds ++ config.e2ePackages ++ config.remotePackages;
           };
+          e2e-films = cp.mkPlaygrounds pkgs {
+            packages = [ config.packages.python-manim ];
+            sandbox.renderers = [ "python-manim" ];
+          };
         }
         // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
           inherit (inputs.paidia.packages.${system}) remote;
@@ -95,6 +102,7 @@
                   // {
                     PLAYGROUNDS_DIR = config.packages.e2e-playgrounds;
                     E2E_HARNESS = harness;
+                    E2E_FILMS = config.packages.e2e-films;
                     E2E_DOCS = config.packages.site;
                     E2E_LANGUAGES = toString packageIds;
                   };
@@ -114,6 +122,8 @@
               export PLAYGROUNDS_DIR
               : "''${E2E_HARNESS:=$(nix build --no-link --print-out-paths ".#test-harness")}"
               export E2E_HARNESS
+              : "''${E2E_FILMS:=$(nix build --no-link --print-out-paths ".#e2e-films")}"
+              export E2E_FILMS
               : "''${E2E_DOCS:=$(nix build --no-link --print-out-paths ".#site")}"
               export E2E_DOCS
               export E2E_LANGUAGES=${lib.escapeShellArg (toString packageIds)}

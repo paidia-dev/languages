@@ -26,6 +26,13 @@ const { language } = Astro.props as { language: LanguageInfo };
       The fields below the code (<code>inputs="options"</code>) set what the next run does.
     </p>
   )}
+  {language.draws && (
+    <p>
+      A script of this package draws its pictures, and it runs only on a site that lets it. This site lets none, so words
+      stand in place of each picture. <a href={`https://github.com/paidia-dev/languages/blob/main/docs/languages.md#${language.id}`}>How
+      to let it draw</a>
+    </p>
+  )}
   {language.examples.map((example) => (
     <section>
       <h2>{example.name}{example.error ? " (an error)" : ""}</h2>

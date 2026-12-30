@@ -53,14 +53,31 @@ const RANGE = /^\^\d+\.\d+\.\d+(?:-[\w.]+)?$/;
 /** What `modules/languages/_source.nix` writes above the changes. */
 const CHANGES = /^=+ The changes[\s\S]*/m;
 
-/** The libraries in each file, by its hash: packages share some. */
-const libraries = new Map<string, Map<string, string>>();
-function librariesOf(id: string, built: Built): Map<string, string> {
-  const all = new Map<string, string>();
+/** What is in the files that a package's workers load, or in one: libraries, and the licences that a wheel of Python has. */
+interface Inside {
+  libraries: Map<string, string>;
+  texts: Map<string, string>;
+}
+const LICENCES_OF_WHEEL = /\.dist-info\/(?:licenses\/|LICEN[CS]E)/;
+/** By the hash of each file: packages share some. */
+const inside = new Map<string, Inside>();
+function insideOf(id: string, built: Built): Inside {
+  const all: Inside = { libraries: new Map(), texts: new Map() };
   for (const [hash, content] of loaded(join(packages, id), built)) {
-    const here = libraries.get(hash) ?? held(unpack(content()));
-    libraries.set(hash, here);
-    for (const [name, path] of here) all.set(name, path);
+    let here = inside.get(hash);
+    if (!here) {
+      const texts: Inside["texts"] = new Map();
+      const contents = function* () {
+        for (const one of unpack(content())) {
+          if (LICENCES_OF_WHEEL.test(one.path)) texts.set(one.path, one.bytes.toString("utf8"));
+          yield one;
+        }
+      };
+      here = { libraries: held(contents()), texts };
+      inside.set(hash, here);
+    }
+    for (const [name, path] of here.libraries) all.libraries.set(name, path);
+    for (const [path, text] of here.texts) all.texts.set(path, text);
   }
   return all;
 }
@@ -83,6 +100,8 @@ function contents(id: string, built: Built): string[] {
   const sources = [...texts].filter(([file]) => isSource(file));
   const source = sources.map(([, text]) => text.replace(CHANGES, "")).join("\n");
   for (const [file] of sources) texts.delete(file);
+  const { libraries, texts: ofWheels } = insideOf(id, built);
+  for (const [path, text] of ofWheels) texts.set(path, text);
   const addresses = source.split(/\s+/).filter((word) => /^\w+:\/\//.test(word));
   const found: [wrong: boolean, what: string][] = [
     [given["name"] !== `@paidia/lang-${id}`, `it is named ${given["name"]}`],
@@ -101,10 +120,7 @@ function contents(id: string, built: Built): string[] {
       !/^https?:\/\//.test(address),
       `no browser opens ${address}, where it says a source is`,
     ]),
-    ...unsaid({ license, texts, source }, librariesOf(id, built)).map((what): [boolean, string] => [
-      true,
-      what,
-    ]),
+    ...unsaid({ license, texts, source }, libraries).map((what): [boolean, string] => [true, what]),
     [
       readme.includes("cdn.jsdelivr.net") === built.bytes > CDN_LIMIT,
       "its README is wrong about jsDelivr",

@@ -68,6 +68,12 @@ export const LIBRARIES: readonly Library[] = [
     licence: "MIT",
   },
   {
+    name: "FFmpeg",
+    traces: ["Update your FFmpeg version to the newest one from Git"],
+    notice: /FFmpeg/,
+    licence: "LGPL-2.1-or-later",
+  },
+  {
     // The names of its modules, which it looks up by them.
     name: "FreeType",
     traces: ["tt-cmaps"],
@@ -318,10 +324,12 @@ export const TEXTS: Readonly<Record<string, RegExp>> = {
   "GPL-3.0-only": /GNU GENERAL PUBLIC LICENSE Version 3, 29 June 2007/,
   "GPL-3.0-or-later": /GNU GENERAL PUBLIC LICENSE Version 3, 29 June 2007/,
   "GPL-3.0-or-later WITH Bison-exception-2.2": /special exception.{1,200}parser skeleton/,
+  "GPL-3.0-or-later WITH Font-exception-2.0": /embed this font or unaltered portions of this font/,
   "GPL-3.0-or-later WITH GCC-exception-3.1": /GCC RUNTIME LIBRARY EXCEPTION/,
   HPND: /and without fee is hereby granted|hereby granted without fee/,
   "HPND-sell-variant": /distribute,? and sell this software and its documentation/,
   ICU: /ICU License|shall not be used in advertising or otherwise to promote the sale/,
+  IJG: /work of the Independent JPEG Group/,
   ISC: /for any purpose with or without fee is hereby granted, provided/,
   "LGPL-2.0-only WITH OCaml-LGPL-linking-exception": lesser("2"),
   "LGPL-2.0-or-later": lesser("[23](?:\\.1)?"),
@@ -351,6 +359,7 @@ export const TEXTS: Readonly<Record<string, RegExp>> = {
   MIT: /Permission is hereby granted, free of charge, to any person obtaining a copy/i,
   "MIT-0": /furnished to do so\. THE SOFTWARE IS PROVIDED/i,
   "MIT-Khronos-old": /MODIFICATIONS TO THIS FILE MAY MEAN IT NO LONGER ACCURATELY REFLECTS KHRONOS/,
+  "MIT-CMU": /licensed under the open source MIT-CMU License/,
   "MIT-Wu": /Tom Wu/,
   "MIT-open-group": /the name of The Open Group shall not be used in advertising/,
   "MPL-2.0": /Mozilla Public License,? Version 2\.0/i,
@@ -375,6 +384,7 @@ export const TEXTS: Readonly<Record<string, RegExp>> = {
   "hyphen-bulgarian": /SOFTWARE IS PROVIDES "AS IS"/,
   dtoa: /provided that this entire notice is included in all copies/,
   "libpng-2.0": /PNG Reference Library License version 2/i,
+  libtiff: /Sam Leffler.{1,99}Silicon Graphics/,
 };
 
 /** A text on one line, without what makes it a comment. */
@@ -416,8 +426,11 @@ const named = (expression: string) =>
 /** What names a part and its licence: `serde 1.0.228 MIT OR Apache-2.0`, `golang.org/x/sys v0.1.0 - ISC`. */
 const PART = /^([\w@./-]+) v?(\d+\.\d+\.\d+[\w.+-]*) (?:- )?((?:\(|[A-Z0-9])[\w.+() /-]*)$/gm;
 
-/** Roslyn's lists all that its repository uses, and little of it is in the compiler. */
-const NOT_SHIPPED = /^roslyn\./;
+/**
+ * Roslyn's lists all that its repository uses, and little of it is in the compiler. Lavapipe draws for ManimGX on a
+ * desktop, and the wheel for the browser has only its notice.
+ */
+const NOT_SHIPPED = /^roslyn\.|\/LICENSE-LAVAPIPE$/;
 
 /** What a package's own code is under: the first part of each `license`. */
 const OWN = "(MIT OR Apache-2.0)";

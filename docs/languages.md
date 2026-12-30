@@ -40,7 +40,8 @@ your own, see [nix.md](nix.md).
 - [Music, stories and prose](#music-stories-and-prose):
   [AlphaTex](#alphatex), [Ink](#ink), [English prose](#english)
 - [Science and formulas](#science-and-formulas):
-  [Formulas (LaTeX)](#latex-math), [Molecules (SMILES)](#smiles), [OpenQASM](#openqasm), [Q#](#qsharp)
+  [Formulas (LaTeX)](#latex-math), [Molecules (SMILES)](#smiles), [OpenQASM](#openqasm),
+  [Python with Manim](#python-manim), [Q#](#qsharp)
 - [Data, rules and messages](#data-rules-and-messages):
   [Beancount](#beancount), [Catala](#catala), [Cedar](#cedar), [GitHub Actions](#github-actions),
   [MessageFormat 2](#messageformat), [SPARQL](#sparql)
@@ -1613,6 +1614,50 @@ results until the reader asks for new ones.
   pulses (`defcal`) and no `delay`. Steps end where a state has more than 4,096 amplitudes, and after 12 seconds.
 - **Download:** 1.8 MB.
 
+<a id="python-manim"></a>
+### Python with Manim
+
+`python-manim`, `manim`, `manimgx` · ManimGX 0.1.1, Python 3.14.2, Pyodide 314.0.8, ty (Ruff 0.17.8)
+
+Animations that explain mathematics, as [Manim](https://www.manim.community) makes them: a program describes a scene,
+and Run plays it. The package is [Python](#python) with [ManimGX](https://manimgx.academa.ai), which has the names of
+Manim's Community Edition and an engine of its own in Rust. It needs no LaTeX for formulas, and it has light, materials and
+shadows for scenes in space. `from manim import *` and `import manimgx as m` are the same here.
+
+**Your site must let it draw.** A package draws only on a site that says so
+([Paidia's `renderers`](https://github.com/paidia-dev/paidia/blob/main/docs/sandbox.md#renderers), with what that
+opens). Otherwise a sentence stands in place of each animation, with the scene's name and length.
+Name the package when you build the directory:
+
+```bash
+npx paidia site public/paidia --base /paidia/ --renderers python-manim node_modules/@paidia/lang-python-manim
+```
+
+With Nix that is `paidia.sandbox.renderers = [ "python-manim" ];`. Then load `element/sandbox.js` in place of
+`element/define.js`, on every page. It makes the same setting as this call, for a site that bundles its scripts:
+
+```js
+configure({ sandbox: { renderers: ["python-manim"] } });
+```
+
+- **Editor:** as for Python. ty knows the types of ManimGX: a wrong name or argument is an error, and hover shows what a
+  function takes.
+- **Outputs:** Output, Diagram, Steps, Bytecode and Syntax tree, as for Python. The output has each scene that the program
+  defines, a class of `Scene` with a method `construct`, in the program's order. Steps goes through each `construct`.
+- **The animation** plays once after a run. A button, a press on the picture or the space bar stops it and starts it, and a
+  slider and the arrow keys move it. For a reader who asks for less motion it stands still on its last picture. A
+  subcaption stands below the picture. A screen reader hears the name of the scene, its length and the first paragraph of
+  its docstring.
+- **Input:** as for Python.
+- **Files:** as for Python. `SVGMobject("star.svg")` takes a drawing that stands beside the code.
+- **Tests:** as for Python.
+- **Session:** as for Python. A cell shows the scenes that it defines.
+- **Limits:** it is drawn by WebGPU, which Chrome and Edge have from version 113, Safari from 26, and Firefox on Windows and
+  newer Macs from 145, if they support the graphics card. Elsewhere a sentence says so. A scene ends after 3 minutes,
+  after 14 seconds of computing, or once it is larger than 11 MB, and the output says that it was cut. `Graph`, `DiGraph`
+  and the shapes that are made of others, such as `Union` and `Difference`, are not there. No video file is written.
+- **Download:** 31.3 MB, 6.2 MB of it for the editor.
+
 <a id="qsharp"></a>
 ### Q#
 
@@ -1929,6 +1974,7 @@ under Files works on one file. Lean and Rocq with MathComp need a server of your
 | [PHP](#php) | yes | yes | | | | |
 | [Prolog](#prolog) | yes | yes | | | yes | |
 | [Python](#python) | yes | yes | with JSPI | yes | yes | yes |
+| [Python with Manim](#python-manim) | yes | yes | with JSPI | yes | yes | yes |
 | [Q#](#qsharp) | | | | | yes | |
 | [R](#r) | yes | yes | | yes | | |
 | [RISC-V assembly](#riscv) | yes | yes | yes | | yes | |

@@ -6,7 +6,7 @@
 </h1>
 
 Programming languages that run in your reader's browser, for playgrounds on any website: an editor that
-knows the language, a Run button, and outputs such as a program's text, a plot or a proof. There are 86,
+knows the language, a Run button, and outputs such as a program's text, a plot or a proof. There are 87,
 from Python and C to proof assistants, and among them notations that are no programs: chess and Go, formulas,
 molecules, sheet music, stories. Shaders draw on the reader's graphics card.
 
@@ -95,6 +95,7 @@ current Chrome, Edge, Firefox and Safari unless the last column says otherwise.
 | [PHP](docs/languages.md#php) | `php` | PHP | 3.5 MB | No gd, intl or curl |
 | [Prolog](docs/languages.md#prolog) | `prolog` | SWI-Prolog | 2.3 MB | Draws proofs and terms as trees |
 | [Python](docs/languages.md#python) | `python` | CPython 3.14 (Pyodide) | 10.1 MB | No threads; numpy and others [with Nix](docs/nix.md#python) |
+| [Python with Manim](docs/languages.md#python-manim) | `python-manim` | ManimGX, on CPython 3.14 (Pyodide) | 31.3 MB | Animations that explain mathematics; **your site must let it draw** |
 | [Q#](docs/languages.md#qsharp) | `qsharp` | Microsoft's Quantum Development Kit | 1.8 MB | Quantum programs, simulated; draws the circuit |
 | [R](docs/languages.md#r) | `r` | R | 16.2 MB | Plots as pictures; CRAN's packages [with Nix](docs/nix.md#r) |
 | [RISC-V assembly](docs/languages.md#riscv) | `riscv` | RARS | 0.25 MB | RV32 and RV64; shows registers and memory |

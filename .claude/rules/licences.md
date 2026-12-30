@@ -33,8 +33,8 @@ for fonts also `OFL-1.1`, for data also the W3C Document licence, `LicenseRef-W3
 the second also as Scala's class path (L30), and OpenJDK's javac, translated to WebAssembly by TeaVM with
 small published patches (the author, 2026-12-21; L38). For Pyodide's wheels of a Python package's `packages`,
 also `MIT-CMU` (Pillow) and `PSF-2.0` (matplotlib); for libraries and fonts bundled unmodified inside an
-approved package, also `FTL`, `IJG`, `Qhull`, `Bitstream-Vera`, `LicenseRef-BaKoMa`, `Knuth-CTAN` and
-`APAFML` (L28). For MathComp in the Rocq packages, also `CECILL-B` (the author, 2026-12-18).
+approved package, also `FTL`, `IJG`, `Qhull`, `Bitstream-Vera`, `LicenseRef-BaKoMa`, `Knuth-CTAN`,
+`APAFML` (L28) and `libtiff`, a notice like `HPND`'s (Pillow; 2026-12-30, L171). For MathComp in the Rocq packages, also `CECILL-B` (the author, 2026-12-18).
 For code inside a bundled toolchain, also `dtoa` (David M. Gay's number conversion) and
 `ICU` (the author, 2026-12-21), `TCL`, `Apache-1.0`, `OLDAP-2.8`, `BSD-4-Clause-UC`,
 `Beerware`, `PostgreSQL`, `Brian-Gladman-3-Clause`, `bzip2-1.0.6` and Scott E. Lee's terms for
@@ -64,6 +64,9 @@ For one part of one package each (the author, 2026-12-25; L78):
 | `CC-BY-4.0`, `W3C-20150513` | TypeScript, JavaScript | the declarations of the DOM inside TypeScript's compiler |
 | `BSD-3-Clause-Open-MPI` | R | the notice of LAPACK |
 | `W3C-20150513` | WebAssembly | the specification's texts on the instructions |
+| `CC-BY-SA-3.0`, `LPPL-1.3c`, `FSFAP`, `hyphen-bulgarian`, `LicenseRef-Yves-Codet`, `WTFPL` | Python with Manim | the same data as in Typst's rows, in the Typst inside ManimGX's engine (2026-12-30; L171) |
+| `LPPL-1.3c` | Python with Manim | the fonts of New Computer Modern but one, unmodified, in the same engine (2026-12-30; L171) |
+| `GPL-3.0-or-later WITH Font-exception-2.0` | Python with Manim | the font NewCM10-Regular, unmodified, in the same engine; the exception leaves out the documents that hold the font (2026-12-30; L171) |
 | `LGPL-3.0-only WITH LGPL-3.0-linking-exception` | Rocq | memprof-limits, linked into coq-lsp |
 
 The author also allowed the W3C Community Final Specification Agreement in TypeScript (2026-12-25). No `license`

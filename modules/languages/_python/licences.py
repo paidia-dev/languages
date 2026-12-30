@@ -5,7 +5,7 @@
 
 `write` (when the package is built) maps each licence the wheels add to the files that hold its
 text: a wheel's own licence files (in `packages/<wheel>!<path>`, a member of the wheel) or a
-notice of `licenses/`. `spec.json` (modules/languages/python.nix) gives the full SPDX expression,
+notice of `licenses/`. `spec.json` (modules/languages/_python/package.nix) gives the full SPDX expression,
 the package's own licences, each wheel's ids and each notice's ids. It fails when a wheel holds
 no licence file.
 

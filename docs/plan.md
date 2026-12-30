@@ -19,6 +19,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Haskell | D26, local packages, a Compile output and the native GHC D58; Stop L63 |
 | JavaScript, TypeScript | D27, JavaScript's errors in the editor L118 |
 | Python | D28, Pyodide's packages L28, bytecode and syntax tree L119, steps L141, turtle L170 |
+| Python with Manim | L171 |
 | Rocq | D29; 9.3 with MathComp, on a remote L46 |
 | Agda | D30, Agda 2.9.0 built from its release and staying between texts L27, answers from the last check L81, colours and places of names L125 |
 | Abella, Elpi (after the split) | L56 |
@@ -7493,3 +7494,48 @@ compiles and draws, Khronos' glslang says what is wrong, and SPIRV-Cross transla
 - **The grammar is our own.** The one that Shiki has names no licence.
 - **Without:** WGSL, which needs another compiler (naga or Tint) of a megabyte or more; textures, several passes and sound,
   which need files or a page of their own; vertex shaders.
+
+### L171. Python with Manim: the page draws the animation (2026-12-30)
+
+Manim makes the films that explain mathematics, and its programs are Python. Its Community Edition draws with Cairo
+and moderngl and writes files with FFmpeg, none of which works in a page. ManimGX has the same names on an engine of
+its own, and its project publishes a wheel for Pyodide and a player in WebAssembly. So nothing is ported here.
+
+- **A package of its own, not a library of Python's.** Its wheels are 20 MB, it is not among Pyodide's packages (L28),
+  and it needs a renderer, which a site has to let draw. `python` stays as small and as closed as it was. Both are
+  made by `modules/languages/_python/package.nix`, and the workers are the same files, so what `python` learns this
+  one has too.
+- **The program records, the page draws.** Pyodide's worker has no graphics device in most browsers. ManimGX can
+  record a scene there: each shape once, and what each picture has of them. The run sends that as an item of the
+  package's own kind, and the package's renderer (`languages/python-manim/render.ts`) gives it to ManimGX's player. A
+  film of 15 seconds is 0.05 to 3 MB, is as sharp as the screen, and can be moved to any time. A video would need an
+  encoder in the worker.
+- **The default sandbox stays,** so on a site that sets nothing the item's text stands there: the scene, its length
+  and what its docstring says. The renderer declares the policy `wasm` (the framework's D273), which allows it to
+  compile WebAssembly and nothing else. The repository's own site is built at the default, and says on that page why
+  nothing is drawn.
+- **The controls are HTML of ours.** The player draws its own on the canvas, where no keyboard and no screen reader
+  finds them. They are drawn at no size.
+- **`manim` is ManimGX.** Programs from books and courses begin with `from manim import *`, so a module of that name
+  stands for ManimGX. ManimGX's own page on the differences from the Community Edition holds here too.
+- **What the runner calls** is `_paidia_manim` (`languages/python-manim/films.py`), once at the end of a run that
+  imported ManimGX: it shows each class of `Scene` that the program defines and that has a `construct`. Nobody has to
+  write a call for it, as with `manim`'s own command. Two programs may be under way at once, so what one sets in
+  ManimGX's `config` or by `set_default` is taken out when it waits, and put back when it goes on.
+- **The libraries come with the engine.** Every program here imports Manim, so its wheels are no `lazy` files (D189), as
+  those of `python` are: Run says the whole size, and nothing more is fetched while a program runs.
+- **Steps go into the scenes.** A program defines them and the runner calls them, so without that Steps would show
+  definitions. Of `from … import *` the steps leave out the names, as of any import, in `python` too: Manim's are more than
+  a hundred.
+- **A scene is cut, not refused.** After 3 minutes of film, 14 seconds of recording or 11 MB it ends there, the reader
+  sees what there is, and a sentence says why. A run has 20 seconds, which begin again with each scene.
+- **Typst is inside the engine,** and sets text and formulas. One of its fonts, NewCM10-Regular, is under the GPL-3.0
+  with an exception for documents that hold it. Its hyphenation patterns and citation styles are those of Typst's
+  package, and the notice is shared (`modules/languages/_typst/data.nix`). Slovak's pattern is under the
+  GPL-2.0-or-later: as in Typst's package it is left out, here by an empty table in its place
+  (`modules/languages/_python-manim/parts.py`). FFmpeg, which decodes sound, is under the LGPL-2.1-or-later. x264 is
+  only in the project's other wheels.
+- **No browser test sees the picture.** Chromium's WebGPU in software takes more than eight minutes for one of the
+  player's shaders. The test puts empty shaders in place of the player's compute shaders, and tells pictures apart by
+  what the player sends to the graphics device: that proves the film, its times and the controls, and not the shapes.
+  Those were looked at on a graphics card, for every example.

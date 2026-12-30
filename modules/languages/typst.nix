@@ -52,7 +52,7 @@
 # Licences: Typst and its crates are Apache-2.0, MIT, BSD, Zlib, Unicode-3.0 and alike
 # (typst.THIRD-PARTY-NOTICES.txt names every crate the module links, with its licence and its text).
 # typst-assets' data for HTML and MathML export is CC0, BSD-3-Clause and the W3C Document licence.
-# The data of other crates has licences of its own (typst-data.NOTICE.txt, _typst/notices.py): the
+# The data of other crates has licences of its own (typst-data.NOTICE.txt, _typst/data.nix): the
 # citation styles CC-BY-SA-3.0, the hyphenation patterns the LPPL, the LGPL-2.1 (Hungarian), MIT and
 # alike, the syntax definitions MIT, Apache-2.0 and alike. The grammar is tinymist's (Apache-2.0).
 # The fonts' notices are in fonts.NOTICE.txt and licenses/, and their licences join the
@@ -71,13 +71,21 @@ let
   lock = builtins.fromTOML (builtins.readFile (root + "/Cargo.lock"));
   locked = name: (lib.findFirst (p: p.name == name) null lock.package).version;
 
-  patterns = "https://github.com/typst/hypher/tree/v${locked "hypher"}/patterns";
-  # Hyphenation patterns that stay out, by hypher's feature and their file there: a text in such a
-  # language is set without hyphens. Slovak's are under the GPL-2.0-or-later, which hypher's own licence
-  # does not say.
-  patternsLeftOut = {
-    slovak = "hyph-sk.tex";
-  };
+  # The data in Typst's crates.
+  dataIn =
+    pkgs:
+    import ./_typst/data.nix { inherit pkgs; } {
+      holder = "typst_playground_bg.wasm";
+      hypher = {
+        version = locked "hypher";
+        hash = "sha256-atJUOTeKyLPnMSxtoINDwJf7OoFqU/DiFpUgqO4Z1D8=";
+      };
+      two-face = {
+        version = locked "two-face";
+        hash = "sha256-Vb5vmPkR31zsyVJ12Vt1qRbD9O+18N0yLH+DWmCu3qs=";
+      };
+      hayagriva = locked "hayagriva";
+    };
 
   # Fonts the repository may ship, and the names Typst's defaults resolve to.
   defaultFonts = pkgs: [
@@ -213,26 +221,7 @@ let
         cp ${
           (import ./_source.nix { inherit pkgs; }).file {
             module = "modules/languages/typst.nix";
-            parts = [
-              {
-                name = "Hungarian's hyphenation patterns, in hypher ${locked "hypher"}";
-                licence = "LGPL-2.1-only";
-                url = patterns;
-              }
-              {
-                name = "Hyphenation patterns of other languages, in hypher ${locked "hypher"}, as typst-data.NOTICE.txt says";
-                licence = "LPPL-1.3c";
-                url = patterns;
-              }
-              {
-                name = "Citation styles and locales, in hayagriva ${locked "hayagriva"}";
-                licence = "CC-BY-SA-3.0";
-                url = [
-                  "https://github.com/citation-style-language/styles"
-                  "https://github.com/citation-style-language/locales"
-                ];
-              }
-            ];
+            inherit (dataIn pkgs) parts;
             crates = typst-notices;
           }
         } $out/typst.SOURCE.txt
@@ -283,15 +272,10 @@ in
             drv.overrideAttrs (_: {
               postPatch = lib.concatMapStrings (feature: ''
                 substituteInPlace Cargo.toml --replace-fail '    "${feature}",' ""
-              '') (lib.attrNames patternsLeftOut);
+              '') (lib.attrNames (dataIn pkgs).leftOut);
             })
           else
             drv;
-      };
-      # The patterns with their notices: the crate has them compiled only.
-      hypherSource = pkgs.fetchzip {
-        url = "https://github.com/typst/hypher/archive/refs/tags/v${locked "hypher"}.tar.gz";
-        hash = "sha256-atJUOTeKyLPnMSxtoINDwJf7OoFqU/DiFpUgqO4Z1D8=";
       };
 
       commonArgs = {
@@ -339,10 +323,6 @@ in
               inherit toolchain;
               program = config.packages.typst-wasm;
             };
-            acknowledgements = pkgs.fetchurl {
-              url = "https://raw.githubusercontent.com/CosmicHorrorDev/two-face/v${locked "two-face"}/generated/acknowledgements_full.md";
-              hash = "sha256-Vb5vmPkR31zsyVJ12Vt1qRbD9O+18N0yLH+DWmCu3qs=";
-            };
           in
           pkgs.runCommand "typst-notices"
             {
@@ -352,8 +332,8 @@ in
             ''
               mkdir $out
               python3 -I ${./_typst/notices.py} ${crates}/typst.THIRD-PARTY-NOTICES.txt \
-                ${hypherSource}/patterns ${acknowledgements} ${pkgs.spdx-license-list-data.text}/text $out \
-                ${lib.escapeShellArgs (lib.attrValues patternsLeftOut)}
+                $out/typst.THIRD-PARTY-NOTICES.txt
+              cp ${(dataIn pkgs).notice} $out/typst-data.NOTICE.txt
             '';
 
         # wasm-bindgen writes the glue; it must be the version of the crate the module was

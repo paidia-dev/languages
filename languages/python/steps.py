@@ -191,8 +191,11 @@ class _Steps:
         tree = ast.parse(source)
         imports = [one for one in ast.walk(tree) if isinstance(one, ast.Import | ast.ImportFrom)]
         # The names that the program only imports, and those that the bodies of its classes set.
+        self._stored = _stored(tree)
         self._imported = {one.asname or one.name.partition(".")[0] for node in imports for one in node.names}
-        self._imported -= _stored(tree)
+        self._imported -= self._stored
+        # The modules of `from … import *`, whose names are known once they are there.
+        self._stars = {node.module for node in imports if any(one.name == "*" for one in node.names)}
         self._class_names = {
             node.name: set().union(*(_stored(one) for one in node.body if isinstance(one, ast.Assign | ast.AnnAssign)))
             for node in tree.body
@@ -307,6 +310,10 @@ class _Steps:
 
     def _variables(self, variables):
         """A line for each variable, as ../frames.ts has it: its name and its value first."""
+        for one in [one for one in self._stars if one in sys.modules]:
+            self._stars.remove(one)
+            names = vars(sys.modules[one])
+            self._imported |= set(names.get("__all__", names)) - self._stored
         for name, value in variables:
             if name in self._imported or name.startswith(".") or (name.startswith("__") and name.endswith("__")):
                 continue

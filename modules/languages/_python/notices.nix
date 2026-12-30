@@ -1,7 +1,7 @@
 # The licence texts of the libraries and fonts Pyodide's build puts into a wheel and the wheel
 # does not carry itself (docs/plan.md L28): each is a file `licenses/<name>.txt` of a Python
 # package whose `packages' bundle it, with the SPDX ids it stands for. Called by
-# modules/languages/python.nix with `{ pkgs }'.
+# modules/languages/_python/package.nix with `{ pkgs }'.
 #
 # Versions are the ones the wheels of Pyodide 314.0.8 report (`PIL.features',
 # `matplotlib.ft2font.__freetype_version__', `matplotlib._qhull.version()'): FreeType 2.13.3

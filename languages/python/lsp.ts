@@ -67,7 +67,7 @@ function pathOf(document: TextDocument): string {
 /**
  * Where the site's packages are in ty's project, a module search path of its own (ty's
  * `extra-paths`): the Python files of `site-packages.json`, which the package has only when the
- * site chose packages (modules/languages/python.nix).
+ * site chose packages (modules/languages/_python/package.nix).
  */
 const SITE_PACKAGES = "/site-packages";
 

@@ -298,13 +298,32 @@
                 "javascript"
                 "typescript"
               ];
-              "CC-BY-SA-3.0" = [ "typst" ];
-              FSFAP = [ "typst" ];
-              LicenseRef-Yves-Codet = [ "typst" ];
-              WTFPL = [ "typst" ];
-              hyphen-bulgarian = [ "typst" ];
+              "CC-BY-SA-3.0" = [
+                "python-manim"
+                "typst"
+              ];
+              FSFAP = [
+                "python-manim"
+                "typst"
+              ];
+              LicenseRef-Yves-Codet = [
+                "python-manim"
+                "typst"
+              ];
+              WTFPL = [
+                "python-manim"
+                "typst"
+              ];
+              hyphen-bulgarian = [
+                "python-manim"
+                "typst"
+              ];
+              "GPL-3.0-or-later WITH Font-exception-2.0" = [ "python-manim" ];
               "LGPL-3.0-only WITH LGPL-3.0-linking-exception" = [ "rocq" ];
-              "LPPL-1.3c" = [ "typst" ];
+              "LPPL-1.3c" = [
+                "python-manim"
+                "typst"
+              ];
               "W3C-20150513" = [
                 "javascript"
                 "typescript"

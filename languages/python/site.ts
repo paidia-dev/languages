@@ -1,6 +1,6 @@
 /**
  * The libraries that a site added (docs/plan.md L28), as the messages about one that is not there name them.
- * `libraries.json` lists them, and is an empty list without any (modules/languages/python.nix).
+ * `libraries.json` lists them, and is an empty list without any (modules/languages/_python/package.nix).
  */
 import { available, type Library } from "../libraries.ts";
 

@@ -36,6 +36,8 @@ export interface LanguageInfo {
   takes: string;
   /** Whether an output has options or parameters, which the reader sets below the code. */
   chooses: boolean;
+  /** Whether a script of the package draws some of its output, which this site does not let run. */
+  draws: boolean;
   /** The page's toolbar: Run, Stop, Reset, the steps of a proof and the requests the server answers. */
   toolbar: string;
 }
@@ -56,6 +58,7 @@ interface Manifest {
   }[];
   outputs: { takes?: string[]; options?: unknown[]; params?: unknown[] }[];
   workers: { variants: { features?: string[] }[] }[];
+  renderers?: unknown[];
 }
 
 const json = <T>(path: string) => JSON.parse(readFileSync(path, "utf8")) as T;
@@ -98,6 +101,7 @@ const SERVER_REQUESTS: Record<string, string> = {
   openqasm: "format rename",
   qsharp: "format rename code-actions",
   python: "format rename code-actions",
+  "python-manim": "format rename code-actions",
   rocq: "code-actions",
   rust: "rename",
   rzk: "format",
@@ -162,6 +166,7 @@ function built(): Built {
         aliases: manifest.aliases,
         takes,
         chooses,
+        draws: (manifest.renderers ?? []).length > 0,
         toolbar: ["run stop reset", steps && "step-back step step-to", SERVER_REQUESTS[id]]
           .filter(Boolean)
           .join(" "),

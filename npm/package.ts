@@ -61,6 +61,7 @@ export interface Manifest {
   license: string;
   aliases?: string[];
   outputs: { id: string; options?: { id: string; values: { id: string }[] }[] }[];
+  renderers?: unknown[];
   workers: {
     variants: {
       files: { path: string; hash: string; encoding?: string; parts?: { hash: string }[] }[];
@@ -162,6 +163,8 @@ export function readme(name: string, version: string, built: Built, facts: Facts
   const sources = built.files.filter(isSource);
   const tag = facts.row?.package === built.path ? facts.row.release : "main";
   const tree = `${REPOSITORY}/tree/${tag}`;
+  // A script of the package draws only on a site that lets it.
+  const draws = (manifest.renderers ?? []).length > 0;
   return `# ${name}
 
 ${manifest.description ?? manifest.name}
@@ -173,14 +176,19 @@ in the reader's browser.
 
 \`\`\`sh
 npm install @paidia/core ${name}
-npx paidia site public/paidia --base /paidia/ node_modules/${name}
+npx paidia site public/paidia --base /paidia/ ${draws ? `--renderers ${manifest.id} ` : ""}node_modules/${name}
 \`\`\`
 
 The second command writes a directory for your site to serve, here at \`/paidia/\`. Name every language of
-the site in that one command. Then, on a page:
+the site in that one command.${
+    draws
+      ? ` A script of this package draws its pictures, and \`--renderers\` lets it run. Read [what that
+opens](${FRAMEWORK}/blob/main/docs/sandbox.md#renderers). Without it, words stand in place of each picture.`
+      : ""
+  } Then, on a page:
 
 \`\`\`html
-<script type="module" src="/paidia/element/define.js"></script>
+<script type="module" src="/paidia/element/${draws ? "sandbox" : "define"}.js"></script>
 <paidia-playground language="${manifest.id}">
 …
 </paidia-playground>
@@ -199,7 +207,9 @@ the script tag, with the hash of this version's \`cdn/index.json\`:
 
     data-sources="https://cdn.jsdelivr.net/npm/${name}@${version}/cdn/ ${built.integrity}"
 
-The package is ${megabytes} MB unpacked. A reader downloads what a playground needs, compressed.`
+The package is ${megabytes} MB unpacked. A reader downloads what a playground needs, compressed.${
+        draws ? " There, words stand in place of each picture." : ""
+      }`
 }
 
 ## Versions

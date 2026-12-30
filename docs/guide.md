@@ -332,11 +332,11 @@ What a site can add to each language is in [nix.md](nix.md#add-libraries). To gi
   check of another shape names two packages with libraries in `passthru.sites` for that.
 - A worker opens the text of a definition only in its language's standard library (`languages/library-text.ts`).
 
-Python and R differ: each of Python's wheels and R's packages comes when a program first needs it. Python installs what the
-program imports with Pyodide's `loadPackagesFromImports`, from the package's own files (`packages/`), which are fetched by the
-hashes of Pyodide's lock file. `turtle` comes in the same way, from an archive that is built here (`docs/plan.md` L170).
-A new wheel needs its licence checked, in `licences` of `modules/languages/python.nix`. R builds each package in a native R
-of the same version, then compiles its C, C++ and Fortran for the browser.
+Python and R differ: each of Python's wheels and R's packages comes when a program first needs it. Python installs what
+the program imports with Pyodide's `loadPackagesFromImports`, from the package's own files (`packages/`), which are
+fetched by the hashes of Pyodide's lock file. `turtle` comes in the same way, from an archive that is built here
+(`docs/plan.md` L170). A new wheel needs its licence checked, in `licences` of `modules/languages/_python/package.nix`.
+R builds each package in a native R of the same version, then compiles its C, C++ and Fortran for the browser.
 
 ## Move Paidia to a new version
 
@@ -401,6 +401,8 @@ A server in TypeScript on a C program built by Emscripten:
 - `nix`'s runner: Nix's own evaluator, whose sources are compiled without its build, with a small command in
   C++ and stand-ins for what a page lacks; a worker for each run (`languages/command.ts`)
 - `python`'s runner: Pyodide
+- `python-manim`: the same with ManimGX, whose player is a renderer of the package. It is made by `_python/package.nix`, as
+  `python` is
 - `idris2`: Chez Scheme's kernel, which runs the compiler and its language server, idris2-lsp, as Idris
   compiles them by default
 - `bqn`: CBQN's own Emscripten target
