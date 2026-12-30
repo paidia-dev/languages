@@ -82,6 +82,8 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Symbols by name: Agda, BQN, Lean, Rzk | L116 |
 | The state of an assembly program | L98, L117 |
 | The steps of a run: Forth | L140 |
+| Python's `turtle` | L170 |
+| Python with Manim | L171 |
 | GLSL | L172 |
 
 The partition for the inputs and the engine vocabulary are D70; the split itself is D72.
@@ -7083,6 +7085,44 @@ The reader types `\to` and gets `→`: the framework's `editor.abbreviations` (D
   each has a title from BQN's help: the list shows `↑ \r Prefixes, Take`, and Ctrl+Space after `take` finds it. This needs
   Paidia 1.3.0.
 
+### L117. The steps of an assembly program say what belongs together (2026-12-29)
+
+L98 shows the whole machine after each step. A reader still had to work out which function a place of the stack belongs
+to, what a register points at, and at which number of an array a loop is. The framework's state can say all that (its
+D256 and D271), and `languages/steps.ts` does for the five packages. An older page ignores what it does not know.
+
+- **The stack is cut at the functions that have not returned.** A function has the places below the stack pointer of its
+  call. It is over once the stack pointer is above them, or at the same height and the program back at the caller. So a
+  jump out of two functions ends both, and a function that keeps its return address in a register has a part of its own
+  as well.
+- **A place says where its number came from,** by the statement that stored it: `from rdi`; `saved rbp` for a register
+  that a function has to give back; `return to main+8`. One that the program made room for and has not written is
+  `unused`.
+- **Each number on the stack is a place with an address of its own.** A compiler puts two numbers of 4 bytes into a word
+  of 8, and names each by its address: `-4(%rbp)` and `-8(%rbp)`. So they are two places. What nobody wrote beside a
+  number is an unused place, so that the addresses go on without a gap. A word that is written whole again is one place
+  again. Characters beside each other are one text, of at most 8 in a place, since a buffer would else take a place for
+  each. A vector stays a place for each word, with its numbers side by side.
+- **128 bytes below the stack pointer are the stack too,** if the program writes there. A function without a frame keeps its
+  values there.
+- **The data at a label is one row,** `1.5 2.0 0.5`, and a register that points into it says at which number. The size of a
+  number comes from the directive in the text (`dd`, `.word`), since no assembler here gives it with the symbol.
+- **How a row is shown is decided once the program has run** (`languages/steps-memory.ts`). A text is one, but its
+  characters stand apart if a register walks along it. Of a buffer, and of data without a label, the part is shown that
+  the program wrote.
+- **What is no row stays a place for each number,** as in L98: more than 32 numbers, and data that the program writes in
+  other sizes than its directive says.
+- **A vector that is loaded from data with a directive** is split as that says. Where nothing says what it holds it is
+  halves of 64 bits. A vector is split from the first step on, so that nothing moves.
+- **Of the flags of x86-64** ZF, SF, CF and OF are shown. PF, AF and DF are there if the program has an instruction that
+  reads or sets them by name, since almost every step changes the first two.
+- **The drawing is a part of Steps with the view `cells`,** and its tab, Diagram, stands before the list
+  (`modules/languages/_steps.nix`). It is what a reader understands first. The list stays, because it has each number in
+  hexadecimal and every register.
+- **A run ends early if its steps are long.** The registers and the stack may take three quarters of what a trace holds.
+  The rest is for the memory, which is known at the end. Until then the last steps of such a run were left out, though the
+  machine had made them. A step has about 1,800 characters.
+
 ### L118. The editor and the run say what they know (2026-12-29)
 
 A program that cannot start is marked before it runs, and a message says what helps.
@@ -7196,89 +7236,6 @@ A model draws its solutions with the functions of `ide/vis.mzn`, a part of MiniZ
   parents by number, which a table leaves to the reader. SQLite tells which statement it is (`sqlite3_stmt_isexplain`).
   A plain `EXPLAIN`, a list of instructions, stays a table.
 
-### L145. Prolog: terms as trees (2026-12-29)
-
-- **Asked for as in SWISH,** the web page of SWI-Prolog: `:- use_rendering(svgtree).`, with its option `list(false)`. A
-  program from there runs here, and its answers look alike. The directives for SWISH's other renderers (chess, sudoku,
-  tables, …) are accepted and draw nothing. The option `filter`, which calls the program, is not there.
-- **A picture of ours, as linguists draw one** (`languages/prolog/tree.ts`): names without boxes, and the arguments in their
-  order, so that the words of a parse tree read as the sentence. The framework's graph does not keep the order of what
-  hangs on one node, and with its boxes a short sentence is wider than a telephone. Its tree item grows by a
-  line for each name, so that two readings of a sentence do not stand on one screen.
-- **The tree stands in the place of the term's text,** which says the same in brackets. That text is the picture's own, for
-  who does not see it and for a copy. An answer's other values stand before it as a table.
-- **Limits.** 20 answers are drawn, and the table has the others. A term of more than 300 names stays text.
-
-### L146. Beancount: the expenses as bars (2026-12-29)
-
-- **The expenses alone.** After what each account holds, the first question to a ledger is where the money went. What the
-  other accounts hold is one number each, which the table has. A line over time needs many months, a long ledger for a
-  page.
-- **Bars, not a ring or a treemap:** lengths from one line are read exactly, small amounts keep their name, and a
-  refund, which is below zero, has its place. The accounts are set in by their depth as in Balances, but the largest stands
-  first, since that is what one looks for.
-- **A picture for each currency.** Amounts in two of them have no common scale. A ledger may name a price, but not for each
-  day, so nothing is converted.
-- **Amounts are as rustledger writes them.** Only the length of a bar is a number of JavaScript.
-- **A bar leads to its entries:** the line that opens the account, and each posting to it and to the accounts below it in this
-  currency.
-- **The chart is `languages/chart.ts`,** which now sets a row in by any depth.
-
-### L165. C and C++: a struct in memory is a picture (2026-12-29)
-
-The output Memory layout (`layout`) draws each struct, class and union of the reader's: bytes in rows from the left,
-each member as wide as it is large, and the padding hatched. The order of the members then shows what it costs.
-
-- **From clang's debug information** (`-g -fno-eliminate-unused-debug-types`), which has every type of the program with
-  the place, the size, the type and the line of each member, in the text of LLVM's IR that two other outputs read
-  already (`languages/cc/debug.ts`). The dump that clang has for this (`-fdump-record-layouts-complete`) names no line,
-  and prints 3,600 lines of the library beside a program that includes `<string>`.
-- **A picture of its own and not the framework's drawing of memory cells.** There a box holds a value. Here nothing has
-  run yet, and what is shown is where each member lies and what stays empty between them.
-- **A row has eight bytes, or four** where nothing in the type is larger than that. So a number that lies across two
-  rows is one that is not aligned.
-- **What a type builds on is a part of it:** the pointer to the virtual functions, and the members of a base where they
-  lie. A virtual base has no fixed place in the debug information; it is one part with the padding around it.
-- **The reader's types alone:** those of the code and of the files beside it. A press on a member leads to its line.
-
-### L117. The steps of an assembly program say what belongs together (2026-12-29)
-
-L98 shows the whole machine after each step. A reader still had to work out which function a place of the stack belongs
-to, what a register points at, and at which number of an array a loop is. The framework's state can say all that (its
-D256 and D271), and `languages/steps.ts` does for the five packages. An older page ignores what it does not know.
-
-- **The stack is cut at the functions that have not returned.** A function has the places below the stack pointer of its
-  call. It is over once the stack pointer is above them, or at the same height and the program back at the caller. So a
-  jump out of two functions ends both, and a function that keeps its return address in a register has a part of its own
-  as well.
-- **A place says where its number came from,** by the statement that stored it: `from rdi`; `saved rbp` for a register
-  that a function has to give back; `return to main+8`. One that the program made room for and has not written is
-  `unused`.
-- **Each number on the stack is a place with an address of its own.** A compiler puts two numbers of 4 bytes into a word
-  of 8, and names each by its address: `-4(%rbp)` and `-8(%rbp)`. So they are two places. What nobody wrote beside a
-  number is an unused place, so that the addresses go on without a gap. A word that is written whole again is one place
-  again. Characters beside each other are one text, of at most 8 in a place, since a buffer would else take a place for
-  each. A vector stays a place for each word, with its numbers side by side.
-- **128 bytes below the stack pointer are the stack too,** if the program writes there. A function without a frame keeps its
-  values there.
-- **The data at a label is one row,** `1.5 2.0 0.5`, and a register that points into it says at which number. The size of a
-  number comes from the directive in the text (`dd`, `.word`), since no assembler here gives it with the symbol.
-- **How a row is shown is decided once the program has run** (`languages/steps-memory.ts`). A text is one, but its
-  characters stand apart if a register walks along it. Of a buffer, and of data without a label, the part is shown that
-  the program wrote.
-- **What is no row stays a place for each number,** as in L98: more than 32 numbers, and data that the program writes in
-  other sizes than its directive says.
-- **A vector that is loaded from data with a directive** is split as that says. Where nothing says what it holds it is
-  halves of 64 bits. A vector is split from the first step on, so that nothing moves.
-- **Of the flags of x86-64** ZF, SF, CF and OF are shown. PF, AF and DF are there if the program has an instruction that
-  reads or sets them by name, since almost every step changes the first two.
-- **The drawing is a part of Steps with the view `cells`,** and its tab, Diagram, stands before the list
-  (`modules/languages/_steps.nix`). It is what a reader understands first. The list stays, because it has each number in
-  hexadecimal and every register.
-- **A run ends early if its steps are long.** The registers and the stack may take three quarters of what a trace holds.
-  The rest is for the memory, which is known at the end. Until then the last steps of such a run were left out, though the
-  machine had made them. A step has about 1,800 characters.
-
 ### L140. The steps of a run, and Forth's (2026-12-29)
 
 An output Steps shows a run under a slider: what ran, marked in the editor, and what the program then holds, as cells that
@@ -7375,6 +7332,34 @@ Ruby's Steps look like Python's (L141). They come from Ruby's own `TracePoint`.
 - **The steps are drawn as memory cells too,** as in Python (L141): an array with numbers, a hash, a set, a struct or an
   object with its keys or its variables.
 
+### L145. Prolog: terms as trees (2026-12-29)
+
+- **Asked for as in SWISH,** the web page of SWI-Prolog: `:- use_rendering(svgtree).`, with its option `list(false)`. A
+  program from there runs here, and its answers look alike. The directives for SWISH's other renderers (chess, sudoku,
+  tables, …) are accepted and draw nothing. The option `filter`, which calls the program, is not there.
+- **A picture of ours, as linguists draw one** (`languages/prolog/tree.ts`): names without boxes, and the arguments in their
+  order, so that the words of a parse tree read as the sentence. The framework's graph does not keep the order of what
+  hangs on one node, and with its boxes a short sentence is wider than a telephone. Its tree item grows by a
+  line for each name, so that two readings of a sentence do not stand on one screen.
+- **The tree stands in the place of the term's text,** which says the same in brackets. That text is the picture's own, for
+  who does not see it and for a copy. An answer's other values stand before it as a table.
+- **Limits.** 20 answers are drawn, and the table has the others. A term of more than 300 names stays text.
+
+### L146. Beancount: the expenses as bars (2026-12-29)
+
+- **The expenses alone.** After what each account holds, the first question to a ledger is where the money went. What the
+  other accounts hold is one number each, which the table has. A line over time needs many months, a long ledger for a
+  page.
+- **Bars, not a ring or a treemap:** lengths from one line are read exactly, small amounts keep their name, and a
+  refund, which is below zero, has its place. The accounts are set in by their depth as in Balances, but the largest stands
+  first, since that is what one looks for.
+- **A picture for each currency.** Amounts in two of them have no common scale. A ledger may name a price, but not for each
+  day, so nothing is converted.
+- **Amounts are as rustledger writes them.** Only the length of a bar is a number of JavaScript.
+- **A bar leads to its entries:** the line that opens the account, and each posting to it and to the accounts below it in this
+  currency.
+- **The chart is `languages/chart.ts`,** which now sets a row in by any depth.
+
 ### L147. Clingo: answer sets as graphs (2026-12-29)
 
 - **The atoms are clingraph's** (`node/1`, `edge/1`, `attr/4`), the usual way to draw an answer set, so that a program
@@ -7390,25 +7375,6 @@ Ruby's Steps look like Python's (L141). They come from Ruby's own `TracePoint`.
   filled stands out. If all is, nothing does.
 - **A step for each answer set,** open at the best one of an optimization. While it searches, the best so far is shown.
 - **Left out:** Graphviz's other attributes and its layouts, several graphs by name, templates in labels, and animations.
-
-### L166. LLVM IR: the interpreter's steps show the values and the memory (2026-12-29)
-
-The interpreter lists what each instruction gave (L48). To know what `%total.1` is thirty steps later, a reader had to
-go back through the table. The output Steps (`steps`) is the same run as a trace: after each instruction the values of
-its function, those of the calls that wait for it, and what the program's variables hold in memory. Its part `diagram`
-draws them as memory cells, in a tab of its own, as for the assembly languages (L117).
-
-- **From the same words of the interpreter** (`languages/llvm-ir/steps.ts`), which now lists as many first steps as it
-  is asked for: 1,000, the most that a trace has. The table keeps its 150 and 50.
-- **Memory is what the text says of it.** `llubi` tells the value of an instruction, and a `store` has none. So a
-  `store` is read from the text, and a `load` says what is there in any case. A place that a function such as `memcpy`
-  wrote is left out until the next `load`.
-- **A place has the name of what it lies in,** `new+8`, as the interpreter calls it, and a pointer says that name. Where
-  several blocks have one name, as those that one `malloc` gave, it says the address. A variable that nothing was stored
-  in yet says `undef`, LLVM's own word.
-- **What the program printed is not under the steps:** it would stand there from the first step on. Output and
-  Interpreter have it.
-- **Values have no type:** the instruction above them says it. A vector, or an array of numbers, is a row of cells.
 
 ### L150. C# and F#: references, rename and imports (2026-12-29)
 
@@ -7435,6 +7401,42 @@ draws them as memory cells, in a tab of its own, as for the assembly languages (
   since F# shows them in the output Types; and colours by meaning, which would classify the whole text after each edit on
   the thread that checks it.
 
+### L165. C and C++: a struct in memory is a picture (2026-12-29)
+
+The output Memory layout (`layout`) draws each struct, class and union of the reader's: bytes in rows from the left,
+each member as wide as it is large, and the padding hatched. The order of the members then shows what it costs.
+
+- **From clang's debug information** (`-g -fno-eliminate-unused-debug-types`), which has every type of the program with
+  the place, the size, the type and the line of each member, in the text of LLVM's IR that two other outputs read
+  already (`languages/cc/debug.ts`). The dump that clang has for this (`-fdump-record-layouts-complete`) names no line,
+  and prints 3,600 lines of the library beside a program that includes `<string>`.
+- **A picture of its own and not the framework's drawing of memory cells.** There a box holds a value. Here nothing has
+  run yet, and what is shown is where each member lies and what stays empty between them.
+- **A row has eight bytes, or four** where nothing in the type is larger than that. So a number that lies across two
+  rows is one that is not aligned.
+- **What a type builds on is a part of it:** the pointer to the virtual functions, and the members of a base where they
+  lie. A virtual base has no fixed place in the debug information; it is one part with the padding around it.
+- **The reader's types alone:** those of the code and of the files beside it. A press on a member leads to its line.
+
+### L166. LLVM IR: the interpreter's steps show the values and the memory (2026-12-29)
+
+The interpreter lists what each instruction gave (L48). To know what `%total.1` is thirty steps later, a reader had to
+go back through the table. The output Steps (`steps`) is the same run as a trace: after each instruction the values of
+its function, those of the calls that wait for it, and what the program's variables hold in memory. Its part `diagram`
+draws them as memory cells, in a tab of its own, as for the assembly languages (L117).
+
+- **From the same words of the interpreter** (`languages/llvm-ir/steps.ts`), which now lists as many first steps as it
+  is asked for: 1,000, the most that a trace has. The table keeps its 150 and 50.
+- **Memory is what the text says of it.** `llubi` tells the value of an instruction, and a `store` has none. So a
+  `store` is read from the text, and a `load` says what is there in any case. A place that a function such as `memcpy`
+  wrote is left out until the next `load`.
+- **A place has the name of what it lies in,** `new+8`, as the interpreter calls it, and a pointer says that name. Where
+  several blocks have one name, as those that one `malloc` gave, it says the address. A variable that nothing was stored
+  in yet says `undef`, LLVM's own word.
+- **What the program printed is not under the steps:** it would stand there from the first step on. Output and
+  Interpreter have it.
+- **Values have no type:** the instruction above them says it. A vector, or an array of numbers, is a row of cells.
+
 ### L170. Python's `turtle` draws an SVG image (2026-12-29)
 
 Schools begin with `import turtle`, and Pyodide has neither that module nor tkinter, which it draws on. It works in every
@@ -7459,41 +7461,6 @@ Python package now, since it is a part of the standard library.
   says so.
 - **The width of words is a guess,** as nothing here knows the reader's fonts. It is rather too wide, so no word is cut
   off. After `write(…, move=True)` the turtle therefore stands too far to the right, most of all after narrow letters.
-
-### L172. GLSL: a shader on the reader's graphics card (2026-12-30)
-
-The package `glsl` draws a fragment shader. Three programs do the work, none of them ours: the browser's WebGL
-compiles and draws, Khronos' glslang says what is wrong, and SPIRV-Cross translates.
-
-- **Two forms.** Most shaders that people meet have `mainImage`, as on Shadertoy, or a `main` with uniforms of its own, as in
-  textbooks. `languages/glsl/program.ts` adds what is missing: the version, the precision, the uniforms that the program
-  names, and the `main` that calls `mainImage`. The added lines are counted, so a message has the reader's line.
-- **A shader in version 1.00 is drawn by WebGL 1.** WebGL 2 takes such a shader too, but has no `fwidth` for it.
-- **glslang speaks first,** not the browser. Its messages are the same everywhere and exist without a graphics card, so
-  the editor has them too. `languages/glsl/messages.ts` writes types and signs as the reader does, keeps one message for a
-  line, and adds a sentence to three common mistakes: `1` for `1.0`, a missing `;`, and a function that is defined further
-  down. The browser's compiler has the last word at a run.
-- **The picture moves on the framework's canvas** (its D203), which a site turns on. At the default sandbox the program has
-  no canvas on the page and leaves its first picture, so each example is good at 0 seconds. The parameter `time` chooses
-  another moment. The package needs no other row of the sandbox.
-- **A run draws until it is stopped,** so `translated` runs beside it (`sideBySide`). A shader that reads neither the
-  time nor the pointer has one picture, and its run ends.
-- **Too much work** ends in the loss of the WebGL context, as the browser's own watchdog decides. The run then ends with a
-  sentence, and the next one has a new context. Nothing here can interrupt a card at work before that.
-- **The browser tests** draw in Chromium alone. It has SwiftShader, a renderer in software, which `--enable-gpu` turns on
-  where there is no card. Playwright's Firefox and WebKit give a worker no WebGL there, so they prove the sentence that
-  says so. The loss is simulated by `WEBGL_lose_context`.
-- **The conformance kit runs in Node.js,** which draws nothing. It proves that glslang takes each example and that each can
-  be translated. The examples' pictures were looked at by hand.
-- **The picture's words,** which a screen reader says, are the first sentence of the comment that the program begins with.
-- **The build** is upstream's CMake under Emscripten, from the sources of nixpkgs, without a patch. Each command runs in a
-  new instance. glslang is built without its optimizer and without HLSL as an input: 0.44 MB compressed, SPIRV-Cross 0.39.
-- **Two licences joined the list:** `MIT-Khronos-old`, which is MIT with a sentence on Khronos' registry, and `AML-glslang`,
-  NVIDIA's notice on glslang's preprocessor. It permits use, change and redistribution, and asks to keep the notice and not
-  to advertise with the name, as `BSD-3-Clause` does. It adds that it grants no patents.
-- **The grammar is our own.** The one that Shiki has names no licence.
-- **Without:** WGSL, which needs another compiler (naga or Tint) of a megabyte or more; textures, several passes and sound,
-  which need files or a page of their own; vertex shaders.
 
 ### L171. Python with Manim: the page draws the animation (2026-12-30)
 
@@ -7539,3 +7506,38 @@ its own, and its project publishes a wheel for Pyodide and a player in WebAssemb
   player's shaders. The test puts empty shaders in place of the player's compute shaders, and tells pictures apart by
   what the player sends to the graphics device: that proves the film, its times and the controls, and not the shapes.
   Those were looked at on a graphics card, for every example.
+
+### L172. GLSL: a shader on the reader's graphics card (2026-12-30)
+
+The package `glsl` draws a fragment shader. Three programs do the work, none of them ours: the browser's WebGL
+compiles and draws, Khronos' glslang says what is wrong, and SPIRV-Cross translates.
+
+- **Two forms.** Most shaders that people meet have `mainImage`, as on Shadertoy, or a `main` with uniforms of its own, as in
+  textbooks. `languages/glsl/program.ts` adds what is missing: the version, the precision, the uniforms that the program
+  names, and the `main` that calls `mainImage`. The added lines are counted, so a message has the reader's line.
+- **A shader in version 1.00 is drawn by WebGL 1.** WebGL 2 takes such a shader too, but has no `fwidth` for it.
+- **glslang speaks first,** not the browser. Its messages are the same everywhere and exist without a graphics card, so
+  the editor has them too. `languages/glsl/messages.ts` writes types and signs as the reader does, keeps one message for a
+  line, and adds a sentence to three common mistakes: `1` for `1.0`, a missing `;`, and a function that is defined further
+  down. The browser's compiler has the last word at a run.
+- **The picture moves on the framework's canvas** (its D203), which a site turns on. At the default sandbox the program has
+  no canvas on the page and leaves its first picture, so each example is good at 0 seconds. The parameter `time` chooses
+  another moment. The package needs no other row of the sandbox.
+- **A run draws until it is stopped,** so `translated` runs beside it (`sideBySide`). A shader that reads neither the
+  time nor the pointer has one picture, and its run ends.
+- **Too much work** ends in the loss of the WebGL context, as the browser's own watchdog decides. The run then ends with a
+  sentence, and the next one has a new context. Nothing here can interrupt a card at work before that.
+- **The browser tests** draw in Chromium alone. It has SwiftShader, a renderer in software, which `--enable-gpu` turns on
+  where there is no card. Playwright's Firefox and WebKit give a worker no WebGL there, so they prove the sentence that
+  says so. The loss is simulated by `WEBGL_lose_context`.
+- **The conformance kit runs in Node.js,** which draws nothing. It proves that glslang takes each example and that each can
+  be translated. The examples' pictures were looked at by hand.
+- **The picture's words,** which a screen reader says, are the first sentence of the comment that the program begins with.
+- **The build** is upstream's CMake under Emscripten, from the sources of nixpkgs, without a patch. Each command runs in a
+  new instance. glslang is built without its optimizer and without HLSL as an input: 0.44 MB compressed, SPIRV-Cross 0.39.
+- **Two licences joined the list:** `MIT-Khronos-old`, which is MIT with a sentence on Khronos' registry, and `AML-glslang`,
+  NVIDIA's notice on glslang's preprocessor. It permits use, change and redistribution, and asks to keep the notice and not
+  to advertise with the name, as `BSD-3-Clause` does. It adds that it grants no patents.
+- **The grammar is our own.** The one that Shiki has names no licence.
+- **Without:** WGSL, which needs another compiler (naga or Tint) of a megabyte or more; textures, several passes and sound,
+  which need files or a page of their own; vertex shaders.
