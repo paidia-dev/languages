@@ -1,10 +1,10 @@
 {
   "abella": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "2.1.0.2",
-    "package": "packages/abella.e987f7953c25",
+    "package": "packages/abella.b541e3804454",
     "names": [
       "language abella",
       "language thm",
@@ -14,11 +14,11 @@
     ]
   },
   "agda": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "2.9.0",
-    "package": "packages/agda.eb347b81bda3",
+    "package": "packages/agda.a5466b1b94b3",
     "names": [
       "language agda",
       "output run",
@@ -27,11 +27,11 @@
     ]
   },
   "alphatex": {
-    "version": "1.0.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.1.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "alphaTab 1.10.0",
-    "package": "packages/alphatex.612b355cbb60",
+    "package": "packages/alphatex.76538db58ded",
     "names": [
       "language alphatex",
       "language alphatab",
@@ -42,11 +42,11 @@
     ]
   },
   "arm64": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "LLVM 23.1.8, ASim 2026-06-10",
-    "package": "packages/arm64.ff39599aa33a",
+    "package": "packages/arm64.ac170224912c",
     "names": [
       "language arm64",
       "language aarch64",
@@ -61,25 +61,26 @@
     ]
   },
   "beancount": {
-    "version": "1.0.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.1.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "rustledger 0.25.0",
-    "package": "packages/beancount.296138de85b3",
+    "package": "packages/beancount.5dbdce36f087",
     "names": [
       "language beancount",
       "language bean",
       "output balances",
+      "output expenses",
       "output journal",
       "output query"
     ]
   },
   "bqn": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "CBQN 0.12.0",
-    "package": "packages/bqn.54c8bfa18e1c",
+    "package": "packages/bqn.5dbe1ae327d1",
     "names": [
       "language bqn",
       "output run",
@@ -87,11 +88,11 @@
     ]
   },
   "c": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "LLVM 23.1.8",
-    "package": "packages/c.a62a1bacb021",
+    "package": "packages/c.b02f50aa7480",
     "names": [
       "language c",
       "language c23",
@@ -109,15 +110,16 @@
       "option llvm-ir.optimize=o1",
       "option llvm-ir.optimize=o2",
       "option llvm-ir.optimize=os",
-      "output preprocessed"
+      "output preprocessed",
+      "output layout"
     ]
   },
   "calculus": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "deduxit 0.9.0",
-    "package": "packages/calculus.0fd2b6e9716b",
+    "package": "packages/calculus.81425d0258f3",
     "names": [
       "language calculus",
       "language nd",
@@ -130,11 +132,11 @@
     ]
   },
   "catala": {
-    "version": "1.0.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.1.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "1.3.2",
-    "package": "packages/catala.80ca55e76258",
+    "package": "packages/catala.51c79389ba90",
     "names": [
       "language catala",
       "output result",
@@ -142,11 +144,11 @@
     ]
   },
   "cedar": {
-    "version": "1.0.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.1.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "4.16.0",
-    "package": "packages/cedar.447ac4fd5a1d",
+    "package": "packages/cedar.f88c0354b0a1",
     "names": [
       "language cedar",
       "output decisions",
@@ -156,11 +158,11 @@
     ]
   },
   "chess": {
-    "version": "1.0.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.1.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "chess.js 1.4.0",
-    "package": "packages/chess.e51caf078d11",
+    "package": "packages/chess.1a7a69e28a7e",
     "names": [
       "language chess",
       "language pgn",
@@ -171,11 +173,11 @@
     ]
   },
   "clingo": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "5.8.3",
-    "package": "packages/clingo.6819582e28ef",
+    "package": "packages/clingo.9047dcd7bbfa",
     "names": [
       "language clingo",
       "language asp",
@@ -183,17 +185,18 @@
       "language clasp",
       "output run",
       "output answers",
+      "output graph",
       "output optimization",
       "output statistics",
       "output ground"
     ]
   },
   "clojurescript": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "1.12.145",
-    "package": "packages/clojurescript.bf6fdfc297df",
+    "package": "packages/clojurescript.cefe9c6d6f5a",
     "names": [
       "language clojurescript",
       "language cljs",
@@ -202,11 +205,11 @@
     ]
   },
   "common-lisp": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "ECL 26.5.5",
-    "package": "packages/common-lisp.005b8efc0643",
+    "package": "packages/common-lisp.0bcf14847d0a",
     "names": [
       "language common-lisp",
       "language lisp",
@@ -218,11 +221,11 @@
     ]
   },
   "cpp": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "LLVM 23.1.8",
-    "package": "packages/cpp.fbeab3fb7f3a",
+    "package": "packages/cpp.325b5becbd6a",
     "names": [
       "language cpp",
       "language cxx",
@@ -241,15 +244,16 @@
       "option llvm-ir.optimize=o1",
       "option llvm-ir.optimize=o2",
       "option llvm-ir.optimize=os",
-      "output preprocessed"
+      "output preprocessed",
+      "output layout"
     ]
   },
   "csharp": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "15, .NET 11.0.1",
-    "package": "packages/csharp.348b202e29da",
+    "package": "packages/csharp.71a87677342b",
     "names": [
       "language csharp",
       "language cs",
@@ -259,22 +263,22 @@
     ]
   },
   "css": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "vscode-css-languageservice 6.3.10",
-    "package": "packages/css.4caffe955195",
+    "package": "packages/css.39009f120ac5",
     "names": [
       "language css",
       "output page"
     ]
   },
   "d2": {
-    "version": "1.0.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.1.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "D2 0.12.1",
-    "package": "packages/d2.7a2e27ed0a28",
+    "package": "packages/d2.c8317225d521",
     "names": [
       "language d2",
       "output drawing",
@@ -285,22 +289,22 @@
     ]
   },
   "dart": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "3.14.5",
-    "package": "packages/dart.957eb4d50417",
+    "package": "packages/dart.fa77fb15763e",
     "names": [
       "language dart",
       "output run"
     ]
   },
   "dbml": {
-    "version": "1.0.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.1.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "DBML 13.1.1",
-    "package": "packages/dbml.8c082a4dafeb",
+    "package": "packages/dbml.4360dca72dce",
     "names": [
       "language dbml",
       "output schema",
@@ -313,11 +317,11 @@
     ]
   },
   "dot": {
-    "version": "1.0.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.1.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "Graphviz 16.1.3",
-    "package": "packages/dot.c3b90a1f95e6",
+    "package": "packages/dot.ef17d8d982a6",
     "names": [
       "language dot",
       "language graphviz",
@@ -332,22 +336,22 @@
     ]
   },
   "effekt": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
-    "toolchain": "0.90.0",
-    "package": "packages/effekt.5798c2d15ae6",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
+    "toolchain": "0.91.0",
+    "package": "packages/effekt.f015fa69e5b0",
     "names": [
       "language effekt",
       "output run"
     ]
   },
   "egglog": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "3.0.0",
-    "package": "packages/egglog.bdc6dda295b4",
+    "package": "packages/egglog.41632eb8fb10",
     "names": [
       "language egglog",
       "language egg",
@@ -356,11 +360,11 @@
     ]
   },
   "elixir": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "1.20.5",
-    "package": "packages/elixir.d4702f82acff",
+    "package": "packages/elixir.fb5d840d58b4",
     "names": [
       "language elixir",
       "language ex",
@@ -371,22 +375,22 @@
     ]
   },
   "elpi": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "4.1.4",
-    "package": "packages/elpi.192173e0a588",
+    "package": "packages/elpi.18022b100fb9",
     "names": [
       "language elpi",
       "output run"
     ]
   },
   "english": {
-    "version": "1.0.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.1.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "Harper 3.4.0",
-    "package": "packages/english.67aa6ccb93d3",
+    "package": "packages/english.18ca6fcf57d9",
     "names": [
       "language english",
       "language harper",
@@ -403,11 +407,11 @@
     ]
   },
   "erlang": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "29.0.6",
-    "package": "packages/erlang.9ad6ff372aaa",
+    "package": "packages/erlang.5b9fab4b413d",
     "names": [
       "language erlang",
       "language erl",
@@ -418,23 +422,24 @@
     ]
   },
   "forth": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "Gforth 1.0.2",
-    "package": "packages/forth.d6c94285fa3f",
+    "package": "packages/forth.40cb64cefa91",
     "names": [
       "language forth",
       "language gforth",
-      "output run"
+      "output run",
+      "output steps"
     ]
   },
   "fortran": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "LLVM 23.1.8",
-    "package": "packages/fortran.0b9ed73f73e7",
+    "package": "packages/fortran.84c0bf8d6f5d",
     "names": [
       "language fortran",
       "language f90",
@@ -447,11 +452,11 @@
     ]
   },
   "fsharp": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "11, .NET 11.0.1",
-    "package": "packages/fsharp.2d17401ec5c4",
+    "package": "packages/fsharp.a84ea9f2d750",
     "names": [
       "language fsharp",
       "language fs",
@@ -462,11 +467,11 @@
     ]
   },
   "github-actions": {
-    "version": "1.0.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.1.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "GitHub's language server 0.3.62",
-    "package": "packages/github-actions.7ff8d4f87bb3",
+    "package": "packages/github-actions.e22dd99c77a6",
     "names": [
       "language github-actions",
       "language actions",
@@ -476,11 +481,11 @@
     ]
   },
   "gleam": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "1.19.2",
-    "package": "packages/gleam.e8a0a1263d20",
+    "package": "packages/gleam.d7a78a715c26",
     "names": [
       "language gleam",
       "output run",
@@ -489,12 +494,29 @@
       "output erlang"
     ]
   },
+  "glsl": {
+    "version": "1.0.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
+    "toolchain": "ES 3.00, glslang 16.6.0",
+    "package": "packages/glsl.0dd3479b9c2d",
+    "names": [
+      "language glsl",
+      "language frag",
+      "output run",
+      "output translated",
+      "option translated.language",
+      "option translated.language=hlsl",
+      "option translated.language=metal",
+      "option translated.language=spirv"
+    ]
+  },
   "go": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "1.27.5",
-    "package": "packages/go.f72ba9dc6f77",
+    "package": "packages/go.c3be5fd62a25",
     "names": [
       "language go",
       "language golang",
@@ -505,11 +527,11 @@
     ]
   },
   "go-game": {
-    "version": "1.0.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.1.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "SGF 4, @sabaki/go-board 1.5.0",
-    "package": "packages/go-game.05ad74925d21",
+    "package": "packages/go-game.1c48aafa828b",
     "names": [
       "language go-game",
       "language sgf",
@@ -522,11 +544,11 @@
     ]
   },
   "haskell": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "GHC 9.14.1.20261206",
-    "package": "packages/haskell.3698ba4627c4",
+    "package": "packages/haskell.65f4275b11d1",
     "names": [
       "language haskell",
       "language hs",
@@ -536,11 +558,11 @@
     ]
   },
   "html": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "parse5 8.1.1",
-    "package": "packages/html.7a10250a6b05",
+    "package": "packages/html.fcfe1354f164",
     "names": [
       "language html",
       "language htm",
@@ -549,11 +571,11 @@
     ]
   },
   "idris2": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "0.8.0",
-    "package": "packages/idris2.a759d501f3e5",
+    "package": "packages/idris2.cde5c567cd9e",
     "names": [
       "language idris2",
       "language idris",
@@ -565,11 +587,11 @@
     ]
   },
   "ink": {
-    "version": "1.0.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.1.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "inkjs 2.4.1",
-    "package": "packages/ink.bfa7fb4545dc",
+    "package": "packages/ink.b5b88c53f03a",
     "names": [
       "language ink",
       "language inkle",
@@ -578,11 +600,11 @@
     ]
   },
   "java": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "25",
-    "package": "packages/java.2988c928aeaf",
+    "package": "packages/java.635253d83a77",
     "names": [
       "language java",
       "output run",
@@ -591,11 +613,11 @@
     ]
   },
   "javascript": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "TypeScript 6.0.3",
-    "package": "packages/javascript.f467e6220e08",
+    "package": "packages/javascript.4597d1518827",
     "names": [
       "language javascript",
       "language js",
@@ -604,22 +626,22 @@
     ]
   },
   "jq": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "1.8.2",
-    "package": "packages/jq.62316c22d82d",
+    "package": "packages/jq.0b70e7463fca",
     "names": [
       "language jq",
       "output run"
     ]
   },
   "koka": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "3.3.0-dev-d370c01",
-    "package": "packages/koka.28ccf0fd1dd4",
+    "package": "packages/koka.af9be70a7547",
     "names": [
       "language koka",
       "language kk",
@@ -628,11 +650,11 @@
     ]
   },
   "lambda": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "deduxit 0.9.0",
-    "package": "packages/lambda.4effd9d2cf40",
+    "package": "packages/lambda.b0edf8e043b9",
     "names": [
       "language lambda",
       "language lambda-calculus",
@@ -645,11 +667,11 @@
     ]
   },
   "latex-math": {
-    "version": "1.0.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.1.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "Temml 0.14.1, Speech Rule Engine 5.0.0-rc.5",
-    "package": "packages/latex-math.3b760bb6745e",
+    "package": "packages/latex-math.a2d1244a8e2a",
     "names": [
       "language latex-math",
       "language tex-math",
@@ -680,11 +702,11 @@
     ]
   },
   "linear-logic": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "deduxit 0.9.0",
-    "package": "packages/linear-logic.1d66e35b5bc7",
+    "package": "packages/linear-logic.3590bddcf1d8",
     "names": [
       "language linear-logic",
       "language ll",
@@ -698,11 +720,11 @@
     ]
   },
   "llvm-ir": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "23.1.8",
-    "package": "packages/llvm-ir.f5de32b0fea1",
+    "package": "packages/llvm-ir.157ec7e58396",
     "names": [
       "language llvm-ir",
       "language llvm",
@@ -714,6 +736,7 @@
       "option run.optimize=o3",
       "option run.optimize=os",
       "output interpreter",
+      "output steps",
       "output passes",
       "option passes.pass",
       "option passes.pass=run-line",
@@ -785,11 +808,11 @@
     ]
   },
   "logic": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "deduxit 0.9.0",
-    "package": "packages/logic.d37d9d7ec55a",
+    "package": "packages/logic.ceed57436cc8",
     "names": [
       "language logic",
       "language fol",
@@ -804,11 +827,11 @@
     ]
   },
   "logo": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "jslogo 2026-10-02",
-    "package": "packages/logo.b32ccb7a04d0",
+    "package": "packages/logo.5c7b55898c1b",
     "names": [
       "language logo",
       "language ucblogo",
@@ -816,23 +839,24 @@
     ]
   },
   "lua": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "5.5.1",
-    "package": "packages/lua.8c909d03a43e",
+    "package": "packages/lua.61ab80b016b5",
     "names": [
       "language lua",
       "output run",
+      "output steps",
       "output bytecode"
     ]
   },
   "messageformat": {
-    "version": "1.0.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.1.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "messageformat 4.1.0",
-    "package": "packages/messageformat.fea06381a885",
+    "package": "packages/messageformat.85a8a0f14482",
     "names": [
       "language messageformat",
       "language mf2",
@@ -842,27 +866,28 @@
     ]
   },
   "minizinc": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "2.11.1",
-    "package": "packages/minizinc.c64eea45fcdc",
+    "package": "packages/minizinc.9b1fbd6e1a39",
     "names": [
       "language minizinc",
       "language mzn",
       "output run",
       "output solution",
+      "output drawing",
       "output optimization",
       "output statistics",
       "output flatzinc"
     ]
   },
   "mips": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "MARS 4.5, 2026-11-10",
-    "package": "packages/mips.155cbc680ad1",
+    "package": "packages/mips.5a2705a6db07",
     "names": [
       "language mips",
       "language mips32",
@@ -876,11 +901,11 @@
     ]
   },
   "modal-logic": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "deduxit 0.9.0",
-    "package": "packages/modal-logic.b6d90b4574da",
+    "package": "packages/modal-logic.8f28d373bc9f",
     "names": [
       "language modal-logic",
       "language modal",
@@ -892,11 +917,11 @@
     ]
   },
   "nix": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "2.36.1",
-    "package": "packages/nix.7b217f89dd0e",
+    "package": "packages/nix.aac468846930",
     "names": [
       "language nix",
       "output run",
@@ -907,11 +932,11 @@
     ]
   },
   "ocaml": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "5.5.2",
-    "package": "packages/ocaml.25f71af2d29e",
+    "package": "packages/ocaml.76c87b3cb2b9",
     "names": [
       "language ocaml",
       "language ml",
@@ -920,11 +945,11 @@
     ]
   },
   "openqasm": {
-    "version": "1.0.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.1.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "Quantum Development Kit 1.35.0",
-    "package": "packages/openqasm.fcc61a625f41",
+    "package": "packages/openqasm.67a1f0dfde88",
     "names": [
       "language openqasm",
       "language qasm",
@@ -938,11 +963,11 @@
     ]
   },
   "oxcaml": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "5.4.0-ox9",
-    "package": "packages/oxcaml.da206186ea4c",
+    "package": "packages/oxcaml.d2177d986eed",
     "names": [
       "language oxcaml",
       "language ox",
@@ -951,22 +976,22 @@
     ]
   },
   "php": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "8.6.1",
-    "package": "packages/php.7f17f3da1be0",
+    "package": "packages/php.224d8273a602",
     "names": [
       "language php",
       "output run"
     ]
   },
   "prolog": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "SWI-Prolog 11.0.4",
-    "package": "packages/prolog.670c8eb78293",
+    "package": "packages/prolog.088059d5baf8",
     "names": [
       "language prolog",
       "language swipl",
@@ -976,25 +1001,45 @@
     ]
   },
   "python": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "3.14.2, Pyodide 314.0.8, ty (Ruff 0.17.8)",
-    "package": "packages/python.ad845db113d5",
+    "package": "packages/python.09e517907c01",
     "names": [
       "language python",
       "language py",
       "language python3",
       "output run",
-      "output check"
+      "output steps",
+      "output check",
+      "output bytecode",
+      "output tree"
+    ]
+  },
+  "python-manim": {
+    "version": "1.0.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
+    "toolchain": "ManimGX 0.1.1, Python 3.14.2, Pyodide 314.0.8, ty (Ruff 0.17.8)",
+    "package": "packages/python-manim.5afd86ca9e10",
+    "names": [
+      "language python-manim",
+      "language manim",
+      "language manimgx",
+      "output run",
+      "output steps",
+      "output check",
+      "output bytecode",
+      "output tree"
     ]
   },
   "qsharp": {
-    "version": "1.0.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.1.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "Quantum Development Kit 1.35.0",
-    "package": "packages/qsharp.347298ef751b",
+    "package": "packages/qsharp.5b9c6f988977",
     "names": [
       "language qsharp",
       "language qs",
@@ -1008,11 +1053,11 @@
     ]
   },
   "r": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "4.6.2",
-    "package": "packages/r.952798faf0f4",
+    "package": "packages/r.20163af7b927",
     "names": [
       "language r",
       "language rscript",
@@ -1021,11 +1066,11 @@
     ]
   },
   "riscv": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "RARS 1.6, 2026-11-10",
-    "package": "packages/riscv.1ae8164a1aad",
+    "package": "packages/riscv.ba63024aa506",
     "names": [
       "language riscv",
       "language rv32",
@@ -1040,11 +1085,11 @@
     ]
   },
   "rocq": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "9.1.0, coq-lsp 0.2.4",
-    "package": "packages/rocq.3ed59b8cfad4",
+    "package": "packages/rocq.35334170e0ed",
     "names": [
       "language rocq",
       "language coq",
@@ -1055,15 +1100,16 @@
     ]
   },
   "ruby": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "4.1.0",
-    "package": "packages/ruby.da6fe09e8060",
+    "package": "packages/ruby.22121a4f76db",
     "names": [
       "language ruby",
       "language rb",
       "output run",
+      "output steps",
       "output check",
       "output types",
       "output bytecode",
@@ -1071,11 +1117,11 @@
     ]
   },
   "rust": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "1.101.0",
-    "package": "packages/rust.f0cd44c7e421",
+    "package": "packages/rust.64f0efd7b078",
     "names": [
       "language rust",
       "language rs",
@@ -1083,11 +1129,11 @@
     ]
   },
   "rzk": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "0.11.6",
-    "package": "packages/rzk.7b1ec3000c7f",
+    "package": "packages/rzk.8131d30bcc00",
     "names": [
       "language rzk",
       "output run",
@@ -1096,22 +1142,22 @@
     ]
   },
   "scala": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "3.9.0-RC3",
-    "package": "packages/scala.262356ade8a2",
+    "package": "packages/scala.8f8e9ef14d0b",
     "names": [
       "language scala",
       "output run"
     ]
   },
   "scheme": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "Chibi-Scheme 0.12",
-    "package": "packages/scheme.989729d5389d",
+    "package": "packages/scheme.dcfd158f9c6e",
     "names": [
       "language scheme",
       "language r7rs",
@@ -1122,11 +1168,11 @@
     ]
   },
   "shell": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "Bashkit 0.25.0",
-    "package": "packages/shell.8dc61e55637f",
+    "package": "packages/shell.ebb034c3dd15",
     "names": [
       "language shell",
       "language bash",
@@ -1136,11 +1182,11 @@
     ]
   },
   "smiles": {
-    "version": "1.0.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.1.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "RDKit 2026.9.3",
-    "package": "packages/smiles.44a6df13aad6",
+    "package": "packages/smiles.c12210c4d2fa",
     "names": [
       "language smiles",
       "output structure",
@@ -1149,11 +1195,11 @@
     ]
   },
   "sml": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "SOSML 1.6.11",
-    "package": "packages/sml.2daabd28de9d",
+    "package": "packages/sml.4c76bf89459b",
     "names": [
       "language sml",
       "language standard-ml",
@@ -1162,11 +1208,11 @@
     ]
   },
   "smtlib": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "Z3 5.5.0",
-    "package": "packages/smtlib.50f518f45939",
+    "package": "packages/smtlib.a32c74f67388",
     "names": [
       "language smtlib",
       "language smt",
@@ -1179,11 +1225,11 @@
     ]
   },
   "sparql": {
-    "version": "1.0.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.1.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "Oxigraph 0.5.14",
-    "package": "packages/sparql.467d061a4c81",
+    "package": "packages/sparql.2722020ef240",
     "names": [
       "language sparql",
       "language rq",
@@ -1193,11 +1239,11 @@
     ]
   },
   "sql": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "SQLite 3.55.0",
-    "package": "packages/sql.8d5c557bbf01",
+    "package": "packages/sql.acd01f76db6c",
     "names": [
       "language sql",
       "language sqlite",
@@ -1206,11 +1252,11 @@
     ]
   },
   "twelf": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "1.7.1+",
-    "package": "packages/twelf.707ac6cb9d09",
+    "package": "packages/twelf.0ad8d626c016",
     "names": [
       "language twelf",
       "language elf",
@@ -1220,11 +1266,11 @@
     ]
   },
   "typescript": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "7.1.2",
-    "package": "packages/typescript.fda236158edb",
+    "package": "packages/typescript.5eeb9c28b4f1",
     "names": [
       "language typescript",
       "language ts",
@@ -1234,11 +1280,11 @@
     ]
   },
   "typst": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "0.15.1",
-    "package": "packages/typst.e1467e293cef",
+    "package": "packages/typst.012e65d355d6",
     "names": [
       "language typst",
       "language typ",
@@ -1248,11 +1294,11 @@
     ]
   },
   "uiua": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "0.19.1",
-    "package": "packages/uiua.38fc3d1dbcd5",
+    "package": "packages/uiua.fa6ac144a1fe",
     "names": [
       "language uiua",
       "language ua",
@@ -1261,11 +1307,11 @@
     ]
   },
   "wat": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "3.0",
-    "package": "packages/wat.c771a76ba857",
+    "package": "packages/wat.05bfd5a91f4b",
     "names": [
       "language wat",
       "language wasm",
@@ -1275,11 +1321,11 @@
     ]
   },
   "x86-64": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "NASM 3.02, Blink 5d4016b",
-    "package": "packages/x86-64.31692188de1d",
+    "package": "packages/x86-64.72a6a5af8184",
     "names": [
       "language x86-64",
       "language nasm",
@@ -1295,11 +1341,11 @@
     ]
   },
   "x86-64-gas": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "LLVM 23.1.8, Blink 5d4016b",
-    "package": "packages/x86-64-gas.2ff9dd30f2f3",
+    "package": "packages/x86-64-gas.75f027e872a4",
     "names": [
       "language x86-64-gas",
       "language gas",
@@ -1313,11 +1359,11 @@
     ]
   },
   "zig": {
-    "version": "1.1.0",
-    "release": "npm-2026-12-29",
-    "needs": "^1.2.0",
+    "version": "1.2.0",
+    "release": "npm-2026-12-30",
+    "needs": "^1.3.0",
     "toolchain": "0.17.1",
-    "package": "packages/zig.2d1fb3b737b6",
+    "package": "packages/zig.2e519578addb",
     "names": [
       "language zig",
       "output run",
