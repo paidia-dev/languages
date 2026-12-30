@@ -20,7 +20,11 @@ async function printed(text: string, input: { stdin?: string; argv?: string[] })
     { timeoutMs: 120_000 },
   );
   pkg.notify("textDocument/didClose", { textDocument: { uri } });
-  return `${result.status} ${result.items
+  // An item with the `id` of an earlier one takes its place.
+  const items = result.items.filter(
+    (i, at, all) => !i.id || !all.slice(at + 1).some((later) => later.id === i.id),
+  );
+  return `${result.status} ${items
     .filter((i) => i.kind === "text/x-ansi")
     .map((i) => (i.data as { stream: string; text: string }).text)
     .join("")}`;

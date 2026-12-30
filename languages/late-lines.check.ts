@@ -14,11 +14,13 @@ export async function lateLines(
 ): Promise<string> {
   const uri = pkg.open(text);
   const stop = new AbortController();
-  let shown = "";
-  const onItems = (items: { kind: string; data?: unknown }[]) => {
-    for (const { kind, data } of items)
-      if (kind === "text/x-ansi") shown += (data as { text: string }).text;
-    if (shown.endsWith(`${last}\n`)) stop.abort();
+  // An item with the `id` of an earlier one takes its place.
+  const texts = new Map<string, string>();
+  const shown = () => [...texts.values()].join("");
+  const onItems = (items: { id?: string; kind: string; data?: unknown }[]) => {
+    for (const { id = `new ${texts.size}`, kind, data } of items)
+      if (kind === "text/x-ansi") texts.set(id, (data as { text: string }).text);
+    if (shown().endsWith(`${last}\n`)) stop.abort();
   };
   await pkg
     .produce(
@@ -27,5 +29,5 @@ export async function lateLines(
     )
     .catch(() => {});
   pkg.notify("textDocument/didClose", { textDocument: { uri } });
-  return shown.split("\n").slice(burst, -1).join(" ");
+  return shown().split("\n").slice(burst, -1).join(" ");
 }

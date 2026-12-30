@@ -56,6 +56,9 @@ function* pieces(text: string): Iterable<string> {
   }
 }
 
+/** As many characters are sent again with what the program prints after them. */
+const LONG = 16_384;
+
 /** What R says of a package that is not there, and of `install.packages`, which has no network. */
 const LACKS = /there is no package called|unable to install packages/;
 
@@ -101,15 +104,22 @@ async function start(): Promise<Server> {
           let pending: Printed | undefined;
           // Not by `print`: another library may have the program start again, and only an item with an `id`
           // can be withdrawn. Such an item joins no other: a page sets it apart, and R writes each field of a
-          // table alone. So what goes at once is whole lines, and few of them; a part of a line goes 40 ms
-          // after the last item or later.
+          // table alone. So the last item is sent again with what comes next, until it is `LONG`. Whole lines
+          // go at once, but few of them; a part of a line goes 40 ms after the last or later.
           const may = allowance(50);
           let flushed = 0;
+          let growing: Printed | undefined;
           const flush = () => {
             if (pending === undefined) return;
-            const { stream, text } = pending;
-            for (const piece of pieces(text))
-              emit([{ id: `item-${count++}`, kind: "text/x-ansi", data: { stream, text: piece } }]);
+            const { stream } = pending;
+            const grows = growing?.stream === stream;
+            const text = (grows ? growing?.text : "") + pending.text;
+            for (const [i, piece] of [...pieces(text)].entries()) {
+              const op = grows && i === 0 ? "replace" : "append";
+              const id = `item-${op === "replace" ? count - 1 : count++}`;
+              emit([{ id, op, kind: "text/x-ansi", data: { stream, text: piece } }]);
+            }
+            growing = text.length < LONG ? { stream, text } : undefined;
             pending = undefined;
             flushed = performance.now();
           };
@@ -134,6 +144,7 @@ async function start(): Promise<Server> {
               },
               plot(page, svg) {
                 flush();
+                growing = undefined;
                 const id = pages.get(page);
                 if (id === undefined) {
                   pages.set(page, `item-${count}`);

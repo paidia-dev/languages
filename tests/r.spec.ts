@@ -14,27 +14,35 @@ const PROGRAM = [
 
 test.skip(!hasPackage("r"), "the R package is not in the e2e directory (PLAYGROUND_PACKAGES)");
 
-/** Runs a program; what it printed, and how many pictures it drew. */
-function run(page: Page, id: string, name: string, program: string) {
-  return page.evaluate(
+interface Sent {
+  id?: string;
+  kind?: string;
+  data?: unknown;
+}
+
+/** The items as a page shows them at the end: one with the `id` of an earlier one takes its place. */
+const shown = (sent: Sent[]): Sent[] => [
+  ...new Map(sent.map((item, n) => [item.id ?? n, item])).values(),
+];
+const textOf = (items: Sent[]) =>
+  items.map(({ data }) => (data as { text?: string } | null)?.text ?? "").join("");
+
+/** Runs a program; what it printed, and its pictures. */
+async function run(page: Page, id: string, name: string, program: string) {
+  const { status, sent } = await page.evaluate(
     async ({ id, uri, program }) => {
       window.harness.open(id, uri, program);
       const { streamed, result } = await window.harness.run(id, uri);
-      const items = [...streamed, ...(result.items ?? [])];
-      return {
-        status: result.status,
-        text: items.map(({ data }) => (data as { text?: string } | null)?.text ?? "").join(""),
-        // A page is empty where it begins, and replaced once it is drawn.
-        plots: items.flatMap(({ kind, data, op }) =>
-          kind === "image/svg+xml" && op === "replace" ? [String(data)] : [],
-        ),
-        diagnostics: items.flatMap(({ kind, data }) =>
-          kind?.endsWith("diagnostics+json") ? (data as { message: string }[]) : [],
-        ),
-      };
+      return { status: result.status, sent: [...streamed, ...(result.items ?? [])] };
     },
     { id, uri: `playground:///${id}/${name}.R`, program },
   );
+  const items = shown(sent);
+  return {
+    status,
+    text: textOf(items),
+    plots: items.flatMap(({ kind, data }) => (kind === "image/svg+xml" ? [String(data)] : [])),
+  };
 }
 
 test("R runs a program and draws, bounds a recursion, and shows an error", async ({ page }) => {
@@ -55,10 +63,10 @@ test("R runs a program and draws, bounds a recursion, and shows an error", async
   await expect(editor).toHaveAttribute("data-ran", /88/, { timeout: 180_000 });
   const ran = JSON.parse((await editor.getAttribute("data-ran")) ?? "{}") as {
     status: string;
-    streamed: { data: { text: string } }[];
+    streamed: Sent[];
   };
   expect(ran.status).toBe("ok");
-  expect(ran.streamed.map((i) => i.data.text).join("")).toBe(
+  expect(textOf(shown(ran.streamed))).toBe(
     "   name points\n1   Ada     91\n2 Grace     85\n[1] 45.5 42.5\n[1] 88\n",
   );
 

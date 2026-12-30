@@ -166,6 +166,16 @@ await check(
   },
 );
 
+await check(
+  "a line that R writes field by field is one item, and so is what follows it",
+  async () => {
+    const { items, out } = await run(
+      "print(c(Ada = 91, Alan = 78))\nfor (i in 1:3) { cat(i, ''); Sys.sleep(0.05) }\ncat('\\n')\n",
+    );
+    assert.deepEqual([items.length, out], [1, " Ada Alan \n  91   78 \n1 2 3 \n"]);
+  },
+);
+
 await check("each page of a plot is an item, also one that an error leaves", async () => {
   const { items, plots, status } = await run(
     "cat('a')\nplot(1:3)\nlines(3:1)\ncat('b')\nplot.new()\npar(mfrow = c(1, 2))\nplot(1)\nplot(2)\nstop('end')\n",
