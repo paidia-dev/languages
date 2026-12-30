@@ -128,7 +128,9 @@ export function sizeless(line: string, own: (name: string) => boolean): boolean 
   const [, name = "", operands = ""] =
     /^\s*(?:[\w.$?@#~]+:\s*)?(?:lock\s+)?([a-z]\w*)\s+(\S.*)$/i.exec(line) ?? [];
   if (!SIZED.test(name) || !operands.includes("[") || line.includes("%")) return false;
-  const others = operands.replace(/\[[^\]]*\]/g, "").replace(/,\s*cl\s*$/i, "");
+  // The `cl` of a shift counts the bits, and says nothing of what is shifted.
+  const shifts = /^(?:s[ha]|r[co])[lr]$/i.test(name);
+  const others = operands.replace(/\[[^\]]*\]/g, "").replace(shifts ? /,\s*cl\s*$/i : "", "");
   return (
     !/\b(?:byte|[dqtoy]?word)\b/i.test(operands) &&
     !(name === "crc32" ? undefined : REGISTER.exec(others)) &&

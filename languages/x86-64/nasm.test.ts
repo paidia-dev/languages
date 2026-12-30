@@ -18,6 +18,7 @@ test("a statement whose place in memory has no size", () => {
     "mov byte [rax], 5",
     "mov [rax], dword 5",
     "mov [rax], ecx",
+    "mov [rsp], cl",
     "mov r8b, [rax]",
     "mov [rax], value",
     "mov [rax], %1",
