@@ -6,9 +6,9 @@
 </h1>
 
 Programming languages that run in your reader's browser, for playgrounds on any website: an editor that
-knows the language, a Run button, and outputs such as a program's text, a plot or a proof. There are 85,
+knows the language, a Run button, and outputs such as a program's text, a plot or a proof. There are 86,
 from Python and C to proof assistants, and among them notations that are no programs: chess and Go, formulas,
-molecules, sheet music, stories.
+molecules, sheet music, stories. Shaders draw on the reader's graphics card.
 
 Each is a package for [Paidia](https://github.com/paidia-dev/paidia), the framework that puts the
 playground on the page. Paidia's own documentation covers the page, its look and its security. Here
@@ -65,6 +65,7 @@ current Chrome, Edge, Firefox and Safari unless the last column says otherwise.
 | [Fortran](docs/languages.md#fortran) | `fortran` | LLVM Flang | 12.3 MB | No coarrays |
 | [GitHub Actions](docs/languages.md#github-actions) | `github-actions` | GitHub's own language server | 0.3 MB | Checks a workflow and shows its jobs; nothing runs |
 | [Gleam](docs/languages.md#gleam) | `gleam` | Gleam's own compiler | 1.4 MB | No input |
+| [GLSL](docs/languages.md#glsl) | `glsl` | The browser's WebGL, checked by glslang | 0.55 MB | Shaders, drawn by the reader's graphics card; they move [where the site allows it](docs/languages.md#glsl) |
 | [Go](docs/languages.md#go) | `go` | Go's own compiler | 27.3 MB | About 1 GB of memory |
 | [Go (board game)](docs/languages.md#go-game) | `go-game` | Sabaki's rules of Go | 0.05 MB | Draws a game or a diagram on a board |
 | [Graphviz (DOT)](docs/languages.md#dot) | `dot` | Graphviz | 0.47 MB | Draws a graph as the reader types |

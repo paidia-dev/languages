@@ -147,6 +147,7 @@ in
         "rust"
         "go"
         "go-game"
+        "glsl"
         "arm64"
         "gleam"
         "scala"

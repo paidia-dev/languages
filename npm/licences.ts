@@ -288,6 +288,7 @@ const lesser = (version: string) =>
 /** Words of the text of each licence that a package may hold, as `plain` gives them. */
 export const TEXTS: Readonly<Record<string, RegExp>> = {
   "0BSD": /for any purpose with or without fee is hereby granted\. THE SOFTWARE/,
+  "AML-glslang": /NVIDIA grants you a personal, non-exclusive license/,
   APAFML: /Font Metrics.{1,400}Adobe|Adobe.{1,400}(?:AFM|Font Metrics)/,
   "Apache-1.0": /software developed by the Apache Group/,
   "Apache-2.0": /Apache License,? Version 2\.0, January 2004/,
@@ -349,6 +350,7 @@ export const TEXTS: Readonly<Record<string, RegExp>> = {
   "LicenseRef-W3C-Document": /W3C.{1,20}Document/i,
   MIT: /Permission is hereby granted, free of charge, to any person obtaining a copy/i,
   "MIT-0": /furnished to do so\. THE SOFTWARE IS PROVIDED/i,
+  "MIT-Khronos-old": /MODIFICATIONS TO THIS FILE MAY MEAN IT NO LONGER ACCURATELY REFLECTS KHRONOS/,
   "MIT-Wu": /Tom Wu/,
   "MIT-open-group": /the name of The Open Group shall not be used in advertising/,
   "MPL-2.0": /Mozilla Public License,? Version 2\.0/i,

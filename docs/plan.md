@@ -81,6 +81,7 @@ They are the framework's, under their numbers (`github.com/paidia-dev/paidia`,
 | Symbols by name: Agda, BQN, Lean, Rzk | L116 |
 | The state of an assembly program | L98, L117 |
 | The steps of a run: Forth | L140 |
+| GLSL | L172 |
 
 The partition for the inputs and the engine vocabulary are D70; the split itself is D72.
 
@@ -7457,3 +7458,38 @@ Python package now, since it is a part of the standard library.
   says so.
 - **The width of words is a guess,** as nothing here knows the reader's fonts. It is rather too wide, so no word is cut
   off. After `write(…, move=True)` the turtle therefore stands too far to the right, most of all after narrow letters.
+
+### L172. GLSL: a shader on the reader's graphics card (2026-12-30)
+
+The package `glsl` draws a fragment shader. Three programs do the work, none of them ours: the browser's WebGL
+compiles and draws, Khronos' glslang says what is wrong, and SPIRV-Cross translates.
+
+- **Two forms.** Most shaders that people meet have `mainImage`, as on Shadertoy, or a `main` with uniforms of its own, as in
+  textbooks. `languages/glsl/program.ts` adds what is missing: the version, the precision, the uniforms that the program
+  names, and the `main` that calls `mainImage`. The added lines are counted, so a message has the reader's line.
+- **A shader in version 1.00 is drawn by WebGL 1.** WebGL 2 takes such a shader too, but has no `fwidth` for it.
+- **glslang speaks first,** not the browser. Its messages are the same everywhere and exist without a graphics card, so
+  the editor has them too. `languages/glsl/messages.ts` writes types and signs as the reader does, keeps one message for a
+  line, and adds a sentence to three common mistakes: `1` for `1.0`, a missing `;`, and a function that is defined further
+  down. The browser's compiler has the last word at a run.
+- **The picture moves on the framework's canvas** (its D203), which a site turns on. At the default sandbox the program has
+  no canvas on the page and leaves its first picture, so each example is good at 0 seconds. The parameter `time` chooses
+  another moment. The package needs no other row of the sandbox.
+- **A run draws until it is stopped,** so `translated` runs beside it (`sideBySide`). A shader that reads neither the
+  time nor the pointer has one picture, and its run ends.
+- **Too much work** ends in the loss of the WebGL context, as the browser's own watchdog decides. The run then ends with a
+  sentence, and the next one has a new context. Nothing here can interrupt a card at work before that.
+- **The browser tests** draw in Chromium alone. It has SwiftShader, a renderer in software, which `--enable-gpu` turns on
+  where there is no card. Playwright's Firefox and WebKit give a worker no WebGL there, so they prove the sentence that
+  says so. The loss is simulated by `WEBGL_lose_context`.
+- **The conformance kit runs in Node.js,** which draws nothing. It proves that glslang takes each example and that each can
+  be translated. The examples' pictures were looked at by hand.
+- **The picture's words,** which a screen reader says, are the first sentence of the comment that the program begins with.
+- **The build** is upstream's CMake under Emscripten, from the sources of nixpkgs, without a patch. Each command runs in a
+  new instance. glslang is built without its optimizer and without HLSL as an input: 0.44 MB compressed, SPIRV-Cross 0.39.
+- **Two licences joined the list:** `MIT-Khronos-old`, which is MIT with a sentence on Khronos' registry, and `AML-glslang`,
+  NVIDIA's notice on glslang's preprocessor. It permits use, change and redistribution, and asks to keep the notice and not
+  to advertise with the name, as `BSD-3-Clause` does. It adds that it grants no patents.
+- **The grammar is our own.** The one that Shiki has names no licence.
+- **Without:** WGSL, which needs another compiler (naga or Tint) of a megabyte or more; textures, several passes and sound,
+  which need files or a page of their own; vertex shaders.

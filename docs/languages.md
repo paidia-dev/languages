@@ -19,8 +19,8 @@ your own, see [nix.md](nix.md).
   [BQN](#bqn), [Uiua](#uiua), [Forth](#forth), [Logo](#logo)
 - [Web pages and documents](#web-pages-and-documents):
   [HTML](#html), [CSS](#css), [Typst](#typst)
-- [Diagrams](#diagrams):
-  [Graphviz](#dot), [D2](#d2), [DBML](#dbml)
+- [Diagrams and shaders](#diagrams-and-shaders):
+  [Graphviz](#dot), [D2](#d2), [DBML](#dbml), [GLSL](#glsl)
 - [Shell, queries and configuration](#shell-queries-and-configuration):
   [jq](#jq), [Nix](#nix), [Shell](#shell), [SQL](#sql)
 - [Assembly and compiler languages](#assembly-and-compiler-languages):
@@ -814,7 +814,7 @@ Typst's own compiler, built to WebAssembly.
   [add others](nix.md#fonts-for-typst). Slovak text is not hyphenated. There are no packages of Typst Universe.
 - **Download:** 7.5 MB, with fonts for text, code and formulas.
 
-## Diagrams
+## Diagrams and shaders
 
 <a id="dot"></a>
 ### Graphviz (DOT)
@@ -876,6 +876,39 @@ A line leads from a column to the column that it refers to, and its ends say how
   `text` is written for Oracle too, which does not have it. Defaults, indexes, checks and enums are in the SQL and
   not in the diagram, and `headercolor` has no effect.
 - **Download:** 0.61 MB.
+
+<a id="glsl"></a>
+### GLSL
+
+`glsl`, `frag` · ES 3.00, glslang 16.6.0
+
+Fragment shaders: a small program that gives each pixel its colour. The reader's own graphics card draws the picture,
+through the browser's WebGL. A shader is written in one of two ways:
+
+- **`mainImage`**, as on Shadertoy, with `iTime`, `iResolution`, `iMouse`, `iFrame` and `iTimeDelta`:
+
+  ```glsl
+  void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+    vec2 p = fragCoord / iResolution.xy;
+    fragColor = vec4(p, 0.5 + 0.5 * sin(iTime), 1.0);
+  }
+  ```
+
+- **a whole shader** with `main`, in GLSL ES 3.00 or 1.00. It declares its uniforms itself. `u_time`, `u_resolution`
+  and `u_mouse` get their values, and so do the names above.
+
+**The picture moves only where the site gives programs a canvas:** `configure({ sandbox: { canvas: "on" } })` on the
+page, and a directory built with `--canvas on`. Without it the reader sees the first picture, at 0 seconds. The field
+"Time (seconds)" chooses another moment, on a page that shows [an output's fields](#input-files-sessions-and-tests). A
+moving picture also follows the pointer, as `iMouse` or `u_mouse`, once the reader has clicked it.
+
+- **Editor:** errors at their line, by glslang, the reference compiler of GLSL. Hover, completion and call hints for GLSL's
+  functions and types and for the program's own; definitions.
+- **Outputs:** Output, the picture. Translated, the same shader as HLSL, Metal or SPIR-V, by SPIRV-Cross and glslang.
+- **Limits:** no textures (`iChannel0`), no second pass, no sound, no vertex shader. A picture that takes too long ends the
+  run, because the browser takes the graphics card away. A browser without WebGL for workers shows the errors and the
+  translation, and says that it cannot draw. A shader in GLSL ES 1.00 is not translated.
+- **Download:** 0.55 MB; 0.41 MB more for HLSL and Metal.
 
 ## Shell, queries and configuration
 
@@ -1866,6 +1899,7 @@ under Files works on one file. Lean and Rocq with MathComp need a server of your
 | [Fortran](#fortran) | yes | yes | with JSPI | | | |
 | [GitHub Actions](#github-actions) | | | | | | |
 | [Gleam](#gleam) | | | | | yes | |
+| [GLSL](#glsl) | | | | | | |
 | [Go](#go) | yes | yes | yes | | yes | |
 | [Go (board game)](#go-game) | | | | | | |
 | [Graphviz (DOT)](#dot) | | | | | | |

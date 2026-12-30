@@ -391,6 +391,7 @@ A server in TypeScript on a C program built by Emscripten:
 - `sql`: SQLite's own `ext/wasm`
 - `prolog`: SWI-Prolog's own Emscripten build
 - `php`: with php.net's own options
+- `glsl`: glslang and SPIRV-Cross, the commands themselves. The browser draws
 - `r`: R's own build with webR's patches, its Fortran by LLVM's Flang
 - `jq`: jq-wasm's recipe
 - `forth`: Gforth, with a patch that stands in for guard pages

@@ -1,0 +1,64 @@
+{
+  "scopeName": "source.glsl",
+  "name": "GLSL",
+  "patterns": [{ "include": "#comments" }, { "include": "#directive" }, { "include": "#words" }],
+  "repository": {
+    "comments": {
+      "patterns": [
+        { "name": "comment.line.double-slash.glsl", "match": "//.*$" },
+        { "name": "comment.block.glsl", "begin": "/\\*", "end": "\\*/" }
+      ]
+    },
+    "directive": {
+      "name": "meta.preprocessor.glsl",
+      "begin": "^\\s*(#)\\s*(define|undef|if|ifdef|ifndef|else|elif|endif|error|pragma|extension|version|line)\\b",
+      "beginCaptures": {
+        "1": { "name": "keyword.control.directive.glsl" },
+        "2": { "name": "keyword.control.directive.glsl" }
+      },
+      "end": "(?<!\\\\)$",
+      "patterns": [{ "include": "#comments" }, { "include": "#words" }]
+    },
+    "words": {
+      "patterns": [
+        {
+          "name": "constant.numeric.glsl",
+          "match": "(?<![\\w.])(?:0[xX][0-9a-fA-F]+[uU]?|(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?[uUfF]?)"
+        },
+        { "name": "constant.language.glsl", "match": "\\b(?:true|false)\\b" },
+        {
+          "name": "keyword.control.glsl",
+          "match": "\\b(?:break|case|continue|default|discard|do|else|for|if|return|switch|while)\\b"
+        },
+        {
+          "name": "storage.modifier.glsl",
+          "match": "\\b(?:attribute|centroid|const|flat|highp|in|inout|invariant|layout|lowp|mediump|out|precision|smooth|uniform|varying)\\b"
+        },
+        {
+          "match": "\\b(struct)\\s+(\\w+)",
+          "captures": {
+            "1": { "name": "storage.type.glsl" },
+            "2": { "name": "entity.name.type.glsl" }
+          }
+        },
+        {
+          "name": "storage.type.glsl",
+          "match": "\\b(?:void|bool|float|u?int|[biu]?vec[234]|mat[234](?:x[234])?|[iu]?sampler(?:2D|3D|Cube|2DArray)|sampler(?:2D|Cube|2DArray)Shadow)\\b"
+        },
+        {
+          "name": "variable.language.glsl",
+          "match": "\\b(?:gl_\\w+|iTime|iTimeDelta|iFrame|iResolution|iMouse)\\b"
+        },
+        { "name": "entity.name.function.glsl", "match": "\\b[A-Za-z_]\\w*(?=\\s*\\()" },
+        {
+          "match": "(\\.)([A-Za-z_]\\w*)",
+          "captures": { "2": { "name": "variable.other.property.glsl" } }
+        },
+        {
+          "name": "keyword.operator.glsl",
+          "match": "\\+\\+|--|<<=?|>>=?|&&|\\|\\||\\^\\^|[-+*/%&|^=!<>]=?|[~?:]"
+        }
+      ]
+    }
+  }
+}
