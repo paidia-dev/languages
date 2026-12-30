@@ -135,6 +135,22 @@ describe("the adapter", () => {
     expect(t.toHost.at(-1)?.["result"]).toEqual([{ uri }, { targetUri: "playground://outside/" }]);
   });
 
+  it("answers itself what coq-lsp does not know, since each request stops the sentence it is at", () => {
+    const t = harness();
+    t.server({ id: 1, result: { capabilities: { documentSymbolProvider: true } } });
+    t.open("");
+    const about = { params: { textDocument: { uri } } };
+    t.host({ id: 5, method: "textDocument/rename", ...about });
+    t.host({ id: 6, method: "x/unknown", ...about });
+    t.host({ id: 7, method: "textDocument/documentSymbol", ...about });
+    const { MethodNotFound: code } = ErrorCodes;
+    expect(t.toHost.slice(-2)).toMatchObject([
+      { id: 5, error: { code } },
+      { id: 6, error: { code } },
+    ]);
+    expect(t.toServer.filter((m) => Number(m["id"]) > 1)).toMatchObject([{ id: 7 }]);
+  });
+
   it("leaves out what coq-lsp says of its plugins, but no error", () => {
     const t = harness();
     t.open("");

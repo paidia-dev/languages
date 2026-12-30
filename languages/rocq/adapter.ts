@@ -353,6 +353,8 @@ export function adapt({ host, server, root, theories, notes }: AdapterOptions): 
   const passed = new Map<number | string, string | undefined>();
   let counter = 0;
   let initializeId: number | string | undefined;
+  /** What coq-lsp says that it answers, once it has. */
+  let provided: Json | undefined;
   /** The host's `initialize` as the server got it, for another server. */
   let initialize: Json = {};
 
@@ -520,6 +522,7 @@ export function adapt({ host, server, root, theories, notes }: AdapterOptions): 
       if (!passed.delete(id as number | string)) return;
       if (id === initializeId && message["result"]) {
         const result = message["result"] as { capabilities?: Json };
+        provided = result.capabilities;
         result.capabilities = {
           ...result.capabilities,
           experimental: {
@@ -983,9 +986,24 @@ export function adapt({ host, server, root, theories, notes }: AdapterOptions): 
     }));
   }
 
+  /**
+   * Whether coq-lsp says that it answers `method`: `hoverProvider` for `textDocument/hover`. All that is asked
+   * makes it begin the sentence that it is at again, also what it does not know, so a slow one never ends.
+   */
+  function answers(method: string): boolean {
+    if (!provided || method === "shutdown") return true;
+    const [, name] = /^textDocument\/(\w+)/.exec(method) ?? [];
+    return name !== undefined && Boolean(provided[`${name}Provider`]);
+  }
+
   /** Gives the server one of the host's messages as it is. */
   function pass(message: Json): void {
     const id = message["id"] as number | string | undefined;
+    const method = String(message["method"]);
+    if (id !== undefined && !answers(method)) {
+      failed(id, new Rpc(ErrorCodes.MethodNotFound, `unknown method ${method}`));
+      return;
+    }
     if (id !== undefined) passed.set(id, documentOf(message["params"]));
     toServer(message);
   }
