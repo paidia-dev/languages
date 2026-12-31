@@ -599,7 +599,7 @@ gives. Rocq takes all of it; Agda takes the goals and the detail.
 - **Agda.** The `check` worker's goals are the goals kind, one item a goal (`goal-<id>`),
   after a line that names the hole and its line: the context's names in scope over the
   goal's type, each name in a type a tag (`<n>:<name>`; reserved words, symbols, sorts and
-  numerals are none). `playground/inspect` runs Agda once more: `Cmd_infer` and
+  numerals are none). A goal stands there once: as a problem only the check and the language server give it (2026-12-31). `playground/inspect` runs Agda once more: `Cmd_infer` and
   `Cmd_why_in_scope` in the goal's context, the name alone, else as an operator (`+` as
   `_+_`, `+_`, `_+`); the detail is the type and Agda's reason, and `definition` the place
   the reason names in the document. Agda's worker gives the goals kind whatever the host's

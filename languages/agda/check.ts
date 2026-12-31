@@ -16,14 +16,7 @@
  */
 import type { Diagnostic, InspectResult, Item } from "@paidia/protocol";
 import { serve } from "@paidia/worker";
-import {
-  contains,
-  diagnosticsOf,
-  goalDiagnostic,
-  messageDiagnostic,
-  range,
-  stoppedDiagnostic,
-} from "./convert.ts";
+import { contains, diagnosticsOf, messageDiagnostic, range, stoppedDiagnostic } from "./convert.ts";
 import { commands, HOME } from "./commands.ts";
 import type { Run } from "./engine.ts";
 import { GOALS_KIND, goalData, namesFor, tagName } from "./goals.ts";
@@ -121,6 +114,7 @@ function start(agda: Agda) {
         // The goal under the cursor, or else every goal.
         const here = goals.filter((g) => contains(document.text, g.range, position));
         const shown = here.length > 0 ? here : goals;
+        // Not as problems too: the editor has those from the language server, and `run` gives them.
         const items = shown.flatMap((g): Item[] => {
           const context = contexts.get(g.id);
           const title = `?${g.id} at line ${g.range.line}`;
@@ -132,10 +126,7 @@ function start(agda: Agda) {
             ...(left ? [text(left)] : []),
           ];
         });
-        return {
-          status: "ok",
-          items: [...items, diagnostics(goals.map((g) => goalDiagnostic(document.text, g)))],
-        };
+        return { status: "ok", items };
       },
 
       normalise: async ({ document, range, signal }) => {

@@ -32,7 +32,7 @@ export function messageDiagnostic(document: string, message: Message): Diagnosti
   };
 }
 
-export function goalDiagnostic(document: string, goal: Goal): Diagnostic {
+function goalDiagnostic(document: string, goal: Goal): Diagnostic {
   return {
     range: range(document, goal.range),
     severity: 3,

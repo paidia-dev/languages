@@ -102,6 +102,8 @@ for (const name of names.sort()) {
     "goals: the goal under the cursor, with its context",
     here.status === "ok" &&
       here.text.startsWith("?0 at line 16") &&
+      // Once: not as a problem too.
+      here.diagnostics.length === 0 &&
       shown?.conclusion.text === "suc (n + zero) ≡ suc n" &&
       shown.hypotheses.map((h) => `${h.names.join(", ")} : ${h.type.text}`).join() === "n : ℕ",
     () => JSON.stringify(here),
