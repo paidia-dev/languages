@@ -89,19 +89,25 @@ export async function startSessions(dir: string, variant = 0) {
      * Runs `code` 200 times, the last of which shows what `last` says, and expects the memory of the
      * process to be level. Each run holds `mb` megabytes. A collector takes its time, so what counts
      * is the least that was in use in the last 50 runs, against the least in the 50 runs that end 100
-     * runs before: at most a quarter of what 100 runs hold may have been added.
+     * runs before: at most a quarter of what 100 runs hold may have been added. Where more was, it runs 100
+     * times more: a collector that took more room once stays there, and a leak adds as much again.
      */
     async level(name: string, session: string | undefined, code: string, last: RegExp, mb: number) {
       const used: number[] = [];
       let shown: Shown | undefined;
-      for (let i = 1; i <= 200; i++) {
-        shown = await run(session, code);
-        if (i % 10 === 0) used.push(Math.round(process.memoryUsage.rss() / 2 ** 20));
+      const least = (runs: number) => Math.min(...used.slice(runs / 10 - 5, runs / 10));
+      const added = (runs: number) => least(runs) - least(runs - 100);
+      let runs = 0;
+      for (const end of [200, 300]) {
+        while (runs < end) {
+          shown = await run(session, code);
+          if (++runs % 10 === 0) used.push(Math.round(process.memoryUsage.rss() / 2 ** 20));
+        }
+        if (added(runs) < (100 * mb) / 4) break;
       }
-      const [before, after] = [Math.min(...used.slice(5, 10)), Math.min(...used.slice(15))];
       expect(
-        `${name}, 200 runs of ${mb} MB: ${before} MB in use after 100, ${after} MB after 200`,
-        shown?.status === "ok" && last.test(shown.text) && after - before < (100 * mb) / 4,
+        `${name}, ${runs} runs of ${mb} MB: ${least(runs - 100)} MB in use after ${runs - 100}, ${least(runs)} MB after ${runs}`,
+        shown?.status === "ok" && last.test(shown.text) && added(runs) < (100 * mb) / 4,
         [shown, used],
       );
     },
