@@ -157,6 +157,24 @@ try {
     /twice : nat -> nat/.test(detail.contents) && detail.definition?.start.line === 0,
     () => JSON.stringify({ tag, detail }),
   );
+  const bound = "Goal forall k : nat, k = k.";
+  const boundUri = pkg.open(bound);
+  const asked = await produce(boundUri, "goals", after(bound, "k = k."));
+  const [open] = (goalsOf(asked.items)?.data as Goals | undefined)?.goals ?? [];
+  const named = open?.conclusion.tags?.find(
+    (t) => open.conclusion.text.slice(t.from, t.to) === "k",
+  );
+  const said = await pkg.request("playground/inspect", {
+    output: "goals",
+    textDocument: { uri: boundUri },
+    item: goalsOf(asked.items)?.id,
+    tag: named?.id ?? "",
+  });
+  expect(
+    "inspect: a variable that the goal binds",
+    (said as { contents: string }).contents === "A variable bound in this goal.",
+    () => JSON.stringify({ open, said }),
+  );
   const done = await produce(uri, "goals", after(proof, "all: reflexivity."));
   expect("goals: a proof done says so", itemsToText(done.items) === "No goals.\n", () =>
     JSON.stringify(done.items),

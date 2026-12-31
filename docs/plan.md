@@ -592,7 +592,8 @@ gives. Rocq takes all of it; Agda takes the goals and the detail.
     it; any other name as `About` prints it, in a hidden copy of the document up to the last
     sentence that ends where the goals were asked, with coq-lsp's `textDocument/definition`
     of the name when it is a place in that copy before the `About` line (a library's file
-    gives none). Only a qualified identifier goes into `About`: a tag's id is the page's to
+    gives none). Where `About` knows no such object, the goal binds the name, and the detail says so
+    (2026-12-31). Only a qualified identifier goes into `About`: a tag's id is the page's to
     send. A tag of goals asked before a restart answers as any other.
   - The printer tree is flattened as Rocq's `Pp.pp_with` prints it, every constructor of
     serlib's `Ser_pp` (`Pp_sized_string` its string, `Pp_comment` its strings).

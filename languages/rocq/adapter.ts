@@ -1301,7 +1301,7 @@ export function adapt({ host, server, root, theories, notes }: AdapterOptions): 
   }
 
   /**
-   * A name of the goals: a hypothesis of its goal as the goal holds it; anything else as
+   * A name of the goals: a hypothesis of its goal as the goal holds it; a variable that the goal binds as such; anything else as
    * `About` prints it, checked in a hidden copy of the document up to the last sentence that
    * ends where the goals were asked, with where the document defines it.
    */
@@ -1330,6 +1330,9 @@ export function adapt({ host, server, root, theories, notes }: AdapterOptions): 
       const said = (await checked(copy, entry, signal)).filter((d) => d.range.start.line >= line);
       const about = said.filter((d) => d.severity === 3).map((d) => d.message.trimEnd());
       if (about.length === 0 || said.some((d) => (d.severity ?? 1) === 1)) return { contents: "" };
+      // No hypothesis and nothing defined: the `k` of a goal such as `forall k, k = k`.
+      if (/^\S+\s+not a defined object\.$/.test(about.join("\n")))
+        return { contents: "A variable bound in this goal." };
       const contents = fenced(about.join("\n\n").slice(0, MOST_CONTENTS));
       const found = await call(
         "textDocument/definition",
